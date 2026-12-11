@@ -116,7 +116,10 @@
   function monthsOf(e) { var f = e.from || (e.date || "").slice(0, 7), t = e.to || f; return ymDiff(f, t) + 1; }
 
   /** Số tiền của khoản chi tính cho tháng m theo cách xem: 'alloc' (phân bổ) hoặc 'cash' (tiền thực chi). */
+  /** Khoản có ngày trả sau hôm nay (dữ liệu cũ) – giữ nguyên nhưng không cộng vào báo cáo, đưa vào Cần rà soát */
+  function isFuture(e) { return (e && e.date || "") > ymd(new Date()); }
   function amtIn(e, m, mode) {
+    if (isFuture(e)) return 0;
     if (mode === "cash") return (e.date || "").slice(0, 7) === m ? (+e.amt || 0) : 0;
     var s = shares(e);
     for (var i = 0; i < s.length; i++) if (s[i].m === m) return s[i].amt;
@@ -441,7 +444,7 @@
     uid: uid, emptyData: emptyData, pad: pad, ymd: ymd, ym: ym, parseD: parseD, today: today, addDays: addDays, addMonths: addMonths,
     daysBetween: daysBetween, ymAdd: ymAdd, ymDiff: ymDiff, dmy: dmy, dm: dm, myLabel: myLabel,
     fmt: fmt, fmtShort: fmtShort, num1: num1, byId: byId, group: group, catOf: catOf, assetName: assetName,
-    shares: shares, monthsOf: monthsOf, amtIn: amtIn, monthTotal: monthTotal, ownerOf: ownerOf,
+    shares: shares, monthsOf: monthsOf, amtIn: amtIn, isFuture: isFuture, monthTotal: monthTotal, ownerOf: ownerOf,
     odoReadings: odoReadings, curOdo: curOdo, kmPerDay: kmPerDay, fuelLog: fuelLog, efficiency: efficiency,
     lunarNext: lunarNext, lunarMonthlyNext: lunarMonthlyNext, lunarStr: lunarStr,
     DEF_CATS: DEF_CATS, advance: advance, doneTag: doneTag, parseAmount: parseAmount, anchorOf: anchorOf, addMonthsAnchor: addMonthsAnchor, remStatus: remStatus, virtualItems: virtualItems, upcoming: upcoming, notifications: notifications,

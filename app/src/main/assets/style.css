@@ -388,3 +388,6 @@ body.dark .flow3 .f3 button{background:var(--surf2)}
 .optw{flex-wrap:wrap;text-align:left}
 .allocline{display:block;border-radius:16px;box-shadow:none}
 .buy4 .tiny{min-height:2.7em}
+/* 2.4.1: số ước tính cạnh tổng, ô "Chưa theo dõi" */
+.flow3 .estl{font-size:11px;font-weight:600;color:var(--amb);margin-top:2px;line-height:1.25}
+.buy4 .bv.mut{color:var(--tx2);font-size:17px}
