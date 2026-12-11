@@ -124,6 +124,7 @@
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4 12H2M22 12h-2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
     phone2: '<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/>',
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
     link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>'
   };
   for (var k2 in I2) I[k2] = P + I2[k2] + "</svg>";
@@ -165,13 +166,18 @@
 
   function setTab(t) {
     S.tab = t;
-    ["home", "assets", "exps", "stats"].forEach(function (x) { var b = $("#n-" + x); if (b) b.classList.toggle("on", x === t); });
+    ["home", "money", "rems", "assets"].forEach(function (x) { var b = $("#n-" + x); if (b) b.classList.toggle("on", x === t); });
     renderTab();
     $("#page").scrollTop = 0;
   }
   function renderTab() {
     var h = TABS[S.tab]();
     $("#page").innerHTML = h;
+    var dot = $("#remDot");
+    if (dot) {
+      var n = QG.upcoming(D, 7).filter(function (u) { return u.level === "red"; }).length;
+      dot.textContent = n > 9 ? "9+" : n; dot.classList.toggle("hide", !n);
+    }
   }
   function push(name, p) {
     S.stack.push({ name: name, p: p || {} });
@@ -289,47 +295,80 @@
     return h + "</button>";
   }
 
-  /* =============================== TAB: HÔM NAY =============================== */
+  /** Tiêu đề lớn của tab + nút phụ (nếu có) + nút Cài đặt luôn ở góc phải */
+  function tabHead(title, sub, extra) {
+    return '<div class="row between" style="align-items:flex-end;margin-top:8px"><div class="grow">' + (sub ? '<div class="tiny muted" style="text-transform:uppercase;letter-spacing:.3px;font-weight:600">' + sub + "</div>" : "") +
+      '<h1 class="lt ell">' + title + '</h1></div><div class="row" style="gap:8px">' + (extra || "") + '<button class="round" data-a="settings" aria-label="Cài đặt">' + ico("gear") + "</button></div></div>";
+  }
+
+  /* =============================== TAB: TỔNG QUAN =============================== */
   var TABS = {};
   TABS.home = function () {
     var now = new Date(), m = QG.ym(now);
-    var ups = QG.upcoming(D, 60);
+    var ups = QG.upcoming(D, 30), urgent = ups.filter(function (u) { return u.level !== "green"; });
     var h = '<div class="wrap">';
-    h += '<div class="row between" style="align-items:flex-end;margin-top:8px"><div><div class="tiny muted" style="text-transform:uppercase;letter-spacing:.3px;font-weight:600">' + WD[now.getDay()] + ", " + QG.dmy(QG.ymd(now)) + " · " + esc(QG.lunarStr(now)) +
-      '</div><h1 class="lt">' + (D.set.name ? "Chào " + esc(D.set.name) : "Quản Gia") + '</h1></div><button class="round" data-a="settings" aria-label="Cài đặt">' + ico("gear") + "</button></div>";
+    h += tabHead(D.set.name ? "Chào " + esc(D.set.name) : "Quản Gia", WD[now.getDay()] + ", " + QG.dmy(QG.ymd(now)) + " · " + esc(QG.lunarStr(now)));
     if (updBanner) h += '<button class="warn row" data-a="settings">' + ico("download") + "<span>" + esc(updBanner) + "</span></button>";
-    h += heroCard(m, "alloc", "Chi phí tháng " + (+m.slice(5)), "goStats");
+    // lối tắt: 4 việc hay làm nhất
+    h += '<div class="shortcuts">' + [["newExp", "receipt", "#0A7D5F", "Ghi chi phí"], ["voice", "mic", "#007AFF", "Nói để ghi"], ["newRem", "bell", "#FF3B30", "Nhắc việc"], ["docsAll", "doc", "#30B0C7", "Hồ sơ"]].map(function (x) {
+      return '<button data-a="' + x[0] + '">' + tile(x[1], x[2], true) + "<span>" + x[3] + "</span></button>";
+    }).join("") + "</div>";
     if (!D.assets.length && !D.exps.length) {
-      h += '<div class="card" style="display:flex;flex-direction:column;gap:12px"><b style="font-size:17px">Bắt đầu với Quản Gia</b><div class="small muted" style="line-height:1.5">Thêm nhà, xe, thiết bị và thành viên gia đình để app nhắc hạn và thống kê chi phí cho từng mục. Hoặc bấm nút micro và nói, ví dụ: “Đổ xăng 80 nghìn, giá 25 nghìn một lít”.</div></div>';
+      h += '<div class="card" style="display:flex;flex-direction:column;gap:12px"><b style="font-size:17px">Bắt đầu với Quản Gia</b><div class="small muted" style="line-height:1.5">Thêm nhà, xe, thiết bị và thành viên gia đình để app nhắc hạn và thống kê chi phí cho từng mục. Hoặc bấm nút + ở giữa thanh dưới để ghi chi phí đầu tiên.</div></div>';
       h += '<div class="list">' + [["house", "Thêm nhà"], ["vehicle", "Thêm xe"], ["device", "Thêm thiết bị"], ["member", "Thêm thành viên"]].map(function (x) {
         return '<button class="item" data-a="newAsset" data-v="' + x[0] + '">' + tile(x[0] === "vehicle" ? "moto" : x[0], ACOL[x[0]]) + '<div class="grow t">' + x[1] + '</div><span class="chev">' + ico("chev", 18) + "</span></button>";
       }).join("") + "</div>";
     }
-    h += '<div class="quick"><button data-a="newExp">' + tile("receipt", "#0A7D5F") + 'Thêm chi phí</button><button data-a="newRem">' + tile("bell", "#FF3B30") + "Thêm nhắc việc</button></div>";
-    h += '<div class="row between" style="margin-bottom:-8px;padding:0 4px"><h2>Sắp đến hạn</h2><button class="link" data-a="remList">Tất cả</button></div>';
-    h += ups.length ? '<div class="list">' + ups.slice(0, 12).map(upItem).join("") + "</div>" : '<div class="empty">Chưa có việc nào đến hạn trong 60 ngày tới.</div>';
+    // việc cần làm (gấp trước)
+    h += '<div class="row between" style="margin-bottom:-8px;padding:0 4px"><h2>Cần làm' + (urgent.length ? ' <span class="badge b-red" style="vertical-align:middle">' + urgent.length + "</span>" : "") + '</h2><button class="link" data-a="tab" data-v="rems">Tất cả</button></div>';
+    h += ups.length ? '<div class="list">' + ups.slice(0, 5).map(upItem).join("") + "</div>" : '<div class="empty">Không có việc nào đến hạn trong 30 ngày tới 👍</div>';
     if (Q && !Q.notifOk() && D.rems.length) h += '<button class="warn" data-a="askNotif">Thông báo đang tắt nên app chưa nhắc được. Chạm để bật.</button>';
+    // chi tiêu tháng
+    h += heroCard(m, "alloc", "Chi phí tháng " + (+m.slice(5)), "goStats");
+    // chi gần đây
+    var recent = D.exps.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (b.ts || 0) - (a.ts || 0); }).slice(0, 4);
+    if (recent.length) {
+      h += '<div class="row between" style="margin-bottom:-8px;padding:0 4px"><h2>Chi gần đây</h2><button class="link" data-a="goExps">Sổ chi</button></div>';
+      h += '<div class="list">' + recent.map(function (e) { return expItem(e, true); }).join("") + "</div>";
+    }
     return h + "</div>";
   };
 
   /* =============================== TAB: TÀI SẢN =============================== */
   TABS.assets = function () {
     var f = S.aFilter, h = '<div class="wrap">';
-    h += '<div class="row between" style="align-items:flex-end;margin-top:8px"><h1 class="lt">Tài sản</h1><button class="round" data-a="newAsset" aria-label="Thêm tài sản">' + ico("plus") + "</button></div>";
-    var cnt = function (t) { return D.assets.filter(function (a) { return a.type === t; }).length; };
-    h += '<div class="seg">' + [["all", "Tất cả"], ["house", "Nhà"], ["vehicle", "Xe"], ["device", "Thiết bị"], ["member", "Người"]].map(function (x) {
-      return '<button class="' + (f === x[0] ? "on" : "") + '" data-a="aFilter" data-v="' + x[0] + '">' + x[1] + "</button>";
+    h += tabHead("Tài sản", "", '<button class="round" data-a="newAsset" aria-label="Thêm tài sản">' + ico("plus") + "</button>");
+    h += '<div class="chips scroll">' + [["all", "Tất cả", "grid", "#8E8E93"], ["house", "Nhà", "house", ACOL.house], ["vehicle", "Xe", "moto", ACOL.vehicle], ["device", "Thiết bị", "device", ACOL.device], ["member", "Thành viên", "member", ACOL.member], ["docs", "Hồ sơ giấy tờ", "doc", "#30B0C7"]].map(function (x) {
+      return '<button class="chip' + (f === x[0] ? " on" : "") + '" data-a="aFilter" data-v="' + x[0] + '"><span class="dot" style="background:' + x[3] + '">' + ico(x[2]) + "</span>" + x[1] + "</button>";
     }).join("") + "</div>";
+    if (f === "docs") return h + docsAll() + "</div>";
     if (!D.assets.length) h += '<div class="empty"><b>Chưa có tài sản nào</b>Bấm + để thêm nhà, xe, thiết bị hoặc thành viên.</div>';
     ["house", "vehicle", "device", "member"].forEach(function (t) {
       if (f !== "all" && f !== t) return;
       var list = D.assets.filter(function (a) { return a.type === t; });
-      if (!list.length) return;
+      if (!list.length) { if (f === t) h += '<button class="dashed" data-a="newAsset" data-v="' + t + '">+ Thêm ' + QG.TYPES[t].name.toLowerCase() + "</button>"; return; }
       if (t === "device") list.sort(function (a, b) { return (a.wEnd || "9999") < (b.wEnd || "9999") ? -1 : 1; });
       h += '<div class="cap">' + QG.TYPES[t].many + '</div><div class="list">' + list.map(assetRow).join("") + "</div>";
     });
     return h + "</div>";
   };
+  /** Tất cả hồ sơ giấy tờ, gom theo tài sản – tra cứu nhanh khi cần */
+  function docsAll() {
+    if (!D.docs.length) return '<div class="empty"><b>Chưa lưu hồ sơ nào</b>Mở một tài sản → tab Hồ sơ để chụp cà vẹt, sổ hồng, phiếu bảo hành, CCCD…</div>';
+    var h = "", by = {};
+    D.docs.forEach(function (d) { (by[d.asset] = by[d.asset] || []).push(d); });
+    Object.keys(by).forEach(function (aid) {
+      var a = QG.byId(D.assets, aid);
+      h += '<div class="cap">' + esc(a ? a.name : "Khác") + '</div><div class="list">' + by[aid].map(function (d) {
+        var f = (d.files || [])[0], img = f && /^image/.test(f.mime);
+        var left = d.expiry ? QG.daysBetween(QG.today(), QG.parseD(d.expiry)) : null;
+        return '<button class="item" data-a="openDoc" data-v="' + d.id + '">' + (img ? '<img src="' + esc(fileUrl(f.file)) + '" alt="" style="width:32px;height:32px;border-radius:8px;object-fit:cover">' : tile("doc", "#30B0C7")) +
+          '<div class="grow"><div class="t ell">' + esc(d.title) + '</div><div class="s">' + esc(d.kind + " · " + (d.files || []).length + " file" + (d.expiry ? " · hạn " + QG.dmy(d.expiry) : "")) + "</div></div>" +
+          (left != null && left <= 60 ? badge(left <= 7 ? "red" : "amber", left < 0 ? "Hết hạn" : "Còn " + left + " ngày") : '<span class="chev">' + ico("chev", 18) + "</span>") + "</button>";
+      }).join("") + "</div>";
+    });
+    return h;
+  }
   function assetRow(a) {
     var sub = "", b = "";
     var m = QG.ym(new Date());
@@ -359,14 +398,20 @@
   }
 
   /* =============================== TAB: CHI PHÍ =============================== */
-  TABS.exps = function () {
+  TABS.money = function () {
+    var v = S.moneyView || "book";
+    var h = '<div class="wrap">' + tabHead("Chi tiêu", "", '<button class="round" data-a="newExp" aria-label="Thêm chi phí">' + ico("plus") + "</button>");
+    h += '<div class="seg"><button class="' + (v === "book" ? "on" : "") + '" data-a="moneyView" data-v="book">Sổ chi</button><button class="' + (v === "stats" ? "on" : "") + '" data-a="moneyView" data-v="stats">Phân tích</button></div>';
+    h += monthNav(S.month, "month");
+    return h + (v === "stats" ? statsBody() : expsBody()) + "</div>";
+  };
+  function expsBody() {
     var m = S.month, f = S.eFilter;
     var inMonth = D.exps.filter(function (e) { return (e.date || "").slice(0, 7) === m && (f === "all" || QG.catOf(D, e.cat).g === f); });
     inMonth.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (b.ts || 0) - (a.ts || 0); });
     var flt = f === "all" ? null : function (e) { return QG.catOf(D, e.cat).g === f; };
     var cash = QG.monthTotal(D, m, "cash", flt), alloc = QG.monthTotal(D, m, "alloc", flt);
-    var h = '<div class="wrap"><div class="row between" style="align-items:flex-end;margin-top:8px"><h1 class="lt">Chi phí</h1><button class="round" data-a="newExp" aria-label="Thêm chi phí">' + ico("plus") + "</button></div>" + monthNav(m, "month");
-    h += '<div class="card grid2"><div><div class="tiny muted">Tiền thực chi</div><div style="font-size:22px;font-weight:700">' + money(cash) + '</div></div><div><div class="tiny muted">Chi phí phân bổ</div><div style="font-size:22px;font-weight:700">' + money(alloc) + "</div></div></div>";
+    var h = '<div class="card grid2"><div><div class="tiny muted">Tiền thực chi</div><div style="font-size:22px;font-weight:700">' + money(cash) + '</div></div><div><div class="tiny muted">Chi phí phân bổ</div><div style="font-size:22px;font-weight:700">' + money(alloc) + "</div></div></div>";
     h += '<div class="chips scroll">' + [{ id: "all", name: "Tất cả" }].concat(QG.GROUPS).map(function (g) {
       return '<button class="chip' + (f === g.id ? " on" : "") + '" data-a="eFilter" data-v="' + g.id + '">' + (g.color ? '<span class="dot" style="background:' + g.color + '">' + ico(g.icon) + "</span>" : "") + esc(g.name.split(" – ")[0]) + "</button>";
     }).join("") + "</div>";
@@ -385,8 +430,8 @@
     if (day) h += "</div>";
     var others = D.exps.filter(function (e) { return (e.date || "").slice(0, 7) !== m && QG.amtIn(e, m, "alloc") > 0 && (!flt || flt(e)); });
     if (others.length) h += '<div class="cap">Phân bổ từ tháng khác</div><div class="list">' + others.map(function (e) { return expItem(e, true, m, "alloc"); }).join("") + "</div>";
-    return h + '<div style="height:40px"></div></div>';
-  };
+    return h;
+  }
 
   /* =============================== TAB: THỐNG KÊ =============================== */
   function statRows(m, mode) {
@@ -403,11 +448,10 @@
     });
     return Object.keys(rows).map(function (k) { return rows[k]; }).sort(function (a, b) { return b.v - a.v; });
   }
-  TABS.stats = function () {
+  function statsBody() {
     var m = S.month, mode = S.statMode;
     var tot = QG.monthTotal(D, m, mode);
-    var h = '<div class="wrap"><h1 class="lt" style="margin-top:8px">Thống kê</h1>' + monthNav(m, "month");
-    h += '<div class="seg"><button class="' + (mode === "alloc" ? "on" : "") + '" data-a="statMode" data-v="alloc">Theo phân bổ</button><button class="' + (mode === "cash" ? "on" : "") + '" data-a="statMode" data-v="cash">Theo tiền thực chi</button></div>';
+    var h = '<div class="seg"><button class="' + (mode === "alloc" ? "on" : "") + '" data-a="statMode" data-v="alloc">Theo phân bổ</button><button class="' + (mode === "cash" ? "on" : "") + '" data-a="statMode" data-v="cash">Theo tiền thực chi</button></div>';
     h += heroCard(m, mode, "Tổng chi tháng " + (+m.slice(5)));
     h += '<div class="card">' + chart(m, mode, null, "pickMonth") + "</div>";
     h += '<div class="foot-note">' + (mode === "alloc" ? "Phân bổ: khoản đóng cho nhiều tháng được chia đều vào từng tháng – biết chi phí thật mỗi tháng." : "Thực chi: tính đúng số tiền đã trả trong tháng – biết dòng tiền.") + "</div>";
@@ -428,8 +472,8 @@
           esc([ef ? "TB " + ef.text : "Cần 2 lần đổ có ghi số km", kd ? "~" + QG.num1(kd, 0) + " km/ngày" : ""].filter(Boolean).join(" · ")) + '</div></div><div class="amt">' + QG.fmtShort(fuel) + '<div class="tiny muted" style="font-weight:400">nhiên liệu</div></div></button>';
       }).join("") + "</div>";
     }
-    return h + "</div>";
-  };
+    return h;
+  }
 
   /* =============================== TRANG: CHI TIẾT TÀI SẢN =============================== */
   PAGES.asset = function (p) {
@@ -550,26 +594,49 @@
     var a = QG.byId(D.assets, r.asset);
     return a ? assetTile(a) : tile("bell", "#FF3B30");
   }
-  function remRow(r) {
+  function remRow(r, grouped) {
     var s = QG.remStatus(D, r);
     var lv = r.off ? "gray" : s.level;
-    var showA = r.asset && !(top() && top().name === "asset");
+    var showA = r.asset && !grouped && !(top() && top().name === "asset");
     return '<button class="item" data-a="remSheet" data-v="' + r.id + '">' + remTile(r) +
-      '<div class="grow"><div class="t">' + esc(r.title) + '</div><div class="s">' + esc((showA ? QG.assetName(D, r.asset) + " · " : r.asset ? "" : "Việc riêng · ") + (r.off ? "Đã xong / đã tắt" : s.sub)) +
+      '<div class="grow"><div class="t">' + esc(r.title) + '</div><div class="s">' + esc((showA ? QG.assetName(D, r.asset) + " · " : "") + (r.off ? "Đã xong / đã tắt" : s.sub)) +
       "</div>" + (r.rep === "km" && !r.off ? '<div class="bar ' + (lv === "green" ? "" : lv) + '" style="margin-top:6px"><i style="width:' + Math.max(0, Math.min(100, Math.round((1 - s.kmLeft / (+r.kmEvery || 1)) * 100))) + '%"></i></div>' : "") +
       "</div>" + (r.off ? "" : badge(lv, s.text)) + "</button>";
   }
 
   /* =============================== TRANG: DANH SÁCH NHẮC VIỆC =============================== */
-  PAGES.rems = function () {
-    var rs = D.rems.slice().sort(function (a, b) {
+  TABS.rems = function () {
+    var v = S.remView || "soon";
+    var h = '<div class="wrap">' + tabHead("Nhắc việc", "", '<button class="round" data-a="newRem" aria-label="Thêm nhắc việc">' + ico("plus") + "</button>");
+    var on = D.rems.filter(function (r) { return !r.off; }), off = D.rems.filter(function (r) { return r.off; });
+    h += '<div class="seg"><button class="' + (v === "soon" ? "on" : "") + '" data-a="remView" data-v="soon">Sắp tới</button><button class="' + (v === "all" ? "on" : "") + '" data-a="remView" data-v="all">Tất cả (' + on.length + ')</button><button class="' + (v === "done" ? "on" : "") + '" data-a="remView" data-v="done">Đã xong (' + off.length + ")</button></div>";
+    if (v === "soon") {
+      var ups = QG.upcoming(D, 60);
+      var grp = { red: [], amber: [], green: [] };
+      ups.forEach(function (u) { grp[u.level].push(u); });
+      if (!ups.length) h += '<div class="empty"><b>Không có việc nào trong 60 ngày tới</b>Bấm + để thêm: đóng tiền, đăng kiểm, bảo dưỡng, ngày giỗ (âm lịch)…</div>';
+      [["red", "Gấp – trong 7 ngày"], ["amber", "Trong tháng này"], ["green", "Sắp tới"]].forEach(function (x) {
+        if (grp[x[0]].length) h += '<div class="cap">' + x[1] + '</div><div class="list">' + grp[x[0]].map(upItem).join("") + "</div>";
+      });
+      return h + "</div>";
+    }
+    var list = (v === "done" ? off : on).slice().sort(function (a, b) {
       var x = QG.remStatus(D, a), y = QG.remStatus(D, b);
-      return (a.off ? 1 : 0) - (b.off ? 1 : 0) || (x.days == null ? 9999 : x.days) - (y.days == null ? 9999 : y.days);
+      return (x.days == null ? 9999 : x.days) - (y.days == null ? 9999 : y.days);
     });
-    var v = QG.virtualItems(D);
-    var h = rs.length ? '<div class="list">' + rs.map(remRow).join("") + "</div>" : '<div class="empty"><b>Chưa có nhắc việc</b>Thêm nhắc đóng tiền, đăng kiểm, bảo dưỡng, ngày giỗ (âm lịch)…</div>';
-    if (v.length) h += '<div class="cap">Tự động từ bảo hành & hồ sơ</div><div class="list">' + v.map(upItem).join("") + "</div>";
-    return layer("Nhắc việc", rs.length + " lịch nhắc", h, '<button class="btn grow" data-a="newRem">' + ico("plus", 18) + "Thêm nhắc việc</button>");
+    if (!list.length) h += '<div class="empty">' + (v === "done" ? "Chưa có việc nào đã xong." : "Chưa có nhắc việc.") + "</div>";
+    else {
+      // gom theo tài sản cho dễ tìm
+      var by = {}, order = [];
+      list.forEach(function (r) { var k = r.asset || ""; if (!by[k]) { by[k] = []; order.push(k); } by[k].push(r); });
+      order.sort(function (a, b) { return (a ? 1 : 0) - (b ? 1 : 0); });
+      order.forEach(function (k) {
+        h += '<div class="cap">' + esc(k ? QG.assetName(D, k) : "Việc riêng") + '</div><div class="list">' + by[k].map(function (r) { return remRow(r, true); }).join("") + "</div>";
+      });
+    }
+    var vi = QG.virtualItems(D);
+    if (v === "all" && vi.length) h += '<div class="cap">Tự động từ bảo hành & hồ sơ</div><div class="list">' + vi.map(upItem).join("") + "</div>";
+    return h + "</div>";
   };
 
   /* =============================== TRANG: BIỂU MẪU CHI PHÍ =============================== */
@@ -961,7 +1028,29 @@
   var A = {};
   A.tab = function (d) { S.stack = []; renderTop(); if (d.v !== S.tab) S.month = QG.ym(new Date()); setTab(d.v); };
   A.thisMonth = function () { S.month = QG.ym(new Date()); renderTab(); };
-  A.goStats = function () { S.month = QG.ym(new Date()); setTab("stats"); };
+  A.goStats = function () { S.month = QG.ym(new Date()); S.moneyView = "stats"; setTab("money"); };
+  A.goExps = function () { S.month = QG.ym(new Date()); S.moneyView = "book"; setTab("money"); };
+  A.moneyView = function (d) { S.moneyView = d.v; renderTab(); };
+  A.remView = function (d) { S.remView = d.v; renderTab(); };
+  A.docsAll = function () { S.aFilter = "docs"; S.stack = []; renderTop(); setTab("assets"); };
+  A.addSheet = function () {
+    sheet("Thêm mới", '<div class="grid2"><button class="btn" data-a="sheetFn" data-v="voice" style="height:64px">' + ico("mic", 22) + 'Nói để ghi</button><button class="btn tint" data-a="sheetFn" data-v="exp" style="height:64px">' + ico("receipt", 22) + "Nhập chi phí</button></div>" +
+      '<div class="list">' + [["rem", "bell", "#FF3B30", "Nhắc việc", "Đóng tiền, đăng kiểm, ngày giỗ…"], ["doc", "doc", "#30B0C7", "Hồ sơ giấy tờ", "Chụp cà vẹt, sổ hồng, phiếu bảo hành…"], ["asset", "grid", "#FF9500", "Tài sản", "Nhà, xe, thiết bị, thành viên"]].map(function (x) {
+        return '<button class="item" data-a="sheetFn" data-v="' + x[0] + '">' + tile(x[1], x[2]) + '<div class="grow"><div class="t">' + x[3] + '</div><div class="s">' + x[4] + '</div></div><span class="chev">' + ico("chev", 18) + "</span></button>";
+      }).join("") + "</div>", {
+      voice: function () { closeSheet(); A.voice(); },
+      exp: function () { closeSheet(); A.newExp({}); },
+      rem: function () { closeSheet(); A.newRem({}); },
+      doc: function () {
+        closeSheet();
+        if (!D.assets.length) { toast("Thêm tài sản trước để gắn hồ sơ"); return A.newAsset({}); }
+        var h = '<div class="list">' + D.assets.map(function (a) { return '<button class="item" data-a="sheetFn" data-v="' + a.id + '">' + assetTile(a) + '<div class="grow t">' + esc(a.name) + "</div></button>"; }).join("") + "</div>", hs = {};
+        D.assets.forEach(function (a) { hs[a.id] = function () { closeSheet(); A.newDoc({ asset: a.id }); }; });
+        sheet("Hồ sơ của…", h, hs);
+      },
+      asset: function () { closeSheet(); A.newAsset({}); }
+    });
+  };
   A.back = function () { pop(); };
   A.sheetClose = closeSheet;
   A.sheetFn = function (d) { var f = sheetCb[d.v]; if (f) f(); };
@@ -1108,7 +1197,7 @@
     sheet("Loại chi phí liên quan", h, hs);
   };
   A.newRem = function (d) { push("rem", { f: newRemDraft({ asset: d.asset || "" }) }); };
-  A.remList = function () { push("rems"); };
+  A.remList = function () { S.stack = []; renderTop(); setTab("rems"); };
   A.remSheet = function (d) {
     var r = QG.byId(D.rems, d.v), s = QG.remStatus(D, r);
     var h = '<div class="card"><b>' + esc(r.title) + '</b><div class="small muted">' + esc((r.asset ? QG.assetName(D, r.asset) + " · " : "") + s.sub) + "</div>" + (r.note ? '<div class="small" style="margin-top:6px">' + esc(r.note) + "</div>" : "") + "</div>";
@@ -1399,7 +1488,8 @@
     if (o === "update") { S.stack = []; renderTop(); push("settings"); A.updCheck(); return; }
     if (o === "newExp" || o === "newRem" || o === "voice" || o === "stats" || o === "due") {
       S.stack = []; renderTop(); S.month = QG.ym(new Date());
-      if (o === "stats") { setTab("stats"); return; }
+      if (o === "stats") { S.moneyView = "stats"; setTab("money"); return; }
+      if (o === "due") { setTab("rems"); return; }
       setTab("home");
       if (o === "newExp") A.newExp({});
       else if (o === "newRem") A.newRem({});

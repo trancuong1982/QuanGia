@@ -186,3 +186,8 @@ textarea.in{height:84px;padding:12px 14px;resize:none}
 .mnav b{font-size:16px;font-weight:600}
 .mnav button.round{background:none}
 .mnav .today{font-size:13px;color:var(--pri);background:var(--priC);border:0;border-radius:10px;padding:4px 10px;margin-left:8px}
+
+.shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;background:var(--surf);border-radius:16px;padding:14px 6px}
+.shortcuts button{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12.5px;font-weight:500;color:var(--tx);padding:0}
+nav#nav button{position:relative}
+.ndot{position:absolute;top:2px;left:calc(50% + 6px);min-width:17px;height:17px;border-radius:9px;background:#FF3B30;color:#fff;font-size:10.5px;font-weight:700;font-style:normal;display:flex;align-items:center;justify-content:center;padding:0 4px;border:2px solid var(--bar)}
