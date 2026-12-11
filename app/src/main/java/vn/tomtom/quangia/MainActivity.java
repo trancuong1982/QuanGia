@@ -406,6 +406,9 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void widget(String json) { new Thread(() -> Widgets.save(MainActivity.this, json)).start(); }
         @JavascriptInterface public String takeDone() { return Notify.takeDone(MainActivity.this); }
+        @JavascriptInterface public void requeueDone(String json) {
+            try { org.json.JSONArray q = new org.json.JSONArray(json); for (int i = 0; i < q.length(); i++) Notify.addDone(MainActivity.this, q.optString(i)); } catch (Exception ignored) {}
+        }
         @JavascriptInterface public boolean fsOk() {
             if (Build.VERSION.SDK_INT < 34) return true;
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);

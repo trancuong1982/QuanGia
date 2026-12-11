@@ -191,3 +191,9 @@ textarea.in{height:84px;padding:12px 14px;resize:none}
 .shortcuts button{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12.5px;font-weight:500;color:var(--tx);padding:0}
 nav#nav button{position:relative}
 .ndot{position:absolute;top:2px;left:calc(50% + 6px);min-width:17px;height:17px;border-radius:9px;background:#FF3B30;color:#fff;font-size:10.5px;font-weight:700;font-style:normal;display:flex;align-items:center;justify-content:center;padding:0 4px;border:2px solid var(--bar)}
+
+.money.hl{box-shadow:inset 0 0 0 2px var(--pri)}
+.seg .datepick{position:relative;display:flex;align-items:center;justify-content:center;height:30px;border-radius:7px;font-size:13px;font-weight:500;overflow:hidden}
+.seg .datepick.on{background:var(--surf);font-weight:600;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+body.dark .seg .datepick.on{background:#636366}
+.seg .datepick input{position:absolute;inset:0;opacity:0;width:100%;height:100%}

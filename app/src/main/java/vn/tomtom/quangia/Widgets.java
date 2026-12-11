@@ -86,7 +86,7 @@ public final class Widgets {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_month);
         boolean ok = fresh(d);
         int mo = Calendar.getInstance().get(Calendar.MONTH) + 1;
-        v.setTextViewText(R.id.w_label, "CHI PHÍ THÁNG " + mo);
+        v.setTextViewText(R.id.w_label, "CHI PHÍ TÍNH CHO THÁNG " + mo);
         v.setTextViewText(R.id.w_total, fmt(ok ? d.optLong("total") : 0) + " đ");
         long prev = d.optLong("prev");
         if (ok && prev > 0) {
@@ -99,7 +99,8 @@ public final class Widgets {
         JSONArray g = ok ? d.optJSONArray("groups") : null;
         v.setImageViewBitmap(R.id.w_bar, bar(g, d.optLong("total")));
         SpannableStringBuilder sb = new SpannableStringBuilder();
-        if (g != null) for (int i = 0; i < Math.min(3, g.length()); i++) {
+        if (ok) sb.append("Đã trả ").append(d.optString("paidS", "0"));
+        if (g != null) for (int i = 0; i < Math.min(2, g.length()); i++) {
             JSONObject o = g.optJSONObject(i);
             if (o == null) continue;
             if (sb.length() > 0) sb.append("   ");
@@ -108,7 +109,7 @@ public final class Widgets {
             sb.setSpan(new ForegroundColorSpan(color(o.optString("c"))), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             sb.append(o.optString("n")).append(" ").append(o.optString("s"));
         }
-        if (sb.length() == 0) sb.append(ok ? "Chưa có chi phí trong tháng" : "Mở app để cập nhật số liệu tháng " + mo);
+        if (!ok) sb.append("Mở app để cập nhật số liệu tháng " + mo);
         v.setTextViewText(R.id.w_legend, sb);
         v.setOnClickPendingIntent(R.id.w_root, open(c, "stats", 1));
         v.setOnClickPendingIntent(R.id.w_add, open(c, "newExp", 2));
@@ -191,7 +192,7 @@ public final class Widgets {
     static RemoteViews quick(Context c, JSONObject d) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_quick);
         int mo = Calendar.getInstance().get(Calendar.MONTH) + 1;
-        v.setTextViewText(R.id.w_label, "Chi tháng " + mo);
+        v.setTextViewText(R.id.w_label, "Chi phí T" + mo);
         long tot = fresh(d) ? d.optLong("total") : 0;
         v.setTextViewText(R.id.w_total, tot >= 1_000_000 ? String.format(java.util.Locale.US, "%.1f tr", tot / 1e6).replace('.', ',').replace(",0 tr", " tr") : fmt(tot) + " đ");
         v.setOnClickPendingIntent(R.id.w_open, open(c, "stats", 7));

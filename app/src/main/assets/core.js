@@ -91,12 +91,22 @@
   function assetName(D, id) { var a = byId(D.assets, id); return a ? a.name : ""; }
 
   /* ---------------- phân bổ chi phí nhiều tháng ---------------- */
-  /** Các tháng mà khoản chi được tính vào: [{m:'YYYY-MM', amt}] – chia đều, phần dư cộng vào tháng đầu. */
+  /** Giới hạn số tháng một khoản chi được chia – dùng chung cho biểu mẫu (chặn khi nhập) và phần tính. */
+  var MAX_MONTHS = 120;
+  /** Kiểm tra khoảng tháng: trả "" nếu hợp lệ, hoặc câu báo lỗi. */
+  function checkPeriod(from, to) {
+    if (!/^\d{4}-\d{2}$/.test(from || "") || !/^\d{4}-\d{2}$/.test(to || "")) return "Anh chọn tháng bắt đầu và tháng kết thúc";
+    var n = ymDiff(from, to) + 1;
+    if (n < 1) return "Tháng kết thúc phải từ tháng bắt đầu trở đi";
+    if (n > MAX_MONTHS) return "Tối đa " + MAX_MONTHS + " tháng (10 năm) – khoảng anh chọn là " + n + " tháng";
+    return "";
+  }
+  /** Các tháng mà khoản chi được tính vào: [{m:'YYYY-MM', amt}] – chia đều, phần dư cộng vào tháng đầu.
+   *  Không tự cắt kỳ: dữ liệu luôn được kiểm tra bằng checkPeriod trước khi lưu. */
   function shares(e) {
     var from = e.from || (e.date || "").slice(0, 7), to = e.to || from;
     var n = ymDiff(from, to) + 1;
     if (!(n >= 1)) { n = 1; to = from; }
-    if (n > 120) n = 120;
     var amt = Math.round(+e.amt || 0), each = Math.floor(amt / n), rest = amt - each * n, out = [];
     for (var i = 0; i < n; i++) out.push({ m: ymAdd(from, i), amt: each + (i === 0 ? rest : 0) });
     return out;
@@ -353,7 +363,7 @@
   }
 
   root.QG = {
-    GROUPS: GROUPS, DOC_KINDS: DOC_KINDS, TYPES: TYPES, REP: REP,
+    GROUPS: GROUPS, DOC_KINDS: DOC_KINDS, TYPES: TYPES, REP: REP, MAX_MONTHS: MAX_MONTHS, checkPeriod: checkPeriod,
     uid: uid, emptyData: emptyData, pad: pad, ymd: ymd, ym: ym, parseD: parseD, today: today, addDays: addDays, addMonths: addMonths,
     daysBetween: daysBetween, ymAdd: ymAdd, ymDiff: ymDiff, dmy: dmy, dm: dm, myLabel: myLabel,
     fmt: fmt, fmtShort: fmtShort, num1: num1, byId: byId, group: group, catOf: catOf, assetName: assetName,

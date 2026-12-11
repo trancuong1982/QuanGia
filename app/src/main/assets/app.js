@@ -15,22 +15,41 @@
 
   /* =============================== dữ liệu =============================== */
   var D;
-  function load() {
-    var s = "";
-    try { s = Q ? Q.load() : (localStorage.getItem("qg_data") || ""); } catch (e) {}
-    try { D = s ? JSON.parse(s) : null; } catch (e) { D = null; }
+  var lastGood = "";   // bản dữ liệu đã ghi xuống máy thành công gần nhất
+  function normalize() {
     if (!D || !D.assets) D = QG.emptyData();
     ["assets", "cats", "exps", "rems", "docs"].forEach(function (k) { if (!Array.isArray(D[k])) D[k] = []; });
     if (!D.set) D.set = {};
   }
+  function load() {
+    var s = "";
+    try { s = Q ? Q.load() : (localStorage.getItem("qg_data") || ""); } catch (e) {}
+    try { D = s ? JSON.parse(s) : null; } catch (e) { D = null; }
+    normalize();
+    lastGood = JSON.stringify(D);
+  }
   var schedT = null;
+  /** Ghi dữ liệu xuống máy. Trả true nếu ghi được.
+   *  Nếu ghi lỗi: đưa dữ liệu trong app về đúng bản đã lưu gần nhất (không để lại thay đổi "ảo"),
+   *  báo lỗi và trả false – nơi gọi phải giữ nguyên biểu mẫu để anh thử lại, không báo thành công. */
   function save() {
-    var s = JSON.stringify(D);
-    var ok = true;
-    try { if (Q) ok = Q.save(s); else localStorage.setItem("qg_data", s); } catch (e) { ok = false; }
-    if (!ok) toast("Không lưu được dữ liệu!");
+    var s = "", ok = false;
+    try {
+      s = JSON.stringify(D);
+      if (Q) ok = Q.save(s) === true;
+      else { localStorage.setItem("qg_data", s); ok = true; }
+    } catch (e) { ok = false; }
+    if (!ok) {
+      try { D = JSON.parse(lastGood); } catch (e) { D = null; }
+      normalize();
+      toast("Không lưu được dữ liệu – chưa có thay đổi nào được ghi. Anh thử lại.");
+      setTimeout(function () { if (S.stack.length) renderTop(false); renderTab(); }, 0);
+      return false;
+    }
+    lastGood = s;
     clearTimeout(schedT);
     schedT = setTimeout(schedule, 400);
+    return true;
   }
   function schedule() {
     try { if (Q) Q.schedule(JSON.stringify(QG.notifications(D))); } catch (e) {}
@@ -46,7 +65,7 @@
     var ups = QG.upcoming(D, 60).slice(0, 4).map(function (u) {
       return { t: u.title, due: u.km || !u.due ? "" : QG.ymd(u.due), txt: u.text, lv: u.level };
     });
-    return { ym: now.getFullYear() * 100 + now.getMonth() + 1, total: tot, prev: QG.monthTotal(D, QG.ymAdd(m, -1), "alloc"), groups: groups, ups: ups, ts: Date.now() };
+    return { ym: now.getFullYear() * 100 + now.getMonth() + 1, total: tot, paid: QG.monthTotal(D, m, "cash"), paidS: QG.fmtShort(QG.monthTotal(D, m, "cash")), prev: QG.monthTotal(D, QG.ymAdd(m, -1), "alloc"), groups: groups, ups: ups, ts: Date.now() };
   }
 
   /* =============================== tiện ích =============================== */
@@ -197,6 +216,7 @@
     if (!fresh && body) st = body.scrollTop;
     var r = PAGES[t.name](t.p);
     L.innerHTML = '<div class="layer' + (anim ? " anim" : "") + '">' + r + "</div>";
+    if (t.name === "exp") updFuel(t.p.f, t.p);
     body = L.querySelector(".body");
     if (body && st) body.scrollTop = st;
   }
@@ -279,13 +299,17 @@
     return (p > 0 ? "▲ " : p < 0 ? "▼ " : "") + Math.abs(p) + "% so với T" + (+QG.ymAdd(m || S.month, -1).slice(5));
   }
   /** Thẻ tổng: số tiền lớn + thanh màu theo nhóm + chú thích */
-  function heroCard(m, mode, label, act) {
+  function heroCard(m, mode, label, act, withPaid) {
     var tot = QG.monthTotal(D, m, mode), prev = QG.monthTotal(D, QG.ymAdd(m, -1), mode);
     var byG = {};
     D.exps.forEach(function (e) { var v = QG.amtIn(e, m, mode); if (v) { var g = QG.catOf(D, e.cat).g; byG[g] = (byG[g] || 0) + v; } });
     var gs = Object.keys(byG).sort(function (a, b) { return byG[b] - byG[a]; });
     var h = '<button class="hero"' + (act ? ' data-a="' + act + '"' : "") + '><div class="row between" style="width:100%"><span class="tiny muted" style="text-transform:uppercase;letter-spacing:.3px">' + esc(label) + "</span>" +
       (prev ? '<span class="badge ' + (tot > prev ? "b-red" : "b-green") + '">' + esc(pct(tot, prev, m)) + "</span>" : "") + '</div><div class="big">' + money(tot) + "</div>";
+    if (withPaid) {
+      var paid = QG.monthTotal(D, m, "cash");
+      h += '<div class="small muted" style="margin-top:-8px">Đã trả trong tháng: <b style="color:var(--tx)">' + money(paid) + "</b>" + (paid !== tot ? '<br><span class="tiny">Khác nhau vì có khoản trả cho nhiều tháng (chia đều vào từng tháng).</span>' : "") + "</div>";
+    }
     if (gs.length) {
       h += '<div class="stack" style="width:100%">' + gs.map(function (g) { return '<i style="width:' + (byG[g] / tot * 100) + "%;background:" + QG.group(g).color + '"></i>'; }).join("") + "</div>";
       h += '<div class="legend" style="width:100%">' + gs.slice(0, 6).map(function (g) {
@@ -324,7 +348,7 @@
     h += ups.length ? '<div class="list">' + ups.slice(0, 5).map(upItem).join("") + "</div>" : '<div class="empty">Không có việc nào đến hạn trong 30 ngày tới 👍</div>';
     if (Q && !Q.notifOk() && D.rems.length) h += '<button class="warn" data-a="askNotif">Thông báo đang tắt nên app chưa nhắc được. Chạm để bật.</button>';
     // chi tiêu tháng
-    h += heroCard(m, "alloc", "Chi phí tháng " + (+m.slice(5)), "goStats");
+    h += heroCard(m, "alloc", "Chi phí tính cho tháng " + (+m.slice(5)), "goStats", true);
     // chi gần đây
     var recent = D.exps.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (b.ts || 0) - (a.ts || 0); }).slice(0, 4);
     if (recent.length) {
@@ -411,7 +435,7 @@
     inMonth.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (b.ts || 0) - (a.ts || 0); });
     var flt = f === "all" ? null : function (e) { return QG.catOf(D, e.cat).g === f; };
     var cash = QG.monthTotal(D, m, "cash", flt), alloc = QG.monthTotal(D, m, "alloc", flt);
-    var h = '<div class="card grid2"><div><div class="tiny muted">Tiền thực chi</div><div style="font-size:22px;font-weight:700">' + money(cash) + '</div></div><div><div class="tiny muted">Chi phí phân bổ</div><div style="font-size:22px;font-weight:700">' + money(alloc) + "</div></div></div>";
+    var h = '<div class="card grid2"><div><div class="tiny muted">Đã trả trong tháng</div><div style="font-size:22px;font-weight:700">' + money(cash) + '</div></div><div><div class="tiny muted">Chi phí tính cho tháng</div><div style="font-size:22px;font-weight:700">' + money(alloc) + "</div></div></div>";
     h += '<div class="chips scroll">' + [{ id: "all", name: "Tất cả" }].concat(QG.GROUPS).map(function (g) {
       return '<button class="chip' + (f === g.id ? " on" : "") + '" data-a="eFilter" data-v="' + g.id + '">' + (g.color ? '<span class="dot" style="background:' + g.color + '">' + ico(g.icon) + "</span>" : "") + esc(g.name.split(" – ")[0]) + "</button>";
     }).join("") + "</div>";
@@ -451,10 +475,10 @@
   function statsBody() {
     var m = S.month, mode = S.statMode;
     var tot = QG.monthTotal(D, m, mode);
-    var h = '<div class="seg"><button class="' + (mode === "alloc" ? "on" : "") + '" data-a="statMode" data-v="alloc">Theo phân bổ</button><button class="' + (mode === "cash" ? "on" : "") + '" data-a="statMode" data-v="cash">Theo tiền thực chi</button></div>';
-    h += heroCard(m, mode, "Tổng chi tháng " + (+m.slice(5)));
+    var h = '<div class="seg"><button class="' + (mode === "alloc" ? "on" : "") + '" data-a="statMode" data-v="alloc">Chi phí của tháng</button><button class="' + (mode === "cash" ? "on" : "") + '" data-a="statMode" data-v="cash">Tiền đã trả</button></div>';
+    h += heroCard(m, mode, (mode === "alloc" ? "Chi phí tính cho tháng " : "Đã trả trong tháng ") + (+m.slice(5)));
     h += '<div class="card">' + chart(m, mode, null, "pickMonth") + "</div>";
-    h += '<div class="foot-note">' + (mode === "alloc" ? "Phân bổ: khoản đóng cho nhiều tháng được chia đều vào từng tháng – biết chi phí thật mỗi tháng." : "Thực chi: tính đúng số tiền đã trả trong tháng – biết dòng tiền.") + "</div>";
+    h += '<div class="foot-note">' + (mode === "alloc" ? "Chi phí của tháng: khoản trả cho nhiều tháng (vd. học phí 5 tháng) được chia đều vào từng tháng – biết mỗi tháng thật sự tốn bao nhiêu." : "Tiền đã trả: đúng số tiền đã chi ra trong tháng – biết dòng tiền.") + "</div>";
     h += '<div class="seg"><button class="' + (S.statBy === "asset" ? "on" : "") + '" data-a="statBy" data-v="asset">Theo tài sản</button><button class="' + (S.statBy === "group" ? "on" : "") + '" data-a="statBy" data-v="group">Theo nhóm chi phí</button></div>';
     var rows = statRows(m, mode);
     if (!rows.length) h += '<div class="empty">Chưa có chi phí trong tháng này.</div>';
@@ -648,91 +672,135 @@
   }
   function newExpDraft(preset) {
     var t = QG.ymd(new Date());
-    var f = { amt: 0, g: "", cat: "", asset: "", date: t, multi: false, from: t.slice(0, 7), to: QG.ymAdd(t.slice(0, 7), 2), note: "", price: 0, odo: 0, files: [], remOn: false, remDate: "", before: [3], done: {} };
+    var f = { amt: 0, g: "", cat: "", asset: "", date: t, multi: false, from: t.slice(0, 7), to: QG.ymAdd(t.slice(0, 7), 2), note: "", price: 0, odo: 0, files: [],
+      remOn: false, remRep: "month", remDate: "", before: [3], done: {} };
     if (preset) for (var k in preset) if (preset[k] != null && preset[k] !== "") f[k] = preset[k];
     if (f.asset && !f.g) { var a = QG.byId(D.assets, f.asset); if (a) f.g = { vehicle: "xe", house: "nha", device: "tb", member: "hoc" }[a.type]; }
     if (f.cat && !f.g) f.g = QG.catOf(D, f.cat).g;
     if (!f.g) f.g = "sinh";
-    if (!f.cat) { var cs = catsOf(f.g); if (cs.length === 1) f.cat = cs[0].id; }
-    if (f.asset === "" && f.g) { var as = assetsFor(f.g).filter(function (a) { var G = QG.group(f.g); return !G.at || a.type === G.at; }); if (as.length === 1 && QG.group(f.g).at) f.asset = as[0].id; }
+    if (f.asset === "" && f.cat) { var G = QG.group(f.g), as = assetsFor(f.g).filter(function (a) { return !G.at || a.type === G.at; }); if (as.length === 1 && G.at && !G.opt) f.asset = as[0].id; }
+    fillFuelPrice(f);
+    return f;
+  }
+  function fillFuelPrice(f) {
     if (!f.price && f.asset && f.cat && QG.catOf(D, f.cat).fuel) {
       var log = QG.fuelLog(D, f.asset); if (log.length) f.price = +log[log.length - 1].e.fuel.price || 0;
     }
-    return f;
   }
+  /** Loại chi dùng gần đây (khác nhau), bổ sung bằng vài loại hay dùng */
+  function recentCats(n) {
+    var out = [], seen = {};
+    D.exps.slice().sort(function (a, b) { return (b.ts || 0) - (a.ts || 0) || (a.date < b.date ? 1 : -1); }).forEach(function (e) {
+      var c = QG.byId(D.cats, e.cat);
+      if (c && !c.hidden && !seen[c.id] && out.length < n) { seen[c.id] = 1; out.push(c); }
+    });
+    ["Đi chợ", "Siêu thị", "Ăn ngoài", "Xăng/Dầu", "Điện", "Điện thoại", "Học chính", "Internet"].forEach(function (nm) {
+      if (out.length >= n) return;
+      var c = D.cats.filter(function (x) { return x.name === nm && !x.hidden; })[0];
+      if (c && !seen[c.id]) { seen[c.id] = 1; out.push(c); }
+    });
+    return out;
+  }
+  /** Nhắc việc có thể "đã xong" nhờ khoản chi này (cùng tài sản hoặc cùng loại chi phí) */
+  function doneCands(f, p) {
+    var own = p.id ? (QG.byId(D.exps, p.id) || {}).rem : "";
+    return D.rems.filter(function (r) { return !r.off && r.id !== own && ((f.asset && r.asset === f.asset) || (f.cat && r.cat === f.cat)); });
+  }
+  function catChip(c, on) {
+    var st = catStyle(c);
+    return '<button class="chip' + (on ? " sel" : "") + '" data-a="fset" data-k="cat" data-v="' + c.id + '"><span class="dot" style="background:' + st.c + '">' + ico(st.i) + "</span>" + esc(c.name) + "</button>";
+  }
+  var REM_REP = [["none", "Một lần"], ["month", "Hằng tháng"], ["year", "Hằng năm"], ["nmonth", "Theo kỳ đóng"]];
   PAGES.exp = function (p) {
     var f = p.f, editing = !!p.id;
-    var G = QG.group(f.g), cat = f.cat ? QG.catOf(D, f.cat) : null;
+    var cat = f.cat ? QG.catOf(D, f.cat) : null, G = cat ? QG.group(cat.g) : null;
+    var today = QG.ymd(new Date()), yest = QG.ymd(QG.addDays(QG.today(), -1));
     var h = "";
-    if (p.heard) h += '<div class="info row" style="align-items:flex-start">' + ico("info", 18) + '<div><div class="tiny" style="font-weight:700">Anh vừa nói</div>“' + esc(p.heard) + "”</div></div>";
-    h += '<div class="money"><label class="lab" for="amt">Số tiền</label><div class="row"><input id="amt" inputmode="numeric" data-money="amt" value="' + (f.amt ? QG.fmt(f.amt) : "") + '" placeholder="0"><b class="muted" style="font-size:20px">đ</b></div></div>';
-    h += '<div class="f"><div class="lab">Nhóm</div><div class="chips">' + QG.GROUPS.map(function (g) {
-      return '<button class="chip' + (g.id === f.g ? " on" : "") + '" data-a="fset" data-k="g" data-v="' + g.id + '"><span class="dot" style="background:' + g.color + '">' + ico(g.icon) + "</span>" + esc(g.name) + "</button>";
-    }).join("") + "</div></div>";
-    h += '<div class="f"><div class="lab">Loại chi phí</div><div class="chips">' + catsOf(f.g).map(function (c) {
-      var st = catStyle(c);
-      return '<button class="chip' + (c.id === f.cat ? " sel" : "") + '" data-a="fset" data-k="cat" data-v="' + c.id + '"><span class="dot" style="background:' + st.c + '">' + ico(st.i) + "</span>" + esc(c.name) + "</button>";
-    }).join("") + '<button class="chip add" data-a="addCat" data-v="' + f.g + '">+ Thêm</button></div></div>';
-    var as = assetsFor(f.g);
-    if (G.at || as.length) {
-      var label = { vehicle: "Ghi vào xe", house: "Ghi vào nhà", device: "Thiết bị", member: "Cho ai" }[G.at] || "Gắn vào tài sản (không bắt buộc)";
-      var need = G.at && !G.opt && as.length > 1 && !f.asset;
-      h += '<div class="f"><div class="row between"><div class="lab">' + label + "</div>" + (need ? '<span class="tiny" style="color:var(--amb)">Anh có ' + as.length + " mục – chọn 1</span>" : "") + '</div><div class="chips">' +
+    if (p.heard) h += '<div class="info"><div class="tiny" style="font-weight:700">Em nghe được</div>“' + esc(p.heard) + '”<div class="tiny" style="margin-top:4px">Anh kiểm tra lại số tiền và loại chi trước khi lưu.</div></div>';
+    // 1. số tiền
+    h += '<div class="money' + (p.heard ? " hl" : "") + '"><label class="lab" for="amt">Số tiền</label><div class="row"><input id="amt" inputmode="numeric" data-money="amt" value="' + (f.amt ? QG.fmt(f.amt) : "") + '" placeholder="0"><b class="muted" style="font-size:22px">đ</b></div></div>';
+    // 2. ngày
+    h += '<div class="seg" style="grid-template-columns:1fr 1fr 1.3fr;grid-auto-flow:row"><button class="' + (f.date === today ? "on" : "") + '" data-a="fset" data-k="date" data-v="' + today + '">Hôm nay</button><button class="' + (f.date === yest ? "on" : "") + '" data-a="fset" data-k="date" data-v="' + yest +
+      '">Hôm qua</button><label class="' + (f.date !== today && f.date !== yest ? "on " : "") + 'datepick">' + (f.date !== today && f.date !== yest ? QG.dmy(f.date) : "Ngày khác") + '<input type="date" data-f="date" data-r="1" value="' + esc(f.date) + '" aria-label="Chọn ngày"></label></div>';
+    // 3. loại chi phí: gần đây + tất cả
+    var rc = recentCats(7);
+    if (cat && rc.indexOf(cat) < 0) rc.unshift(cat);
+    h += '<div class="f"><div class="lab">Loại chi phí</div><div class="chips">' + rc.map(function (c) { return catChip(c, cat === c); }).join("") +
+      '<button class="chip add" data-a="pickCat">Tất cả loại…</button></div></div>';
+    // 4. tài sản bắt buộc với nhóm Xe / Nhà / Thiết bị / Học phí
+    var as = cat ? assetsFor(cat.g) : [];
+    if (cat && G.at && !G.opt) {
+      var label = { vehicle: "Xe nào", house: "Nhà nào", device: "Thiết bị nào", member: "Cho ai" }[G.at];
+      h += '<div class="f"><div class="row between"><div class="lab">' + label + "</div>" + (as.length > 1 && !f.asset ? '<span class="tiny" style="color:var(--amb)">Chọn 1 trong ' + as.length + "</span>" : "") + '</div><div class="chips">' +
         as.map(function (a) { return '<button class="chip' + (a.id === f.asset ? " sel" : "") + '" data-a="fset" data-k="asset" data-v="' + a.id + '">' + esc(a.name) + "</button>"; }).join("") +
-        (!G.at || G.opt || !as.length ? '<button class="chip' + (!f.asset ? " sel" : "") + '" data-a="fset" data-k="asset" data-v="">Không gắn</button>' : "") +
-        (G.at ? '<button class="chip add" data-a="newAsset" data-v="' + G.at + '">+ Thêm</button>' : "") + "</div></div>";
+        (!as.length ? '<span class="tiny muted" style="align-self:center">Chưa có – </span>' : "") + '<button class="chip add" data-a="newAsset" data-v="' + G.at + '">+ Thêm</button></div></div>';
     }
-    var a = QG.byId(D.assets, f.asset);
-    var isVeh = a && a.type === "vehicle";
+    var a = QG.byId(D.assets, f.asset), isVeh = a && a.type === "vehicle";
+    // 5. xăng dầu: giá 1 lít + km → tự tính
     if (cat && cat.fuel) {
-      var liters = f.price > 0 && f.amt > 0 ? f.amt / f.price : 0;
-      var calc = "";
-      if (liters) {
-        calc = "Tự tính: <b>" + QG.num1(liters, 2) + " lít</b>";
-        if (isVeh && f.odo) {
-          var prevOdo = 0;
-          QG.fuelLog(D, a.id).forEach(function (o) { if (o.e.id !== p.id && +o.e.odo < +f.odo && +o.e.odo > prevOdo) prevOdo = +o.e.odo; });
-          if (prevOdo) {
-            var dist = f.odo - prevOdo;
-            calc += " · đi " + QG.fmt(dist) + " km từ lần đổ trước · <b>" + (a.vkind === "car" ? QG.num1(liters * 100 / dist) + " L/100km" : QG.num1(dist / liters, 0) + " km/lít") + "</b>";
-          }
-        }
-      }
-      h += '<div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="grid2"><div class="f"><label class="lab" for="price">Giá 1 lít (đ)</label><input class="in" id="price" inputmode="numeric" data-money="price" value="' +
-        (f.price ? QG.fmt(f.price) : "") + '" placeholder="25.000"></div><div class="f"><label class="lab" for="odo">Số km đồng hồ</label><input class="in" id="odo" inputmode="numeric" data-money="odo" value="' + (f.odo ? QG.fmt(f.odo) : "") + '" placeholder="' + (isVeh && QG.curOdo(D, a.id) ? QG.fmt(QG.curOdo(D, a.id)) : "12.450") + '"></div></div>' +
-        '<div class="info" id="fuelCalc"' + (calc ? "" : ' style="display:none"') + ">" + calc + "</div></div>";
-    } else if (isVeh) {
-      h += '<div class="f"><label class="lab" for="odo">Số km đồng hồ (nếu có)</label><input class="in" id="odo" inputmode="numeric" data-money="odo" value="' + (f.odo ? QG.fmt(f.odo) : "") + '" placeholder="' + (QG.curOdo(D, a.id) ? QG.fmt(QG.curOdo(D, a.id)) : "") + '"></div>';
+      h += '<div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="grid2"><div class="f"><label class="lab" for="price">Giá 1 lít (đ)</label><input class="in" style="background:var(--bg)" id="price" inputmode="numeric" data-money="price" value="' +
+        (f.price ? QG.fmt(f.price) : "") + '" placeholder="25.000"></div><div class="f"><label class="lab" for="odo">Số km đồng hồ</label><input class="in" style="background:var(--bg)" id="odo" inputmode="numeric" data-money="odo" value="' + (f.odo ? QG.fmt(f.odo) : "") + '" placeholder="' + (isVeh && QG.curOdo(D, a.id) ? QG.fmt(QG.curOdo(D, a.id)) : "12.450") + '"></div></div>' +
+        '<div class="info" id="fuelCalc" style="display:none"></div></div>';
+    } else if (isVeh && cat && cat.odo) {
+      h += '<div class="f"><label class="lab" for="odo">Số km đồng hồ</label><input class="in" id="odo" inputmode="numeric" data-money="odo" value="' + (f.odo ? QG.fmt(f.odo) : "") + '" placeholder="' + (QG.curOdo(D, a.id) ? QG.fmt(QG.curOdo(D, a.id)) : "") + '"></div>';
     }
-    // đánh dấu việc đã xong của tài sản này (thay nhớt, đăng kiểm…)
-    if (a && !editing) {
-      var rs = D.rems.filter(function (r) { return r.asset === a.id && !r.off; });
-      if (rs.length) h += '<div class="f"><div class="lab">Đánh dấu việc đã làm (tự tính lại lần nhắc tới)</div><div class="chips">' + rs.map(function (r) {
+    // 6. việc đã làm nhờ khoản chi này (thay nhớt, đóng học phí…)
+    if (!editing) {
+      var rs = doneCands(f, p);
+      rs.forEach(function (r) { if (f.done[r.id] === undefined && r.cat && r.cat === f.cat) f.done[r.id] = true; });
+      if (rs.length) h += '<div class="f"><div class="lab">Đánh dấu việc đã xong (tự tính lần nhắc tới)</div><div class="chips">' + rs.map(function (r) {
         return '<button class="chip' + (f.done[r.id] ? " sel" : "") + '" data-a="fdone" data-v="' + r.id + '">' + (f.done[r.id] ? "✓ " : "") + esc(r.title) + "</button>";
       }).join("") + "</div></div>";
     }
-    h += '<div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="lab">Khoản này tính cho</div><div class="seg"><button class="' + (!f.multi ? "on" : "") + '" data-a="fset" data-k="multi" data-v="0">1 tháng</button><button class="' + (f.multi ? "on" : "") + '" data-a="fset" data-k="multi" data-v="1">Nhiều tháng</button></div>';
-    if (f.multi) {
-      var n = QG.ymDiff(f.from, f.to) + 1;
-      h += '<div class="grid2"><div class="f"><label class="lab" for="from">Từ tháng</label><input class="in" type="month" id="from" data-f="from" data-r="1" value="' + esc(f.from) + '"></div><div class="f"><label class="lab" for="to">Đến tháng</label><input class="in" type="month" id="to" data-f="to" data-r="1" value="' + esc(f.to) + '"></div></div>';
-      h += n >= 1 ? '<div class="info"><b>' + n + " tháng</b> · tự chia <b>" + money(Math.floor((f.amt || 0) / n)) + "/tháng</b> vào thống kê " + QG.myLabel(f.from) + " → " + QG.myLabel(f.to) + "</div>" : '<div class="warn">Tháng kết thúc phải sau tháng bắt đầu.</div>';
+    // 7. thêm chi tiết (thu gọn)
+    var sum = [];
+    if (f.note) sum.push("ghi chú");
+    if ((f.files || []).length) sum.push(f.files.length + " ảnh");
+    if (f.multi) sum.push("chia " + (QG.ymDiff(f.from, f.to) + 1) + " tháng");
+    if (f.remOn) sum.push("nhắc " + (REM_REP.filter(function (x) { return x[0] === f.remRep; })[0] || ["", ""])[1].toLowerCase());
+    if (f.asset && G && (!G.at || G.opt)) sum.push(QG.assetName(D, f.asset));
+    var more = p.more !== undefined ? p.more : (sum.length > 0 && editing);
+    h += '<button class="pick" data-a="toggleMore">' + tile("list", "#8E8E93") + '<div class="grow"><div>Thêm chi tiết</div><div class="tiny muted">' + esc(sum.length ? sum.join(" · ") : "Ghi chú, ảnh hóa đơn, chia nhiều tháng, nhắc lần sau") + '</div></div><span class="chev" style="transform:rotate(' + (more ? "-90" : "90") + 'deg)">' + ico("chev", 18) + "</span></button>";
+    if (more) {
+      if (cat && (!G.at || G.opt) && D.assets.length) {
+        h += '<div class="f"><div class="lab">Gắn vào (không bắt buộc)</div><div class="chips"><button class="chip' + (!f.asset ? " sel" : "") + '" data-a="fset" data-k="asset" data-v="">Không gắn</button>' +
+          (G.at ? as : D.assets).map(function (x) { return '<button class="chip' + (x.id === f.asset ? " sel" : "") + '" data-a="fset" data-k="asset" data-v="' + x.id + '">' + esc(x.name) + "</button>"; }).join("") + "</div></div>";
+      }
+      h += '<div class="f"><label class="lab" for="note">Ghi chú</label><input class="in" id="note" data-f="note" value="' + esc(f.note) + '" placeholder="Ví dụ: thay vòi sen phòng tắm"></div>';
+      h += '<div class="f"><div class="lab">Ảnh hóa đơn / chứng từ</div><div class="thumbs">' + (f.files || []).map(function (x, i) { return thumb(x, i, "fileRm"); }).join("") +
+        '<button class="thumb" data-a="addFile" data-v="exp" aria-label="Thêm ảnh">' + ico("camera", 24) + "</button></div></div>";
+      h += '<div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="lab" style="padding:0">Khoản này tính cho</div><div class="seg"><button class="' + (!f.multi ? "on" : "") + '" data-a="fset" data-k="multi" data-v="0">1 tháng</button><button class="' + (f.multi ? "on" : "") + '" data-a="fset" data-k="multi" data-v="1">Nhiều tháng</button></div>';
+      if (f.multi) {
+        var err = QG.checkPeriod(f.from, f.to), n = QG.ymDiff(f.from, f.to) + 1;
+        h += '<div class="grid2"><div class="f"><label class="lab" for="from">Từ tháng</label><input class="in" style="background:var(--bg)" type="month" id="from" data-f="from" data-r="1" value="' + esc(f.from) + '"></div><div class="f"><label class="lab" for="to">Đến tháng</label><input class="in" style="background:var(--bg)" type="month" id="to" data-f="to" data-r="1" value="' + esc(f.to) + '"></div></div>';
+        if (err) h += '<div class="warn">' + esc(err) + "</div>";
+        else {
+          var sh = QG.shares({ amt: f.amt || 0, from: f.from, to: f.to });
+          h += '<div class="info"><b>' + n + " tháng</b> · " + QG.myLabel(f.from) + " → " + QG.myLabel(f.to) + "<br>Mỗi tháng tính <b>" + money(sh[sh.length - 1].amt) + "</b>" + (sh[0].amt !== sh[sh.length - 1].amt ? " (tháng đầu " + money(sh[0].amt) + ")" : "") + "</div>";
+        }
+      }
+      h += "</div>";
+      h += '<div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="row"><div class="grow"><div style="font-weight:600">Nhắc lần đóng tiếp theo</div><div class="tiny muted">Cho khoản phải trả lại: học phí, internet, bảo hiểm…</div></div><button class="switch' +
+        (f.remOn ? " on" : "") + '" role="switch" aria-checked="' + (f.remOn ? "true" : "false") + '" aria-label="Nhắc lần đóng tiếp theo" data-a="fset" data-k="remOn" data-v="' + (f.remOn ? "0" : "1") + '"><i></i></button></div>';
+      if (f.remOn) {
+        h += '<div class="chips">' + REM_REP.filter(function (x) { return x[0] !== "nmonth" || f.multi; }).map(function (x) {
+          return '<button class="chip' + (f.remRep === x[0] ? " sel" : "") + '" data-a="fset" data-k="remRep" data-v="' + x[0] + '">' + (f.remRep === x[0] ? "✓ " : "") + (x[0] === "nmonth" ? "Mỗi " + (QG.ymDiff(f.from, f.to) + 1) + " tháng" : x[1]) + "</button>";
+        }).join("") + "</div>";
+        h += '<div class="f"><label class="lab" for="remDate">' + (f.remRep === "none" ? "Ngày nhắc" : "Lần nhắc đầu tiên") + '</label><input class="in" style="background:var(--bg)" type="date" id="remDate" data-f="remDate" value="' + esc(f.remDate || defRemDate(f)) + '"></div>';
+        h += '<div class="tiny muted">' + (f.remRep === "none" ? "Chỉ nhắc 1 lần." : "Mỗi lần bấm “Đã xong” (hoặc ghi khoản trả kỳ sau), app tự chuyển sang lần kế tiếp.") + '</div><div class="lab" style="padding:0">Báo trước</div>' + beforeChips(f.before);
+      }
+      h += "</div>";
     }
-    h += '<div class="f"><label class="lab" for="date">Ngày trả tiền</label><input class="in" type="date" id="date" data-f="date" value="' + esc(f.date) + '"></div></div>';
-    h += '<div class="f"><label class="lab" for="note">Ghi chú</label><input class="in" id="note" data-f="note" value="' + esc(f.note) + '" placeholder="Ví dụ: thay vòi sen phòng tắm"></div>';
-    h += '<div class="f"><div class="lab">Ảnh hóa đơn / chứng từ</div><div class="thumbs">' + (f.files || []).map(function (x, i) { return thumb(x, i, "fileRm"); }).join("") +
-      '<button class="thumb" data-a="addFile" data-v="exp" aria-label="Thêm ảnh">' + ico("camera", 24) + "</button></div></div>";
-    h += '<div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="row"><div class="grow"><div style="font-weight:600">Nhắc lần đóng tiếp theo</div><div class="tiny muted">Bật nếu khoản này cần trả lại định kỳ</div></div><button class="switch' +
-      (f.remOn ? " on" : "") + '" role="switch" aria-checked="' + (f.remOn ? "true" : "false") + '" aria-label="Nhắc" data-a="fset" data-k="remOn" data-v="' + (f.remOn ? "0" : "1") + '"><i></i></button></div>';
-    if (f.remOn) {
-      h += '<div class="f"><label class="lab" for="remDate">Ngày nhắc đóng</label><input class="in" type="date" id="remDate" data-f="remDate" value="' + esc(f.remDate || defRemDate(f)) + '"></div><div class="lab">Báo trước</div>' + beforeChips(f.before);
-    }
-    h += "</div>";
     var foot = (editing ? '<button class="btn danger" data-a="delExp" aria-label="Xóa">' + ico("trash") + "</button>" : '<button class="btn ghost" data-a="back">Hủy</button>') + '<button class="btn grow" data-a="saveExp">Lưu chi phí</button>';
     return layer(editing ? "Sửa chi phí" : "Thêm chi phí", "", h, foot);
   };
+  /** Ngày nhắc lần đóng tới gợi ý theo kiểu lặp */
   function defRemDate(f) {
-    if (f.multi) { var d = QG.parseD(f.to + "-01"); d = new Date(d.getFullYear(), d.getMonth() + 1, 0); return QG.ymd(QG.addDays(d, -5)); }
-    return QG.ymd(QG.addMonths(QG.parseD(f.date), 1));
+    if (f.multi && (f.remRep === "nmonth" || f.remRep === "none")) {
+      var d = QG.parseD(f.to + "-01"); d = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+      return QG.ymd(QG.addDays(d, -5));
+    }
+    return QG.ymd(QG.addMonths(QG.parseD(f.date), f.remRep === "year" ? 12 : 1));
   }
   function beforeChips(sel) {
     return '<div class="chips">' + [1, 3, 7, 14, 30].map(function (b) {
@@ -752,37 +820,48 @@
     if (!(f.amt > 0)) return toast("Anh nhập số tiền");
     if (!f.cat) return toast("Anh chọn loại chi phí");
     var cat = QG.catOf(D, f.cat), G = QG.group(cat.g);
-    if (G.at && !G.opt && !f.asset && assetsFor(cat.g).length > 1) return toast("Anh chọn " + (G.at === "member" ? "cho ai" : "tài sản") + " cho khoản này");
-    if (f.multi && QG.ymDiff(f.from, f.to) < 0) return toast("Tháng kết thúc phải sau tháng bắt đầu");
+    if (G.at && !G.opt && !f.asset && assetsFor(cat.g).length > 1) return toast("Anh chọn " + (G.at === "member" ? "cho ai" : G.at === "vehicle" ? "xe nào" : "tài sản") + " cho khoản này");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date || "")) return toast("Anh chọn ngày trả tiền");
+    if (f.multi) { var perr = QG.checkPeriod(f.from, f.to); if (perr) { p.more = true; renderTop(false); return toast(perr); } }
     if (cat.fuel && f.price > 0 && (f.price < 5000 || f.price > 100000)) return toast("Giá 1 lít " + QG.fmt(f.price) + "đ có vẻ chưa đúng – anh kiểm tra lại (thường 20.000–40.000đ)");
     if (cat.fuel && f.price > f.amt) return toast("Giá 1 lít lớn hơn tổng tiền – có thể anh nhập nhầm ô");
     if (cat.fuel && f.price > 0 && f.odo && f.asset) {
       var cur = QG.curOdo(D, f.asset);
       if (!p.id && cur && f.odo < cur - 5000) return toast("Số km nhỏ hơn lần trước (" + QG.fmt(cur) + " km) – anh kiểm tra lại");
     }
+    if (f.remOn && !/^\d{4}-\d{2}-\d{2}$/.test(f.remDate || defRemDate(f))) return toast("Anh chọn ngày nhắc");
+
+    // ---- ghi vào dữ liệu (nếu lưu lỗi, save() tự trả dữ liệu về như cũ) ----
     var e = p.id ? QG.byId(D.exps, p.id) : null;
     if (!e) { e = { id: QG.uid("e"), ts: Date.now() }; D.exps.push(e); }
-    e.amt = Math.round(f.amt); e.cat = f.cat; e.asset = f.asset || ""; e.date = f.date || QG.ymd(new Date()); e.note = f.note || "";
+    e.amt = Math.round(f.amt); e.cat = f.cat; e.asset = f.asset || ""; e.date = f.date; e.note = f.note || "";
     if (f.multi) { e.from = f.from; e.to = f.to; } else { delete e.from; delete e.to; }
     if (cat.fuel && f.price > 0) e.fuel = { price: Math.round(f.price), liters: Math.round(f.amt / f.price * 100) / 100 }; else delete e.fuel;
     if (f.odo > 0) e.odo = Math.round(f.odo); else delete e.odo;
     e.files = f.files || [];
-    // nhắc lần đóng tiếp theo
+    // nhắc lần đóng tiếp theo – dùng lại nhắc sẵn có cùng loại chi & tài sản để không bị trùng
     var r = e.rem ? QG.byId(D.rems, e.rem) : null;
     if (f.remOn) {
-      if (!r) { r = { id: QG.uid("r"), src: "exp" }; D.rems.push(r); e.rem = r.id; }
-      r.title = "Đóng " + cat.name.toLowerCase() + (QG.assetName(D, e.asset) ? "" : "");
-      r.asset = e.asset; r.cat = e.cat; r.rep = "none"; r.due = f.remDate || defRemDate(f); r.before = f.before.slice(); r.off = false; r.exp = e.id;
-    } else if (r) { D.rems = D.rems.filter(function (x) { return x !== r; }); delete e.rem; }
-    // việc đã làm
+      if (!r) r = D.rems.filter(function (x) { return !x.off && x.src === "exp" && x.cat === e.cat && (x.asset || "") === e.asset; })[0] || null;
+      if (!r) { r = { id: QG.uid("r"), src: "exp" }; D.rems.push(r); }
+      e.rem = r.id;
+      r.title = "Đóng " + cat.name.toLowerCase();
+      r.asset = e.asset; r.cat = e.cat; r.rep = f.remRep || "none"; r.due = f.remDate || defRemDate(f); r.before = f.before.slice(); r.off = false; r.exp = e.id;
+      if (r.rep === "nmonth") r.every = QG.ymDiff(f.from, f.to) + 1; else delete r.every;
+    } else if (r) {
+      if (!r.rep || r.rep === "none") D.rems = D.rems.filter(function (x) { return x !== r; });
+      delete e.rem;
+    }
+    // việc đã xong nhờ khoản chi này
     Object.keys(f.done || {}).forEach(function (rid) {
-      if (!f.done[rid]) return;
+      if (!f.done[rid] || (r && rid === r.id)) return;
       var rr = QG.byId(D.rems, rid);
-      if (rr) markDone(rr, e.odo, e.date);
+      if (rr && !rr.off) markDone(rr, e.odo, e.date);
     });
-    save();
+    if (!save()) return;                 // lỗi: giữ nguyên biểu mẫu để anh thử lại
+    purgeFiles(p.removed);
     pop();
-    toast(p.id ? "Đã lưu thay đổi" : "Đã ghi " + money(e.amt));
+    toast(p.id ? "Đã lưu thay đổi" : "Đã ghi " + money(e.amt) + (f.remOn ? " · nhắc " + QG.dmy(r.due) : ""));
   }
   function markDone(r, odo, date) {
     if (r.rep === "km") { r.kmLast = odo || QG.curOdo(D, r.asset); return; }
@@ -853,7 +932,7 @@
       r.due = f.due;
       if (f.rep === "nmonth") r.every = Math.max(1, +f.every || 1);
     }
-    save(); pop(); toast("Đã lưu nhắc việc");
+    if (!save()) return; pop(); toast("Đã lưu nhắc việc");
   }
 
   /* =============================== TRANG: BIỂU MẪU TÀI SẢN =============================== */
@@ -896,7 +975,7 @@
     A_FIELDS.forEach(function (k) { var v = f[k]; if (typeof v === "string") v = v.trim(); if (v === "" || v == null || v === 0) delete a[k]; else a[k] = v; });
     if (a.type === "vehicle" && !a.vkind) a.vkind = "moto";
     if (a.type === "device" && !a.wEnd && a.buyDate && +a.wMonths > 0) a.wEnd = QG.ymd(QG.addMonths(QG.parseD(a.buyDate), +a.wMonths));
-    save();
+    if (!save()) return;
     pop();
     var t = top();
     if (t && (t.name === "exp") && isNew) { t.p.f.asset = a.id; renderTop(false); }
@@ -927,7 +1006,7 @@
         else r.due = QG.ymd(QG.addMonths(now, 12));
         D.rems.push(r);
       });
-      save(); closeSheet(); refresh();
+      if (!save()) return; closeSheet(); refresh();
       toast("Đã thêm nhắc việc – anh kiểm tra lại ngày cho đúng");
     };
     draw();
@@ -953,9 +1032,13 @@
     var d = p.id ? QG.byId(D.docs, p.id) : null;
     if (!d) { d = { id: QG.uid("d") }; D.docs.push(d); }
     d.asset = f.asset; d.kind = f.kind; d.title = f.title.trim(); d.expiry = f.expiry || ""; d.note = f.note || ""; d.files = f.files || [];
-    // file đã bỏ khỏi hồ sơ → xóa khỏi máy
-    (p.removed || []).forEach(function (n) { if (!fileInUse(n)) try { Q && Q.deleteFile(n); } catch (e) {} });
-    save(); pop(); toast("Đã lưu hồ sơ");
+    if (!save()) return;
+    purgeFiles(p.removed);          // file đã bỏ khỏi hồ sơ → xóa khỏi máy sau khi lưu xong
+    pop(); toast("Đã lưu hồ sơ");
+  }
+  /** Xóa khỏi máy các file không còn mục nào dùng – chỉ gọi SAU khi đã lưu dữ liệu thành công */
+  function purgeFiles(names) {
+    (names || []).forEach(function (n) { if (n && !fileInUse(n)) try { Q && Q.deleteFile(n); } catch (e) {} });
   }
   function fileInUse(n) {
     var used = false;
@@ -1088,14 +1171,16 @@
     var id = top().p.id, a = QG.byId(D.assets, id);
     var ne = D.exps.filter(function (e) { return e.asset === id; }).length;
     confirmBox("Xóa “" + a.name + "”? Các lịch nhắc và hồ sơ của mục này sẽ bị xóa. " + (ne ? ne + " khoản chi đã ghi vẫn giữ trong thống kê (không gắn tài sản)." : ""), "Xóa", function () {
+      var gone = a.photo ? [a.photo] : [];
+      D.docs.filter(function (x) { return x.asset === id; }).forEach(function (x) { (x.files || []).forEach(function (f) { gone.push(f.file); }); });
       D.rems = D.rems.filter(function (r) { return r.asset !== id; });
-      D.docs.filter(function (x) { return x.asset === id; }).forEach(function (x) { (x.files || []).forEach(function (f) { try { Q && Q.deleteFile(f.file); } catch (e) {} }); });
       D.docs = D.docs.filter(function (x) { return x.asset !== id; });
       D.exps.forEach(function (e) { if (e.asset === id) e.asset = ""; });
       D.assets.forEach(function (x) { if (x.house === id) delete x.house; });
-      if (a.photo) try { Q && Q.deleteFile(a.photo); } catch (e) {}
       D.assets = D.assets.filter(function (x) { return x.id !== id; });
-      save(); closeSheet();
+      if (!save()) return;
+      purgeFiles(gone);
+      closeSheet();
       while (S.stack.length && (top().p.id === id || top().name === "assetForm")) S.stack.pop();
       renderTop(true); renderTab();
       toast("Đã xóa");
@@ -1109,18 +1194,19 @@
     if (!e) return;
     var r = e.rem ? QG.byId(D.rems, e.rem) : null;
     var f = { amt: e.amt, g: QG.catOf(D, e.cat).g, cat: e.cat, asset: e.asset || "", date: e.date, multi: QG.monthsOf(e) > 1, from: e.from || e.date.slice(0, 7), to: e.to || QG.ymAdd(e.date.slice(0, 7), 2),
-      note: e.note || "", price: e.fuel ? e.fuel.price : 0, odo: e.odo || 0, files: (e.files || []).slice(), remOn: !!r, remDate: r ? r.due : "", before: r ? (r.before || [3]).slice() : [3], done: {} };
+      note: e.note || "", price: e.fuel ? e.fuel.price : 0, odo: e.odo || 0, files: (e.files || []).slice(), remOn: !!(r && !r.off), remRep: r && r.rep ? r.rep : "month", remDate: r ? r.due : "", before: r ? (r.before || [3]).slice() : [3], done: {} };
     push("exp", { id: e.id, f: f });
   };
   A.saveExp = saveExp;
   A.delExp = function () {
     var id = top().p.id;
     confirmBox("Xóa khoản chi này?", "Xóa", function () {
-      var e = QG.byId(D.exps, id);
-      if (e && e.rem) D.rems = D.rems.filter(function (r) { return r.id !== e.rem; });
+      var e = QG.byId(D.exps, id), rr = e && e.rem ? QG.byId(D.rems, e.rem) : null;
+      if (rr && (!rr.rep || rr.rep === "none")) D.rems = D.rems.filter(function (r) { return r !== rr; });   // nhắc lặp lại vẫn giữ
       D.exps = D.exps.filter(function (x) { return x.id !== id; });
-      (e && e.files || []).forEach(function (x) { if (!fileInUse(x.file)) try { Q && Q.deleteFile(x.file); } catch (er) {} });
-      save(); closeSheet(); pop(); toast("Đã xóa");
+      if (!save()) return;
+      purgeFiles((e && e.files || []).map(function (x) { return x.file; }));
+      closeSheet(); pop(); toast("Đã xóa");
     }, true);
   };
   A.fset = function (d) {
@@ -1133,13 +1219,33 @@
       if (G.at && (!cur || cur.type !== G.at)) { var as = assetsFor(v); f.asset = as.length === 1 ? as[0].id : ""; }
       if (!G.at && !G.opt) { /* giữ */ }
     }
-    if ((k === "cat" || k === "asset") && f.cat && f.asset && QG.catOf(D, f.cat).fuel && !f.price) {
-      var log = QG.fuelLog(D, f.asset); if (log.length) f.price = +log[log.length - 1].e.fuel.price || 0;
+    if (k === "cat" && top().name === "exp") {
+      var c = QG.catOf(D, v), GG = QG.group(c.g), cur2 = QG.byId(D.assets, f.asset);
+      f.g = c.g;
+      if (GG.at && !GG.opt && (!cur2 || cur2.type !== GG.at)) { var as2 = assetsFor(c.g); f.asset = as2.length === 1 ? as2[0].id : ""; }
+      f.done = {};
     }
+    if (k === "asset" && top().name === "exp") f.done = {};
+    if ((k === "cat" || k === "asset") && top().name === "exp") fillFuelPrice(f);
+    if (k === "remRep" || (k === "multi" && f.remOn)) f.remDate = defRemDate(f);
     if (k === "asset" && top().name === "rem" && v && !f.kmLast) f.kmLast = QG.curOdo(D, v);
     if (k === "rep" && v === "km" && !f.title) f.title = "Thay nhớt";
     if (k === "remOn" && v && !f.remDate) f.remDate = defRemDate(f);
     renderTop(false);
+  };
+  A.toggleMore = function () { var p = top().p; p.more = !document.querySelector(".layer #note"); renderTop(false); };
+  A.pickCat = function () {
+    var f = top().p.f, hs = {};
+    var h = "";
+    QG.GROUPS.forEach(function (g) {
+      var cs = catsOf(g.id);
+      h += '<div class="row between" style="margin-bottom:-6px;padding-right:4px"><div class="cap" style="margin:0">' + esc(g.name) + '</div><button class="link" data-a="sheetFn" data-v="add_' + g.id + '">+ Thêm loại</button></div><div class="list">' + cs.map(function (c) {
+        hs[c.id] = function () { closeSheet(); A.fset({ k: "cat", v: c.id }); };
+        return '<button class="item" data-a="sheetFn" data-v="' + c.id + '">' + catTile(c) + '<div class="grow t">' + esc(c.name) + "</div>" + (c.id === f.cat ? '<span style="color:var(--pri)">' + ico("check") + "</span>" : "") + "</button>";
+      }).join("") + "</div>";
+      hs["add_" + g.id] = function () { closeSheet(); A.addCat({ v: g.id }); };
+    });
+    sheet("Chọn loại chi phí", h, hs);
   };
   A.fdone = function (d) { var f = top().p.f; f.done[d.v] = !f.done[d.v]; renderTop(false); };
   A.fbefore = function (d) {
@@ -1153,19 +1259,19 @@
     promptBox("Thêm loại chi phí", "Tên loại chi phí (" + QG.group(g).name + ")", "", function (v) {
       v = String(v || "").trim(); if (!v) return;
       var c = { id: QG.uid("c"), g: g, name: v };
-      D.cats.push(c); save();
-      var t = top(); if (t && t.name === "exp") { t.p.f.g = g; t.p.f.cat = c.id; }
+      D.cats.push(c); if (!save()) return;
+      var t = top(); if (t && t.name === "exp") { A.fset({ k: "cat", v: c.id }); return; }
       refresh();
     });
   };
   A.renCat = function (d) {
     var c = QG.byId(D.cats, d.v);
-    promptBox("Đổi tên", "Tên mới", c.name, function (v) { v = String(v || "").trim(); if (v) { c.name = v; save(); refresh(); } });
+    promptBox("Đổi tên", "Tên mới", c.name, function (v) { v = String(v || "").trim(); if (v) { c.name = v; if (!save()) return; refresh(); } });
   };
   A.hideCat = function (d) {
     var c = QG.byId(D.cats, d.v), used = D.exps.some(function (e) { return e.cat === c.id; });
     if (used) c.hidden = !c.hidden; else D.cats = D.cats.filter(function (x) { return x !== c; });
-    save(); refresh();
+    if (!save()) return; refresh();
   };
   A.cats = function () { push("cats"); };
 
@@ -1209,11 +1315,11 @@
         if (r.rep === "km") {
           closeSheet();
           promptBox("Đã làm ở bao nhiêu km?", "Số km đồng hồ lúc làm", QG.fmt(QG.curOdo(D, r.asset)), function (v) {
-            r.kmLast = digits(v) || QG.curOdo(D, r.asset); save(); refresh(); toast("Lần tới ở " + QG.fmt(r.kmLast + r.kmEvery) + " km");
+            r.kmLast = digits(v) || QG.curOdo(D, r.asset); if (!save()) return; refresh(); toast("Lần tới ở " + QG.fmt(r.kmLast + r.kmEvery) + " km");
           });
           return;
         }
-        markDone(r); save(); closeSheet(); refresh();
+        markDone(r); if (!save()) return; closeSheet(); refresh();
         toast(r.off ? "Đã xong" : "Lần tới: " + QG.dmy(r.due));
         if (r.cat) {
           var c = QG.catOf(D, r.cat);
@@ -1222,7 +1328,7 @@
           });
         }
       },
-      on: function () { r.off = false; if (QG.parseD(r.due) < QG.today() && r.rep !== "none") { var n = QG.advance(r, QG.today()); if (n) r.due = QG.ymd(n); } save(); closeSheet(); refresh(); },
+      on: function () { r.off = false; if (QG.parseD(r.due) < QG.today() && r.rep !== "none") { var n = QG.advance(r, QG.today()); if (n) r.due = QG.ymd(n); } if (!save()) return; closeSheet(); refresh(); },
       edit: function () {
         closeSheet();
         var f = newRemDraft({});
@@ -1233,7 +1339,7 @@
       del: function () {
         D.rems = D.rems.filter(function (x) { return x !== r; });
         D.exps.forEach(function (e) { if (e.rem === r.id) delete e.rem; });
-        save(); closeSheet(); refresh(); toast("Đã xóa nhắc việc");
+        if (!save()) return; closeSheet(); refresh(); toast("Đã xóa nhắc việc");
       }
     });
   };
@@ -1242,7 +1348,7 @@
     var id = top().p.id;
     D.rems = D.rems.filter(function (x) { return x.id !== id; });
     D.exps.forEach(function (e) { if (e.rem === id) delete e.rem; });
-    save(); pop(); toast("Đã xóa nhắc việc");
+    if (!save()) return; pop(); toast("Đã xóa nhắc việc");
   };
   A.openUp = function (d) {
     if (d.k === "rem") return A.remSheet({ v: d.v });
@@ -1266,8 +1372,9 @@
     confirmBox("Xóa hồ sơ này cùng các ảnh/file của nó?", "Xóa", function () {
       var x = QG.byId(D.docs, id);
       D.docs = D.docs.filter(function (y) { return y.id !== id; });
-      (x.files || []).forEach(function (f) { if (!fileInUse(f.file)) try { Q && Q.deleteFile(f.file); } catch (e) {} });
-      save(); closeSheet(); pop(); toast("Đã xóa hồ sơ");
+      if (!save()) return;
+      purgeFiles((x.files || []).map(function (f) { return f.file; }));
+      closeSheet(); pop(); toast("Đã xóa hồ sơ");
     }, true);
   };
 
@@ -1295,7 +1402,7 @@
     var x = { file: f.file, mime: f.mime, name: f.name };
     if (fileTarget.name === "devPhoto") {
       var a = QG.byId(D.assets, fileTarget.id);
-      if (a) { var old = a.photo; a.photo = f.file; save(); if (old && !fileInUse(old)) try { Q.deleteFile(old); } catch (e) {} }
+      if (a) { var old = a.photo; a.photo = f.file; if (!save()) return; if (old && !fileInUse(old)) try { Q.deleteFile(old); } catch (e) {} }
       refresh(); return;
     }
     var t = top();
@@ -1360,7 +1467,7 @@
     refresh();
   };
   A.askNotif = function () { if (Q) Q.askNotif(); };
-  A.toggleRing = function () { D.set.ring = D.set.ring === "off" ? "on" : "off"; save(); refresh(); };
+  A.toggleRing = function () { D.set.ring = D.set.ring === "off" ? "on" : "off"; if (!save()) return; refresh(); };
   A.askFs = function () { if (Q && Q.askFs) Q.askFs(); };
   A.testRing = function () { if (Q && Q.testRing) { Q.testRing(); toast("Chuông sẽ kêu ngay – bấm Tắt chuông để dừng"); } };
   A.testNotif = function () { if (Q) Q.testNotif(); };
@@ -1388,7 +1495,7 @@
       } else confirmBox(msg, "Khôi phục", function () { closeSheet(); toast("Đang khôi phục…"); Q.backupRestore(""); }, true);
     } else if (r.stage === "badpw") { toast("Sai mật khẩu"); }
     else if (r.stage === "restored") {
-      load(); save(); S.stack = []; renderTop(); setTab("home");
+      load(); S.stack = []; renderTop(); setTab("home");
       toast("Đã khôi phục dữ liệu");
     }
   };
@@ -1427,7 +1534,7 @@
   });
   document.addEventListener("input", function (ev) {
     var t = ev.target, tp = top();
-    if (t.hasAttribute("data-set")) { D.set[t.getAttribute("data-set")] = t.value.trim(); save(); return; }
+    if (t.hasAttribute("data-set")) { D.set[t.getAttribute("data-set")] = t.value.trim(); if (!save()) return; return; }
     if (!tp || !tp.p.f) return;
     var f = tp.p.f;
     if (t.hasAttribute("data-money")) {
@@ -1474,7 +1581,10 @@
     try { ids = JSON.parse(Q.takeDone() || "[]"); } catch (e) {}
     var n = 0;
     ids.forEach(function (id) { var r = QG.byId(D.rems, id); if (r && !r.off) { markDone(r); n++; } });
-    if (n) { save(); toast("Đã đánh dấu xong " + n + " việc từ thông báo"); }
+    if (n) {
+      if (!save()) { try { Q.requeueDone && Q.requeueDone(JSON.stringify(ids)); } catch (e) {} return; }   // lưu lỗi: giữ lại để thử lần sau
+      toast("Đã đánh dấu xong " + n + " việc từ thông báo");
+    }
   }
   var lastHidden = 0;
   document.addEventListener("visibilitychange", function () { if (document.hidden) lastHidden = Date.now(); });
