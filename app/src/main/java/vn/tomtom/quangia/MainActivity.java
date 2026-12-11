@@ -404,6 +404,24 @@ public class MainActivity extends Activity {
                 }
             });
         }
+        @JavascriptInterface public String takeDone() { return Notify.takeDone(MainActivity.this); }
+        @JavascriptInterface public boolean fsOk() {
+            if (Build.VERSION.SDK_INT < 34) return true;
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            return nm == null || nm.canUseFullScreenIntent();
+        }
+        @JavascriptInterface public void askFs() {
+            if (Build.VERSION.SDK_INT < 34) return;
+            main.post(() -> {
+                try { ownIntent = true; startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName()))); }
+                catch (Exception e) { toast("Anh vào Cài đặt → Ứng dụng → Quản Gia để cho phép hiện toàn màn hình"); }
+            });
+        }
+        @JavascriptInterface public void testRing() {
+            try {
+                Notify.show(MainActivity.this, new JSONObject().put("key", "test_ring").put("title", "Chuông báo thử").put("text", "Đây là cách Quản Gia báo vào ngày đến hạn").put("ring", true));
+            } catch (Exception ignored) {}
+        }
         @JavascriptInterface public void testNotif() { Notify.show(MainActivity.this, "test", "Quản Gia", "Thông báo nhắc việc đang hoạt động."); }
 
         /* hồ sơ */

@@ -296,26 +296,27 @@
       var p = (hm || D.set.notifyAt || "08:00").split(":");
       return new Date(date.getFullYear(), date.getMonth(), date.getDate(), +p[0] || 8, +p[1] || 0).getTime();
     }
-    function push(key, date, hm, title, text) {
+    var ringOn = D.set.ring !== "off";
+    function push(key, date, hm, title, text, rid, ring) {
       var ms = at(date, hm);
-      if (ms > now.getTime() && ms - now.getTime() < 366 * 86400000) out.push({ key: key, at: ms, title: title, text: text });
+      if (ms > now.getTime() && ms - now.getTime() < 366 * 86400000) out.push({ key: key, at: ms, title: title, text: text, rid: rid || "", ring: !!(ring && ringOn) });
     }
     D.rems.forEach(function (r) {
       if (r.off) return;
       var s = remStatus(D, r, t0), name = r.title + (r.asset ? " · " + assetName(D, r.asset) : "");
       if (r.rep === "km") {
-        if (s.est) push(r.id + "_km", addDays(s.est, -3), null, "Sắp đến: " + name, s.text + (r.note ? " · " + r.note : ""));
+        if (s.est) push(r.id + "_km", addDays(s.est, -3), null, "Sắp đến: " + name, s.text + (r.note ? " · " + r.note : ""), r.id, true);
         return;
       }
       if (!s.due) return;
       (r.before || [7, 1]).forEach(function (b) {
-        if (b > 0) push(r.id + "_b" + b, addDays(s.due, -b), null, "Còn " + b + " ngày: " + name, "Hạn " + dmy(ymd(s.due)) + (r.note ? " · " + r.note : ""));
+        if (b > 0) push(r.id + "_b" + b, addDays(s.due, -b), null, "Còn " + b + " ngày: " + name, "Hạn " + dmy(ymd(s.due)) + (r.note ? " · " + r.note : ""), r.id, false);
       });
-      push(r.id + "_d", s.due, r.time, "Hôm nay: " + name, r.note || "Đến hạn hôm nay");
+      push(r.id + "_d", s.due, r.time, "Hôm nay: " + name, r.note || "Đến hạn hôm nay", r.id, true);
     });
     virtualItems(D, t0).forEach(function (v) {
       v.before.forEach(function (b) { push(v.id + "_b" + b, addDays(v.due, -b), null, "Còn " + b + " ngày: " + v.title, v.sub); });
-      push(v.id + "_d", v.due, null, v.title, "Đến hạn hôm nay");
+      push(v.id + "_d", v.due, null, v.title, "Đến hạn hôm nay", "", true);
     });
     out.sort(function (a, b) { return a.at - b.at; });
     return out.slice(0, 60);

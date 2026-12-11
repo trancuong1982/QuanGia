@@ -8,31 +8,80 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
+import android.net.Uri;
 import android.os.Build;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Thông báo nhắc việc. Giao diện tính sẵn danh sách lần nhắc sắp tới [{key, at, title, text}],
- *  phần này đặt báo thức hệ thống cho từng lần và hiện thông báo khi đến giờ. Khởi động lại máy → đặt lại (BootReceiver). */
+/** Thông báo nhắc việc.
+ *  Giao diện tính sẵn danh sách lần nhắc [{key, at, title, text, rid, ring}], phần này đặt báo thức hệ thống cho từng lần.
+ *  - Nhắc thường: hiện nổi trên màn hình + rung + âm báo.
+ *  - Chuông báo (ring): đổ chuông lặp lại đến khi anh bấm, hiện toàn màn hình kể cả khi khóa máy.
+ *  Nút trên thông báo: "Đã xong" (app tự tính lần nhắc tới) và "Nhắc lại 10 phút". */
 public class Notify extends BroadcastReceiver {
-    static final String CH = "nhac_viec";
+    static final String CH = "nhac_viec", CH_RING = "chuong_bao";
+    static final String A_FIRE = "vn.tomtom.quangia.FIRE", A_DONE = "vn.tomtom.quangia.DONE", A_SNOOZE = "vn.tomtom.quangia.SNOOZE", A_QUIET = "vn.tomtom.quangia.QUIET";
     static final int MAX = 60;
+    static final long[] VIB = {0, 500, 300, 500, 300, 800};
 
     static void channel(Context c) {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm == null || nm.getNotificationChannel(CH) != null) return;
-        NotificationChannel ch = new NotificationChannel(CH, "Nhắc việc & đến hạn", NotificationManager.IMPORTANCE_HIGH);
-        ch.setDescription("Nhắc đóng tiền, đăng kiểm, bảo dưỡng, hết bảo hành…");
-        nm.createNotificationChannel(ch);
+        if (nm == null) return;
+        if (nm.getNotificationChannel(CH) == null) {
+            NotificationChannel ch = new NotificationChannel(CH, "Nhắc việc & đến hạn", NotificationManager.IMPORTANCE_HIGH);
+            ch.setDescription("Nhắc trước hạn: đóng tiền, đăng kiểm, bảo dưỡng, hết bảo hành…");
+            ch.enableVibration(true);
+            ch.setVibrationPattern(VIB);
+            ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            nm.createNotificationChannel(ch);
+        }
+        if (nm.getNotificationChannel(CH_RING) == null) {
+            NotificationChannel ch = new NotificationChannel(CH_RING, "Chuông báo đến hạn", NotificationManager.IMPORTANCE_HIGH);
+            ch.setDescription("Đổ chuông và hiện toàn màn hình vào ngày đến hạn");
+            Uri snd = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+            if (snd == null) snd = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+            ch.setSound(snd, new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            ch.enableVibration(true);
+            ch.setVibrationPattern(VIB);
+            ch.setBypassDnd(false);
+            ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            nm.createNotificationChannel(ch);
+        }
     }
 
     static int code(String key) { return 1000 + (key.hashCode() & 0x3FFFFFFF) % 1_000_000; }
 
-    static PendingIntent pi(Context c, String key, String title, String text) {
-        Intent i = new Intent(c, Notify.class).setAction("vn.tomtom.quangia.NHAC." + key)
-                .putExtra("key", key).putExtra("title", title).putExtra("text", text);
-        return PendingIntent.getBroadcast(c, code(key), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    static Intent base(Context c, String action, JSONObject o) {
+        return new Intent(c, Notify.class).setAction(action)
+                .putExtra("key", o.optString("key")).putExtra("title", o.optString("title")).putExtra("text", o.optString("text"))
+                .putExtra("rid", o.optString("rid")).putExtra("ring", o.optBoolean("ring"));
+    }
+    static JSONObject fromIntent(Intent in) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("key", in.getStringExtra("key")).put("title", in.getStringExtra("title")).put("text", in.getStringExtra("text"))
+                    .put("rid", in.getStringExtra("rid")).put("ring", in.getBooleanExtra("ring", false));
+        } catch (Exception ignored) {}
+        return o;
+    }
+
+    static PendingIntent firePi(Context c, JSONObject o) {
+        Intent i = base(c, A_FIRE, o).setData(Uri.parse("quangia://nhac/" + Uri.encode(o.optString("key"))));
+        return PendingIntent.getBroadcast(c, code(o.optString("key")), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static void setAlarm(Context c, AlarmManager am, long at, PendingIntent p) {
+        boolean exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms();
+        try {
+            if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p);
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p);
+        } catch (SecurityException se) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p);
+        }
     }
 
     /** Hủy các lần nhắc cũ rồi đặt danh sách mới. Lưu lại để đặt lại sau khi khởi động máy. */
@@ -41,10 +90,7 @@ public class Notify extends BroadcastReceiver {
         if (am == null) return;
         try {
             JSONArray old = new JSONArray(Store.prefs(c).getString("alarms", "[]"));
-            for (int i = 0; i < old.length(); i++) {
-                JSONObject o = old.getJSONObject(i);
-                am.cancel(pi(c, o.optString("key"), o.optString("title"), o.optString("text")));
-            }
+            for (int i = 0; i < old.length(); i++) am.cancel(firePi(c, old.getJSONObject(i)));
         } catch (Exception ignored) {}
         JSONArray keep = new JSONArray();
         try {
@@ -53,44 +99,123 @@ public class Notify extends BroadcastReceiver {
             for (int i = 0; i < a.length() && keep.length() < MAX; i++) {
                 JSONObject o = a.getJSONObject(i);
                 long at = o.optLong("at");
-                String key = o.optString("key");
-                if (at <= now || key.isEmpty()) continue;
-                PendingIntent p = pi(c, key, o.optString("title"), o.optString("text"));
-                boolean exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms();
-                try {
-                    if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p);
-                    else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p);
-                } catch (SecurityException se) {
-                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p);
-                }
+                if (at <= now || o.optString("key").isEmpty()) continue;
+                setAlarm(c, am, at, firePi(c, o));
                 keep.put(o);
             }
         } catch (Exception ignored) {}
         Store.prefs(c).edit().putString("alarms", keep.toString()).apply();
     }
 
-    static void reschedule(Context c) {
-        schedule(c, Store.prefs(c).getString("alarms", "[]"));
-    }
+    static void reschedule(Context c) { schedule(c, Store.prefs(c).getString("alarms", "[]")); }
 
     @Override public void onReceive(Context c, Intent in) {
-        String title = in.getStringExtra("title"), text = in.getStringExtra("text"), key = in.getStringExtra("key");
-        if (title == null) return;
-        show(c, key == null ? "x" : key, title, text == null ? "" : text);
+        String a = in.getAction();
+        JSONObject o = fromIntent(in);
+        String key = o.optString("key");
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (A_DONE.equals(a)) {
+            if (nm != null) nm.cancel(code(key));
+            AlarmActivity.close(c);
+            addDone(c, o.optString("rid"));
+            return;
+        }
+        if (A_SNOOZE.equals(a)) {
+            if (nm != null) nm.cancel(code(key));
+            AlarmActivity.close(c);
+            snooze(c, o, 10);
+            return;
+        }
+        if (A_QUIET.equals(a)) {
+            if (nm == null) return;
+            boolean still = false;
+            for (android.service.notification.StatusBarNotification sb : nm.getActiveNotifications()) if (sb.getId() == code(key)) still = true;
+            if (!still) return;                       // anh đã bấm rồi
+            nm.cancel(code(key));
+            AlarmActivity.close(c);
+            try { o.put("ring", false); o.put("quiet", true); } catch (Exception ignored) {}
+            show(c, o);
+            return;
+        }
+        if (o.optString("title").isEmpty()) return;
+        show(c, o);
     }
 
-    static void show(Context c, String key, String title, String text) {
+    /** Ghi nhận "Đã xong" để giao diện tự tính lần nhắc tới khi mở app. */
+    static synchronized void addDone(Context c, String rid) {
+        if (rid == null || rid.isEmpty()) return;
+        try {
+            JSONArray q = new JSONArray(Store.prefs(c).getString("done_q", "[]"));
+            q.put(rid);
+            Store.prefs(c).edit().putString("done_q", q.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+    static synchronized String takeDone(Context c) {
+        String s = Store.prefs(c).getString("done_q", "[]");
+        Store.prefs(c).edit().remove("done_q").apply();
+        return s;
+    }
+
+    static void snooze(Context c, JSONObject o, int minutes) {
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        try {
+            JSONObject s = new JSONObject(o.toString());
+            String k = o.optString("key");
+            if (!k.endsWith("_s")) k = k + "_s";
+            s.put("key", k);
+            setAlarm(c, am, System.currentTimeMillis() + minutes * 60_000L, firePi(c, s));
+        } catch (Exception ignored) {}
+    }
+
+    static PendingIntent actPi(Context c, String action, JSONObject o, int off) {
+        return PendingIntent.getBroadcast(c, code(o.optString("key")) + off, base(c, action, o).setData(Uri.parse("quangia://" + action.hashCode() + "/" + Uri.encode(o.optString("key")))),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static void show(Context c, JSONObject o) {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         channel(c);
+        String key = o.optString("key", "x"), title = o.optString("title"), text = o.optString("text");
+        boolean ring = o.optBoolean("ring");
         Intent open = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra("open", "today");
         PendingIntent pi = PendingIntent.getActivity(c, code(key), open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification n = new Notification.Builder(c, CH).setSmallIcon(R.drawable.ic_stat)
+        Notification.Builder b = new Notification.Builder(c, ring ? CH_RING : CH).setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(title).setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setColor(0xFF0A7D5F)
-                .setContentIntent(pi).setAutoCancel(true).build();
-        try { nm.notify(code(key), n); } catch (Exception ignored) {}
+                .setCategory(ring ? Notification.CATEGORY_ALARM : Notification.CATEGORY_REMINDER)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setShowWhen(true)
+                .setContentIntent(pi).setAutoCancel(true);
+        if (o.optBoolean("quiet")) {
+            b.setOnlyAlertOnce(true);
+            if (Build.VERSION.SDK_INT >= 31) b.setSilent(true);
+        }
+        if (!o.optString("rid").isEmpty())
+            b.addAction(new Notification.Action.Builder(null, "✓ Đã xong", actPi(c, A_DONE, o, 1)).build());
+        b.addAction(new Notification.Action.Builder(null, "Nhắc lại 10 phút", actPi(c, A_SNOOZE, o, 2)).build());
+        if (ring) {
+            Intent full = new Intent(c, AlarmActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+                    .putExtra("json", o.toString());
+            PendingIntent fpi = PendingIntent.getActivity(c, code(key) + 3, full, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            b.setFullScreenIntent(fpi, true);
+            b.setOngoing(true).setAutoCancel(false);
+        }
+        try {
+            Notification n = b.build();
+            if (ring) n.flags |= Notification.FLAG_INSISTENT;   // đổ chuông lặp lại đến khi bấm
+            nm.notify(code(key), n);
+        } catch (Exception ignored) {}
+        if (ring) {   // đổ chuông tối đa 2 phút rồi chuyển thành thông báo thường (vẫn giữ trên màn hình)
+            AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+            if (am != null) setAlarm(c, am, System.currentTimeMillis() + 120_000L, actPi(c, A_QUIET, o, 4));
+        }
+    }
+
+    static void show(Context c, String key, String title, String text) {
+        try { show(c, new JSONObject().put("key", key).put("title", title).put("text", text)); } catch (Exception ignored) {}
     }
 }

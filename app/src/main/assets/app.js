@@ -910,7 +910,10 @@
       '<div class="item">' + tile("lock", "#8E8E93") + '<div class="grow"><div class="t">Khóa app</div><div class="s">Vân tay, khuôn mặt hoặc mật khẩu máy</div></div><button class="switch' + (lock ? " on" : "") + '" role="switch" aria-checked="' + (lock ? "true" : "false") + '" aria-label="Khóa app" data-a="toggleLock"><i></i></button></div></div>';
     h += '<div class="cap">Thông báo</div><div class="list">' +
       row(nok ? "testNotif" : "askNotif", tile("bell", "#FF3B30"), "Thông báo nhắc việc", nok ? "Đang bật · chạm để gửi thử" : "Đang tắt – chạm để bật", nok ? '<span class="badge b-green">Bật</span>' : '<span class="badge b-red">Tắt</span>') +
-      '<div class="item">' + tile("calendar", "#FF9500") + '<div class="grow t">Giờ nhắc mặc định</div><input class="in" type="time" data-set="notifyAt" value="' + esc(D.set.notifyAt || "08:00") + '" style="width:120px;height:36px;background:var(--fill)"></div></div>';
+      '<div class="item">' + tile("bell", "#FF9500") + '<div class="grow"><div class="t">Đổ chuông ngày đến hạn</div><div class="s">Chuông kêu tối đa 2 phút + hiện toàn màn hình, kể cả khi khóa máy</div></div><button class="switch' + (D.set.ring !== "off" ? " on" : "") + '" role="switch" aria-checked="' + (D.set.ring !== "off") + '" aria-label="Đổ chuông" data-a="toggleRing"><i></i></button></div>' +
+      (D.set.ring !== "off" && Q && Q.fsOk && !Q.fsOk() ? row("askFs", tile("phone2", "#FF3B30"), "Cho phép hiện toàn màn hình", "Máy đang chặn – chạm để bật", '<span class="badge b-red">Tắt</span>') : "") +
+      (D.set.ring !== "off" ? row("testRing", tile("bell", "#5856D6"), "Thử chuông báo", "Đổ chuông ngay để nghe thử") : "") +
+      '<div class="item">' + tile("calendar", "#34C759") + '<div class="grow t">Giờ nhắc mặc định</div><input class="in" type="time" data-set="notifyAt" value="' + esc(D.set.notifyAt || "08:00") + '" style="width:120px;height:36px;background:var(--fill)"></div></div>';
     h += '<div class="cap">Dữ liệu</div><div class="list">' +
       row("bkSave", tile("cloud", "#007AFF"), "Sao lưu ngay", "Lưu lên Google Drive hoặc vào máy") +
       row("bkOpen", tile("download", "#34C759"), "Khôi phục từ file sao lưu", "") +
@@ -1255,6 +1258,9 @@
     refresh();
   };
   A.askNotif = function () { if (Q) Q.askNotif(); };
+  A.toggleRing = function () { D.set.ring = D.set.ring === "off" ? "on" : "off"; save(); refresh(); };
+  A.askFs = function () { if (Q && Q.askFs) Q.askFs(); };
+  A.testRing = function () { if (Q && Q.testRing) { Q.testRing(); toast("Chuông sẽ kêu ngay – bấm Tắt chuông để dừng"); } };
   A.testNotif = function () { if (Q) Q.testNotif(); };
   A.bkSave = function () {
     if (!Q) return toast("Chỉ dùng được trên điện thoại");
@@ -1360,11 +1366,20 @@
     if (S.tab !== "home") { setTab("home"); return true; }
     return false;
   };
+  function applyDone() {
+    if (!Q || !Q.takeDone) return;
+    var ids = [];
+    try { ids = JSON.parse(Q.takeDone() || "[]"); } catch (e) {}
+    var n = 0;
+    ids.forEach(function (id) { var r = QG.byId(D.rems, id); if (r && !r.off) { markDone(r); n++; } });
+    if (n) { save(); toast("Đã đánh dấu xong " + n + " việc từ thông báo"); }
+  }
   var lastHidden = 0;
   document.addEventListener("visibilitychange", function () { if (document.hidden) lastHidden = Date.now(); });
   window.onResumeApp = function () {
     if (lastHidden && Date.now() - lastHidden > 10 * 60000) S.month = QG.ym(new Date());   // mở lại sau 10 phút → về tháng hiện tại
-    if (!S.stack.length) renderTab();
+    applyDone();
+    if (!S.stack.length) renderTab(); else renderTop(false);
   };
   window.openFrom = function (o) {
     closeSheet(); A.closeViewer();
@@ -1374,6 +1389,7 @@
 
   /* =============================== khởi động =============================== */
   load();
+  applyDone();
   setTab("home");
   schedule();
   try {
