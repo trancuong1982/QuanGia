@@ -313,6 +313,9 @@
    *  Chưa chắc chắn thì KHÔNG đoán: trả {ok:false, msg} để ô giữ nguyên nội dung. */
   var UNIT = { "tỷ": 1e9, "ty": 1e9, "tỉ": 1e9, "ti": 1e9, "triệu": 1e6, "trieu": 1e6, "tr": 1e6, "củ": 1e6, "cu": 1e6, "m": 1e6,
     "nghìn": 1e3, "nghin": 1e3, "ngàn": 1e3, "ngan": 1e3, "ng": 1e3, "k": 1e3, "trăm": 100, "tram": 100 };
+  function fmtAmt(v) { return fmt(Math.round(v)) + " đ"; }
+  function shortHint(v) { return v >= 1e9 ? fmt1(v / 1e9) + " tỷ" : v >= 1e6 ? fmt1(v / 1e6) + "tr" : v >= 1e3 ? fmt1(v / 1e3) + "k" : String(v); }
+  function fmt1(x) { return String(Math.round(x * 1000) / 1000).replace(".", ","); }
   function parseAmount(raw) {
     var s = String(raw == null ? "" : raw).toLowerCase().replace(/ /g, " ").trim();
     if (!s) return { ok: true, v: 0, empty: true };
@@ -338,7 +341,11 @@
       pos = re.lastIndex;
       var numS = m[1], unit = m[2] ? UNIT[m[2]] : 0, n;
       if (/^\d{1,3}([.,]\d{3})+$/.test(numS) && !unit) n = +numS.replace(/[.,]/g, "");
-      else if (/^\d{1,3}([.,]\d{3})+$/.test(numS)) n = +numS.replace(/[.,]/g, "");
+      else if (/^\d{1,3}([.,]\d{3})+$/.test(numS)) {
+        // "1.500 triệu": là 1,5 triệu hay 1.500 triệu (1,5 tỷ)? Không đoán.
+        var as1 = numS.replace(/[.,]/g, "") * unit, as2 = parseFloat(numS.replace(/[.,]/, "#").replace(/[.,]/g, "").replace("#", ".")) * unit;
+        return bad("“" + String(raw).trim() + "” chưa rõ: " + fmtAmt(as2) + " hay " + fmtAmt(as1) + "? Anh gõ “" + shortHint(as2) + "” hoặc “" + shortHint(as1) + "”");
+      }
       else if (/^\d+([.,]\d+)?$/.test(numS)) n = +numS.replace(",", ".");
       else return bad();
       if (unit) {

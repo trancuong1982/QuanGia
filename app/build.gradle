@@ -10,8 +10,8 @@ android {
         applicationId "vn.tomtom.quangia"
         minSdk 26
         targetSdk 34
-        versionCode 15
-        versionName "2.3"
+        versionCode 16
+        versionName "2.3.1"
     }
 
     // Khóa ký cố định của Quản Gia (nằm trong kho) để các bản cập nhật cài đè lên nhau, không phải gỡ app.
