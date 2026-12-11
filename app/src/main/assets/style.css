@@ -321,3 +321,27 @@ body.dark nav#nav .mic{box-shadow:0 6px 16px rgba(48,209,154,.25)}
 .stat .sv small{display:block;margin-top:1px}
 .stat{padding:12px 10px}
 @media (max-width:370px){.btn{font-size:15px;padding:10px 12px}.btn svg{width:18px;height:18px}}
+.mhint{font-size:13px;line-height:1.4;margin-top:6px;padding:6px 10px;border-radius:8px}
+.mhint.ok{color:var(--onPriC);background:var(--priC);font-weight:600}
+.mhint.bad{color:var(--red);background:var(--redC)}
+.mhint.warnh{color:var(--amb);background:var(--ambC)}
+/* thẻ tháng ở Tổng quan */
+.hero.m2{gap:12px;cursor:default}
+.hero.m2 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%}
+.hero.m2 .two button{background:var(--bg);border:0;border-radius:14px;padding:12px;text-align:left;color:inherit;display:flex;flex-direction:column;gap:4px;min-width:0}
+body.dark .hero.m2 .two button{background:var(--surf2)}
+.hero.m2 .k{display:flex;align-items:center;gap:5px;font-size:12.5px;font-weight:600;color:var(--tx2);line-height:1.3}
+.hero.m2 .k svg{flex-shrink:0}
+.hero.m2 .v{font-size:20px;font-weight:700;letter-spacing:-.4px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.hero.m2 .d{font-size:11.5px;color:var(--tx2);line-height:1.35}
+.sparkrow{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;width:100%;background:none;border:0;padding:4px 0 0;color:inherit;text-align:left;border-top:.5px solid var(--line);padding-top:10px}
+.sparkrow .spark{height:44px}
+.spark span.run i{background:repeating-linear-gradient(135deg,var(--pri) 0 3px,var(--priC) 3px 6px)}
+.chart .c.run i{background:repeating-linear-gradient(135deg,var(--tx3) 0 3px,var(--fill) 3px 6px)}
+.chart .c.run.on i{background:repeating-linear-gradient(135deg,var(--pri) 0 3px,var(--priC) 3px 6px)}
+.draftbar{display:flex;align-items:center;gap:10px;background:var(--priC);border-radius:16px;padding:10px 12px;box-shadow:inset 0 0 0 1.5px var(--pri)}
+.draftbar .t{font-weight:600;line-height:1.3}.draftbar .s{font-size:13px;color:var(--tx2);line-height:1.35}
+.draftbar .round{width:34px;height:34px;background:transparent}
+@media (max-width:370px){.hero.m2 .v{font-size:17px}.hero.m2 .two button{padding:10px}}
+.hero.m2 .k{min-height:2.7em;align-items:flex-start}
+.hero.m2 .k svg{margin-top:1px}

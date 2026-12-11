@@ -89,7 +89,14 @@ public final class Widgets {
         v.setTextViewText(R.id.w_label, "CHI PHÍ TÍNH CHO THÁNG " + mo);
         v.setTextViewText(R.id.w_total, fmt(ok ? d.optLong("total") : 0) + " đ");
         long prev = d.optLong("prev");
-        if (ok && prev > 0) {
+        String upto = d.optString("upto", "");
+        if (ok && !upto.isEmpty()) {
+            // tháng đang chạy: không so % với cả tháng trước (dễ hiểu nhầm là tiết kiệm)
+            v.setViewVisibility(R.id.w_pct, View.VISIBLE);
+            v.setTextViewText(R.id.w_pct, upto);
+            v.setTextColor(R.id.w_pct, 0xFF6C6C70);
+            v.setInt(R.id.w_pct, "setBackgroundResource", R.drawable.w_b_gray);
+        } else if (ok && prev > 0) {
             long p = Math.round((d.optLong("total") - prev) * 100.0 / prev);
             v.setViewVisibility(R.id.w_pct, View.VISIBLE);
             v.setTextViewText(R.id.w_pct, (p > 0 ? "▲ " : p < 0 ? "▼ " : "") + Math.abs(p) + "%");

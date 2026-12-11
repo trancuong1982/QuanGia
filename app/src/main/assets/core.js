@@ -308,6 +308,57 @@
   }
 
   /** Các lần thông báo trong 1 năm tới: [{key, at(ms), title, text}] (tối đa 60, gần nhất trước). */
+
+  /** Đọc số tiền gõ/dán vào ô: "850k" → 850000 · "1,5 triệu" → 1500000 · "1tr5" → 1500000 · "2tr500k" → 2500000 · "1.500.000đ" → 1500000.
+   *  Chưa chắc chắn thì KHÔNG đoán: trả {ok:false, msg} để ô giữ nguyên nội dung. */
+  var UNIT = { "tỷ": 1e9, "ty": 1e9, "tỉ": 1e9, "ti": 1e9, "triệu": 1e6, "trieu": 1e6, "tr": 1e6, "củ": 1e6, "cu": 1e6, "m": 1e6,
+    "nghìn": 1e3, "nghin": 1e3, "ngàn": 1e3, "ngan": 1e3, "ng": 1e3, "k": 1e3, "trăm": 100, "tram": 100 };
+  function parseAmount(raw) {
+    var s = String(raw == null ? "" : raw).toLowerCase().replace(/ /g, " ").trim();
+    if (!s) return { ok: true, v: 0, empty: true };
+    s = s.replace(/\s*(vnđ|vnd|đồng|dong|đ)\s*$/, "").replace(/^\s*(vnđ|vnd|₫)\s*/, "").replace(/₫/g, "").trim();
+    s = s.replace(/(tỷ|tỉ|ty|triệu|trieu|tr|củ|cu|nghìn|nghin|ngàn|ngan|k|trăm|tram)\s*(rưỡi|ruoi|rưởi)$/, "$1 5");
+    var bad = function (m) { return { ok: false, msg: m || "Chưa hiểu số tiền “" + String(raw).trim() + "”. Anh gõ lại dạng 850000, 850k hoặc 1,5tr" }; };
+    if (!s) return bad();
+    // chỉ có số (và dấu nhóm nghìn)
+    if (/^[\d.,\s]+$/.test(s)) {
+      var t = s.replace(/\s+/g, " ");
+      if (/^\d+$/.test(t)) return { ok: true, v: +t };
+      if (/^\d{1,3}([.,\s]\d{3})+$/.test(t) && !/[.,].*[.,]/.test(t.replace(/(\d)([.,])(\d{3})(?=([.,]\d{3})*$)/g, "$1$3")) ) {
+        var seps = t.replace(/\d/g, "");
+        if (/^(\.+|,+| +)$/.test(seps)) return { ok: true, v: +t.replace(/\D/g, "") };
+      }
+      return bad("“" + String(raw).trim() + "” chưa rõ là bao nhiêu. Nếu là 1,5 triệu anh gõ 1,5tr; nếu là 1.500 đồng anh gõ 1500");
+    }
+    var re = /(\d+(?:[.,]\d+)*)\s*(tỷ|tỉ|ty|ti|triệu|trieu|tr|củ|cu|nghìn|nghin|ngàn|ngan|ng|k|trăm|tram|m)?(?![a-zà-ỹ])\s*/gy, m, v = 0, last = 0, lastUnit = 0, pos = 0, any = false;
+    while (pos < s.length) {
+      re.lastIndex = pos;
+      m = re.exec(s);
+      if (!m || m[0].length === 0) return bad();
+      pos = re.lastIndex;
+      var numS = m[1], unit = m[2] ? UNIT[m[2]] : 0, n;
+      if (/^\d{1,3}([.,]\d{3})+$/.test(numS) && !unit) n = +numS.replace(/[.,]/g, "");
+      else if (/^\d{1,3}([.,]\d{3})+$/.test(numS)) n = +numS.replace(/[.,]/g, "");
+      else if (/^\d+([.,]\d+)?$/.test(numS)) n = +numS.replace(",", ".");
+      else return bad();
+      if (unit) {
+        if (lastUnit && unit >= lastUnit) return bad();      // "2k3tr" – thứ tự đơn vị sai
+        v += n * unit; lastUnit = unit; last = unit; any = true;
+      } else {
+        // số đứng sau đơn vị: "1tr5" = 1,5 triệu · "1 triệu 250" = 1,25 triệu · "2tr500" = 2,5 triệu
+        if (!lastUnit || pos < s.length || /[.,]/.test(numS)) return bad();
+        var dg = numS.length;
+        if (dg > 3 || dg > String(lastUnit).length - 1) return bad();
+        v += n * Math.pow(10, Math.round(Math.log10(lastUnit)) - dg);
+      }
+    }
+    if (!any) return bad();
+    if (Math.abs(v - Math.round(v)) > 1e-6) return bad("“" + String(raw).trim() + "” ra số lẻ dưới 1 đồng – anh kiểm tra lại");
+    v = Math.round(v);
+    if (v <= 0) return bad();
+    if (v > 1e11) return bad("Số tiền quá lớn – anh kiểm tra lại");
+    return { ok: true, v: v };
+  }
   function doneTag(r) { return r.id + "|" + (r.rep === "km" ? "km" + (+r.kmLast || 0) : (r.due || "")); }
   function notifications(D, now) {
     now = now || new Date();
@@ -384,7 +435,7 @@
     shares: shares, monthsOf: monthsOf, amtIn: amtIn, monthTotal: monthTotal, ownerOf: ownerOf,
     odoReadings: odoReadings, curOdo: curOdo, kmPerDay: kmPerDay, fuelLog: fuelLog, efficiency: efficiency,
     lunarNext: lunarNext, lunarMonthlyNext: lunarMonthlyNext, lunarStr: lunarStr,
-    advance: advance, doneTag: doneTag, anchorOf: anchorOf, addMonthsAnchor: addMonthsAnchor, remStatus: remStatus, virtualItems: virtualItems, upcoming: upcoming, notifications: notifications,
+    advance: advance, doneTag: doneTag, parseAmount: parseAmount, anchorOf: anchorOf, addMonthsAnchor: addMonthsAnchor, remStatus: remStatus, virtualItems: virtualItems, upcoming: upcoming, notifications: notifications,
     templates: templates, norm: norm
   };
   if (typeof module !== "undefined") module.exports = root.QG;
