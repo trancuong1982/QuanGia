@@ -255,7 +255,7 @@ h2{line-height:1.25;letter-spacing:-.2px}
 .info,.warn{line-height:1.5}
 .shortcuts{padding:14px 4px 12px;gap:6px}
 .shortcuts button{gap:8px;font-size:12.5px;line-height:1.25;text-align:center}
-.shortcuts button span{display:block;max-width:100%;padding:0 2px}
+.shortcuts .lb{display:block;max-width:100%;padding:0 2px}
 nav#nav button{font-size:11px;line-height:1.2;gap:4px}
 .mnav b{line-height:1.3}
 #sheet .sh b{line-height:1.3}
@@ -279,3 +279,45 @@ nav#nav button{font-size:11px;line-height:1.2;gap:4px}
 .card .chip:not(.on):not(.sel):not(.add),.money .chip:not(.on):not(.sel){background:var(--fill)}
 .layer.hasfab .wrap{padding-bottom:100px}
 .chips.scroll{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 24px),transparent)}
+
+/* ================= biểu tượng & bố cục hiện đại (v2.0) ================= */
+.tile{width:36px;height:36px;border-radius:50%;box-shadow:inset 0 -1px 0 rgba(0,0,0,.08)}
+.tile svg{width:20px;height:20px;display:block}
+.tile.lg{width:48px;height:48px;border-radius:50%}
+.tile.lg svg{width:25px;height:25px}
+.item:not(:last-child)::after{left:64px}
+.chip .dot{border-radius:50%;width:20px;height:20px}
+.chip .dot svg{width:13px;height:13px}
+.tl .ent .tile{margin-left:-33px}
+/* lối tắt: ô tròn màu nhạt + biểu tượng màu – nhẹ mắt, hiện đại */
+.shortcuts{padding:16px 4px 14px}
+.shortcuts .tile.lg{width:54px;height:54px;box-shadow:0 4px 12px rgba(0,0,0,.12)}
+.shortcuts .tile.lg svg{width:26px;height:26px}
+.shortcuts .lb{font-weight:600;font-size:12.5px}
+/* thanh điều hướng: biểu tượng đặc khi đang chọn */
+nav#nav svg.f{display:none}
+nav#nav button.on svg.o{display:none}
+nav#nav button.on svg.f{display:block}
+nav#nav button svg{width:24px;height:24px}
+nav#nav button.on{font-weight:700}
+nav#nav .mic{width:54px;height:54px;border-radius:50%;box-shadow:0 6px 16px rgba(10,125,95,.35)}
+body.dark nav#nav .mic{box-shadow:0 6px 16px rgba(48,209,154,.25)}
+/* biểu đồ thu nhỏ trong thẻ tổng */
+.spark{display:flex;align-items:flex-end;gap:5px;height:56px;flex-shrink:0}
+.spark span{display:flex;flex-direction:column;align-items:center;gap:3px;width:12px}
+.spark i{display:block;width:10px;border-radius:3px;background:var(--fill)}
+.spark span.on i{background:var(--pri)}
+.spark em{font-style:normal;font-size:9.5px;color:var(--tx3);line-height:1}
+.spark span.on em{color:var(--pri);font-weight:700}
+/* thẻ & nút tròn đầu trang */
+.card,.list,.hero,.empty,.mnav,.shortcuts{border-radius:16px}
+.round{width:40px;height:40px;border-radius:50%}
+.round svg{width:21px;height:21px}
+.stats3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stat{background:var(--surf);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.stat .tile{width:32px;height:32px}.stat .tile svg{width:18px;height:18px}
+.stat .sv{font-size:18px;font-weight:700;letter-spacing:-.3px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.stat .sv small{font-size:12px;font-weight:500;color:var(--tx2);letter-spacing:0}
+.stat .sv small{display:block;margin-top:1px}
+.stat{padding:12px 10px}
+@media (max-width:370px){.btn{font-size:15px;padding:10px 12px}.btn svg{width:18px;height:18px}}

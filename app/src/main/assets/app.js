@@ -101,7 +101,7 @@
   function dec(s) { var v = parseFloat(String(s || "").replace(/\./g, "").replace(",", ".")); return isNaN(v) ? 0 : v; }
   var WD = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
 
-  var P = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
+  var P = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">';
   var I = {
     back: P + '<path d="M15 5l-7 7 7 7"/></svg>', x: P + '<path d="M6 6l12 12M18 6L6 18"/></svg>', plus: P + '<path d="M12 5v14M5 12h14"/></svg>',
     edit: P + '<path d="M4 20h4L19 9l-4-4L4 16z"/></svg>', gear: P + '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
@@ -166,6 +166,8 @@
     link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>'
   };
   for (var k2 in I2) I[k2] = P + I2[k2] + "</svg>";
+  // bộ biểu tượng Tabler (icons.js) thay cho hình vẽ tay – nét đều, rõ nghĩa, canh giữa chuẩn
+  if (window.QGI) for (var k3 in window.QGI) I[k3] = P + window.QGI[k3] + "</svg>";
   I.car = P + '<path d="M3 16v-4l2-5h14l2 5v4z"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg>';
 
   function ico(name, size) { var s = I[name] || I.tag; return size ? s.replace(/width="20" height="20"/, 'width="' + size + '" height="' + size + '"') : s; }
@@ -173,11 +175,11 @@
 
   /* Màu & hình minh họa cho từng loại chi phí (khớp theo tên, không dấu) */
   var CSTYLE = [
-    [/xang|dau/, "fuel", "#FF9500"], [/bao duong/, "wrench", "#5856D6"], [/gui xe/, "park", "#007AFF"], [/rua xe/, "wash", "#32ADE6"],
-    [/bao hiem/, "shield", "#34C759"], [/dang kiem/, "calendar", "#30B0C7"], [/duong bo/, "road", "#A2845E"], [/phu tung|phu kien/, "plug", "#8E8E93"],
+    [/xang|dau/, "fuel", "#FF9500"], [/bao duong/, "garage", "#5856D6"], [/gui xe/, "park", "#007AFF"], [/rua xe/, "drop", "#32ADE6"],
+    [/bao hiem/, "shield", "#34C759"], [/dang kiem/, "calcheck", "#30B0C7"], [/duong bo/, "road", "#A2845E"], [/phu tung/, "engine", "#8E8E93"], [/phu kien/, "plug", "#8E8E93"],
     [/^dien$|tien dien/, "bolt", "#FFB300"], [/nuoc/, "drop", "#0A84FF"], [/internet di dong|4g|data/, "signal", "#5856D6"], [/internet|wifi/, "wifi", "#5E5CE6"],
     [/sua nha/, "hammer", "#FF9F0A"], [/sua chua|sua /, "wrench", "#FF453A"], [/quan ly/, "building", "#64B5D9"], [/^gas|ga /, "flame", "#FF453A"],
-    [/mua moi/, "bag", "#AF52DE"], [/ve sinh|bao tri/, "sparkle", "#30B0C7"],
+    [/mua moi/, "bag", "#AF52DE"], [/ve sinh|bao tri/, "wash", "#30B0C7"],
     [/hoc chinh|hoc phi/, "cap", "#007AFF"], [/tieng anh|ngoai ngu|ielts/, "globe", "#FF2D55"], [/nhac|dan|piano/, "music", "#AF52DE"],
     [/nang khieu|ve|boi|vo/, "palette", "#FF9500"], [/hoc them/, "book", "#34C759"], [/do dung hoc|sach/, "pencil", "#FFB300"],
     [/di cho|cho/, "basket", "#34C759"], [/sieu thi/, "cart", "#FF9500"], [/an ngoai|an uong|ca phe/, "fork", "#FF3B30"],
@@ -194,7 +196,15 @@
   }
   function catTile(c, lg) { var st = catStyle(c); return tile(st.i, st.c, lg); }
   var ACOL = { house: "#34C759", vehicle: "#FF9500", device: "#007AFF", member: "#AF52DE" };
-  function assetIcon(a) { return !a ? "tag" : a.type === "vehicle" ? (a.vkind === "car" ? "car" : "moto") : a.type; }
+  var DEV_IC = [[/tivi|\btv\b|man hinh/, "tv"], [/tu lanh|tu dong/, "fridge"], [/may lanh|dieu hoa|dieu hoa/, "ac"], [/may giat|may say/, "washer"],
+    [/laptop|may tinh|pc\b|macbook/, "laptop"], [/dien thoai|iphone|samsung|ipad|tablet|may tinh bang/, "phone2"], [/den\b|bong den/, "lamp"]];
+  function assetIcon(a) {
+    if (!a) return "tag";
+    if (a.type === "vehicle") return a.vkind === "car" ? "car" : "moto";
+    if (a.type === "device") { var n = QG.norm(a.name || ""); for (var i = 0; i < DEV_IC.length; i++) if (DEV_IC[i][0].test(n)) return DEV_IC[i][1]; return "device"; }
+    if (a.type === "member") return /con|be\b|chau/.test(QG.norm(a.role || a.name || "")) ? "kid" : "member";
+    return a.type;
+  }
   function assetTile(a, lg) { return tile(assetIcon(a), a ? ACOL[a.type] : "#8E8E93", lg); }
   function catIcon(c) { return catStyle(c).i; }
 
@@ -351,7 +361,14 @@
     D.exps.forEach(function (e) { var v = QG.amtIn(e, m, mode); if (v) { var g = QG.catOf(D, e.cat).g; byG[g] = (byG[g] || 0) + v; } });
     var gs = Object.keys(byG).sort(function (a, b) { return byG[b] - byG[a]; });
     var h = '<button class="hero"' + (act ? ' data-a="' + act + '"' : "") + '><div class="row between" style="width:100%"><span class="tiny muted" style="text-transform:uppercase;letter-spacing:.3px">' + esc(label).replace(/ (\d+)$/, "\u00a0$1") + "</span>" +
-      (prev ? '<span class="badge ' + (tot > prev ? "b-red" : "b-green") + '">' + esc(pct(tot, prev, m)) + "</span>" : "") + '</div><div class="big">' + money(tot) + "</div>";
+      (prev ? '<span class="badge ' + (tot > prev ? "b-red" : "b-green") + '">' + esc(pct(tot, prev, m)) + "</span>" : "") + "</div>";
+    // số lớn + biểu đồ 6 tháng thu nhỏ bên phải (trang Tổng quan)
+    if (withPaid) {
+      var ms6 = [], mx = 1;
+      for (var i6 = 5; i6 >= 0; i6--) { var mm = QG.ymAdd(m, -i6), vv = QG.monthTotal(D, mm, mode); ms6.push({ m: mm, v: vv }); if (vv > mx) mx = vv; }
+      h += '<div class="row between" style="width:100%;align-items:flex-end"><div class="big">' + money(tot) + '</div><div class="spark" aria-hidden="true">' +
+        ms6.map(function (x) { return '<span class="' + (x.m === m ? "on" : "") + '"><i style="height:' + Math.max(3, Math.round(x.v / mx * 40)) + 'px"></i><em>' + (+x.m.slice(5)) + "</em></span>"; }).join("") + "</div></div>";
+    } else h += '<div class="big">' + money(tot) + "</div>";
     if (withPaid) {
       var paid = QG.monthTotal(D, m, "cash");
       h += '<div class="small muted" style="margin-top:-8px">Đã trả trong tháng: <b style="color:var(--tx)">' + money(paid) + "</b>" + (paid !== tot ? '<br><span class="tiny">Khác nhau vì có khoản trả cho nhiều tháng (chia đều vào từng tháng).</span>' : "") + "</div>";
@@ -381,7 +398,7 @@
     if (updBanner) h += '<button class="warn row" data-a="settings">' + ico("download") + "<span>" + esc(updBanner) + "</span></button>";
     // lối tắt: 4 việc hay làm nhất
     h += '<div class="shortcuts">' + [["newExp", "receipt", "#0A7D5F", "Ghi chi phí"], ["voice", "mic", "#007AFF", "Nói để ghi"], ["newRem", "bell", "#FF3B30", "Nhắc việc"], ["docsAll", "doc", "#30B0C7", "Hồ sơ"]].map(function (x) {
-      return '<button data-a="' + x[0] + '">' + tile(x[1], x[2], true) + "<span>" + x[3] + "</span></button>";
+      return '<button data-a="' + x[0] + '">' + tile(x[1], x[2], true) + '<span class="lb">' + x[3] + "</span></button>";
     }).join("") + "</div>";
     if (!D.assets.length && !D.exps.length) {
       h += '<div class="card" style="display:flex;flex-direction:column;gap:12px"><b style="font-size:17px">Bắt đầu với Quản Gia</b><div class="small muted" style="line-height:1.5">Thêm nhà, xe, thiết bị và thành viên gia đình để app nhắc hạn và thống kê chi phí cho từng mục. Hoặc bấm nút + ở giữa thanh dưới để ghi chi phí đầu tiên.</div></div>';
@@ -639,8 +656,11 @@
     var h = "";
     if (a.type === "vehicle") {
       var ef = QG.efficiency(D, a.id), od = QG.curOdo(D, a.id);
-      h += '<div class="card" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px"><div><div class="tiny muted">Đồng hồ</div><b>' + (od ? QG.fmt(od) + " km" : "—") +
-        '</b></div><div><div class="tiny muted">Tiêu hao TB</div><b>' + (ef ? ef.text : "—") + '</b></div><div><div class="tiny muted">Chi phí T' + (+m.slice(5)) + "</div><b>" + QG.fmtShort(cost) + "</b></div></div>";
+      // 3 thẻ số liệu (kiểu Drivvo): biểu tượng + nhãn + số
+      h += '<div class="stats3">' + [["road", "#5856D6", "Đồng hồ", od ? QG.fmt(od) : "—", od ? "km" : ""], ["fuel", "#FF9500", "Tiêu hao TB", ef ? ef.text.split(" ")[0] : "—", ef ? ef.text.split(" ").slice(1).join(" ") : ""],
+        ["wallet", "#0A7D5F", "Chi phí T" + (+m.slice(5)), QG.fmtShort(cost), ""]].map(function (x) {
+        return '<div class="stat">' + tile(x[0], x[1]) + '<div class="tiny muted">' + x[2] + '</div><div class="sv">' + esc(x[3]) + (x[4] ? ' <small>' + esc(x[4]) + "</small>" : "") + "</div></div>";
+      }).join("") + "</div>";
     } else if (a.type === "device") {
       h += '<button class="photo" data-a="' + (a.photo ? "viewImg" : "devPhoto") + '" data-v="' + esc(a.photo || "") + '">' + (a.photo ? '<img src="' + esc(fileUrl(a.photo)) + '" alt="Ảnh thiết bị">' : ico("camera", 28) + "Thêm ảnh thiết bị") + "</button>";
       if (a.wEnd) {
