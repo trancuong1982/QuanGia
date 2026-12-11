@@ -439,7 +439,9 @@
     h += '<div class="chips scroll">' + [{ id: "all", name: "Tất cả" }].concat(QG.GROUPS).map(function (g) {
       return '<button class="chip' + (f === g.id ? " on" : "") + '" data-a="eFilter" data-v="' + g.id + '">' + (g.color ? '<span class="dot" style="background:' + g.color + '">' + ico(g.icon) + "</span>" : "") + esc(g.name.split(" – ")[0]) + "</button>";
     }).join("") + "</div>";
-    if (!inMonth.length) h += '<div class="empty"><b>Chưa có khoản chi nào trong tháng</b>Bấm + hoặc nút micro để ghi nhanh.</div>';
+    var hasAlloc = D.exps.some(function (e) { return (e.date || "").slice(0, 7) !== m && QG.amtIn(e, m, "alloc") > 0 && (!flt || flt(e)); });
+    if (!inMonth.length) h += hasAlloc ? '<div class="empty"><b>Chưa trả khoản nào trong tháng</b>Chi phí của tháng này đến từ các khoản trả ở tháng khác (xem bên dưới).</div>'
+      : '<div class="empty"><b>Chưa có khoản chi nào trong tháng</b>Bấm + hoặc nút micro để ghi nhanh.</div>';
     var day = "";
     inMonth.forEach(function (e) {
       if (e.date !== day) {
@@ -673,7 +675,7 @@
   function newExpDraft(preset) {
     var t = QG.ymd(new Date());
     var f = { amt: 0, g: "", cat: "", asset: "", date: t, multi: false, from: t.slice(0, 7), to: QG.ymAdd(t.slice(0, 7), 2), note: "", price: 0, odo: 0, files: [],
-      remOn: false, remRep: "month", remDate: "", before: [3], done: {} };
+      remOn: false, remRep: "month", remDate: "", before: [3], done: {}, donePer: {}, linkTo: "" };
     if (preset) for (var k in preset) if (preset[k] != null && preset[k] !== "") f[k] = preset[k];
     if (f.asset && !f.g) { var a = QG.byId(D.assets, f.asset); if (a) f.g = { vehicle: "xe", house: "nha", device: "tb", member: "hoc" }[a.type]; }
     if (f.cat && !f.g) f.g = QG.catOf(D, f.cat).g;
@@ -702,9 +704,29 @@
     return out;
   }
   /** Nhắc việc có thể "đã xong" nhờ khoản chi này (cùng tài sản hoặc cùng loại chi phí) */
+  /** Lịch nhắc mà khoản chi này có thể là tiền trả cho: phải cùng loại chi phí VÀ cùng tài sản (hoặc cùng không gắn).
+   *  Bỏ qua lịch vừa bấm "Đã xong" ngay trước khi mở form (p.skipRem) để không chuyển kỳ hai lần. */
   function doneCands(f, p) {
+    if (!f.cat) return [];
     var own = p.id ? (QG.byId(D.exps, p.id) || {}).rem : "";
-    return D.rems.filter(function (r) { return !r.off && r.id !== own && ((f.asset && r.asset === f.asset) || (f.cat && r.cat === f.cat)); });
+    return D.rems.filter(function (r) {
+      return !r.off && r.id !== own && r.id !== p.skipRem && r.cat === f.cat && ((r.asset || "") === (f.asset || "") || !r.asset);
+    });
+  }
+  var MONTHLY = { week: 1, month: 1, nmonth: 1, year: 1 };
+  /** Các kỳ đã đến hạn mà chưa xong (từ kỳ cũ nhất tới hôm nay), tối đa 24 kỳ */
+  function duePeriods(r) {
+    if (!MONTHLY[r.rep] || !r.due) return [];
+    var out = [], d = r.due, t = QG.ymd(QG.today());
+    while (d <= t && out.length < 24) { out.push(d); d = QG.ymd(QG.advance(r, null, d)); }
+    return out;
+  }
+  /** Chọn kỳ khoản này trả cho (khi lịch quá hạn từ 2 kỳ trở lên) */
+  function periodPick(r, sel, act) {
+    var ps = duePeriods(r);
+    if (ps.length < 2) return "";
+    return '<div class="tiny muted" style="margin:6px 0 4px">“' + esc(r.title) + '” đang quá hạn ' + ps.length + ' kỳ – khoản này trả đến kỳ nào?</div><div class="chips">' +
+      ps.map(function (d) { var on = (sel || ps[0]) === d; return '<button class="chip' + (on ? " sel" : "") + '" data-a="' + act + '" data-k="' + r.id + '" data-v="' + d + '">' + (on ? "✓ " : "") + "Kỳ " + QG.dmy(d) + "</button>"; }).join("") + "</div>";
   }
   function catChip(c, on) {
     var st = catStyle(c);
@@ -745,19 +767,25 @@
       h += '<div class="f"><label class="lab" for="odo">Số km đồng hồ</label><input class="in" id="odo" inputmode="numeric" data-money="odo" value="' + (f.odo ? QG.fmt(f.odo) : "") + '" placeholder="' + (QG.curOdo(D, a.id) ? QG.fmt(QG.curOdo(D, a.id)) : "") + '"></div>';
     }
     // 6. việc đã làm nhờ khoản chi này (thay nhớt, đóng học phí…)
+    var rs = editing ? [] : doneCands(f, p);
     if (!editing) {
-      var rs = doneCands(f, p);
-      rs.forEach(function (r) { if (f.done[r.id] === undefined && r.cat && r.cat === f.cat) f.done[r.id] = true; });
-      if (rs.length) h += '<div class="f"><div class="lab">Đánh dấu việc đã xong (tự tính lần nhắc tới)</div><div class="chips">' + rs.map(function (r) {
-        return '<button class="chip' + (f.done[r.id] ? " sel" : "") + '" data-a="fdone" data-v="' + r.id + '">' + (f.done[r.id] ? "✓ " : "") + esc(r.title) + "</button>";
-      }).join("") + "</div></div>";
+      // chỉ chọn sẵn khi biết chắc khoản này trả cho lịch nào (đúng 1 lịch khớp loại + tài sản)
+      var key = f.cat + "|" + f.asset;
+      // chỉ chọn sẵn khi có đúng 1 lịch khớp và lịch đó gắn đúng tài sản này
+      if (f.doneKey !== key) { f.doneKey = key; f.done = {}; f.donePer = {}; if (rs.length === 1 && (rs[0].asset || "") === (f.asset || "")) f.done[rs[0].id] = true; }
+      if (rs.length) h += '<div class="f"><div class="lab">' + (rs.length === 1 ? "Khoản này trả cho lịch nhắc" : "Khoản này trả cho lịch nào? (chọn nếu có)") + '</div><div class="chips">' + rs.map(function (r) {
+        var s = QG.remStatus(D, r);
+        return '<button class="chip' + (f.done[r.id] ? " sel" : "") + '" data-a="fdone" data-v="' + r.id + '">' + (f.done[r.id] ? "✓ " : "") + esc(r.title) + ' <span class="tiny muted">· ' + esc(s.text) + "</span></button>";
+      }).join("") + "</div>" + rs.filter(function (r) { return f.done[r.id]; }).map(function (r) { return periodPick(r, f.donePer[r.id], "fdonePer"); }).join("") +
+        '<div class="tiny muted" style="margin-top:4px">Đã chọn thì lưu xong lịch sẽ chuyển sang kỳ kế tiếp.</div></div>';
     }
     // 7. thêm chi tiết (thu gọn)
     var sum = [];
     if (f.note) sum.push("ghi chú");
     if ((f.files || []).length) sum.push(f.files.length + " ảnh");
-    if (f.multi) sum.push("chia " + (QG.ymDiff(f.from, f.to) + 1) + " tháng");
-    if (f.remOn) sum.push("nhắc " + (REM_REP.filter(function (x) { return x[0] === f.remRep; })[0] || ["", ""])[1].toLowerCase());
+    if (f.multi) sum.push(f.from === f.to ? "tính cho " + QG.myLabel(f.from) : "chia " + (QG.ymDiff(f.from, f.to) + 1) + " tháng");
+    var linked = editing ? linkedRem(p) : null;
+    if (linked) sum.push("có lịch nhắc"); else if (f.remOn) sum.push("nhắc " + (REM_REP.filter(function (x) { return x[0] === f.remRep; })[0] || ["", ""])[1].toLowerCase());
     if (f.asset && G && (!G.at || G.opt)) sum.push(QG.assetName(D, f.asset));
     var more = p.more !== undefined ? p.more : (sum.length > 0 && editing);
     h += '<button class="pick" data-a="toggleMore">' + tile("list", "#8E8E93") + '<div class="grow"><div>Thêm chi tiết</div><div class="tiny muted">' + esc(sum.length ? sum.join(" · ") : "Ghi chú, ảnh hóa đơn, chia nhiều tháng, nhắc lần sau") + '</div></div><span class="chev" style="transform:rotate(' + (more ? "-90" : "90") + 'deg)">' + ico("chev", 18) + "</span></button>";
@@ -769,17 +797,34 @@
       h += '<div class="f"><label class="lab" for="note">Ghi chú</label><input class="in" id="note" data-f="note" value="' + esc(f.note) + '" placeholder="Ví dụ: thay vòi sen phòng tắm"></div>';
       h += '<div class="f"><div class="lab">Ảnh hóa đơn / chứng từ</div><div class="thumbs">' + (f.files || []).map(function (x, i) { return thumb(x, i, "fileRm"); }).join("") +
         '<button class="thumb" data-a="addFile" data-v="exp" aria-label="Thêm ảnh">' + ico("camera", 24) + "</button></div></div>";
-      h += '<div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="lab" style="padding:0">Khoản này tính cho</div><div class="seg"><button class="' + (!f.multi ? "on" : "") + '" data-a="fset" data-k="multi" data-v="0">1 tháng</button><button class="' + (f.multi ? "on" : "") + '" data-a="fset" data-k="multi" data-v="1">Nhiều tháng</button></div>';
+      h += '<div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="lab" style="padding:0">Khoản này tính cho</div><div class="seg"><button class="' + (!f.multi ? "on" : "") + '" data-a="fset" data-k="multi" data-v="0">Tháng trả tiền</button><button class="' + (f.multi ? "on" : "") + '" data-a="fset" data-k="multi" data-v="1">Tháng khác / nhiều tháng</button></div>';
       if (f.multi) {
         var err = QG.checkPeriod(f.from, f.to), n = QG.ymDiff(f.from, f.to) + 1;
         h += '<div class="grid2"><div class="f"><label class="lab" for="from">Từ tháng</label><input class="in" style="background:var(--bg)" type="month" id="from" data-f="from" data-r="1" value="' + esc(f.from) + '"></div><div class="f"><label class="lab" for="to">Đến tháng</label><input class="in" style="background:var(--bg)" type="month" id="to" data-f="to" data-r="1" value="' + esc(f.to) + '"></div></div>';
         if (err) h += '<div class="warn">' + esc(err) + "</div>";
         else {
           var sh = QG.shares({ amt: f.amt || 0, from: f.from, to: f.to });
-          h += '<div class="info"><b>' + n + " tháng</b> · " + QG.myLabel(f.from) + " → " + QG.myLabel(f.to) + "<br>Mỗi tháng tính <b>" + money(sh[sh.length - 1].amt) + "</b>" + (sh[0].amt !== sh[sh.length - 1].amt ? " (tháng đầu " + money(sh[0].amt) + ")" : "") + "</div>";
+          if (n === 1) h += '<div class="info">Toàn bộ <b>' + money(f.amt || 0) + "</b> tính cho <b>" + QG.myLabel(f.from) + "</b>" + (f.from !== f.date.slice(0, 7) ? " (trả tiền " + QG.myLabel(f.date.slice(0, 7)) + ")" : "") + "</div>";
+          else h += '<div class="info"><b>' + n + " tháng</b> · " + QG.myLabel(f.from) + " → " + QG.myLabel(f.to) + "<br>Mỗi tháng tính <b>" + money(sh[sh.length - 1].amt) + "</b>" + (sh[0].amt !== sh[sh.length - 1].amt ? " (tháng đầu " + money(sh[0].amt) + ")" : "") + "</div>";
         }
       }
       h += "</div>";
+      if (linked) {
+        var ls = QG.remStatus(D, linked);
+        h += '<div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="row">' + tile("bell", linked.off ? "#8E8E93" : "#FF3B30") + '<div class="grow"><div style="font-weight:600">Lịch nhắc đã liên kết</div><div class="small muted">' + esc(linked.title) + " · " + esc(linked.off ? "đang tắt" : ls.sub) + "</div></div></div>" +
+          '<div class="tiny muted">Sửa số tiền, ngày, ghi chú của khoản này không làm đổi lịch nhắc.</div>' +
+          '<div class="grid2"><button class="btn ghost" data-a="expRem" data-v="unlink">Gỡ liên kết</button><button class="btn ghost" data-a="expRem" data-v="' + (linked.off ? "on" : "off") + '">' + (linked.off ? "Bật lại lịch" : "Tắt lịch nhắc") + "</button></div>" +
+          '<button class="link" data-a="expRem" data-v="edit" style="align-self:flex-start">Sửa lịch nhắc…</button></div>';
+      } else if (!editing && f.linkTo && QG.byId(D.rems, f.linkTo)) {
+        var lr = QG.byId(D.rems, f.linkTo);
+        h += '<div class="card"><div style="font-weight:600">Ghi cho lịch “' + esc(lr.title) + '”</div><div class="tiny muted">Lịch đã chuyển sang ' + esc(lr.off ? "trạng thái xong" : "kỳ " + QG.dmy(lr.due)) + '. Khoản này chỉ lưu số tiền và liên kết, không chuyển kỳ thêm.</div></div>';
+      } else if (rs.length) {
+        h += '<div class="card"><div style="font-weight:600">Nhắc lần đóng tiếp theo</div><div class="tiny muted">Đã có lịch nhắc cho loại chi này' + (f.asset ? " của " + esc(QG.assetName(D, f.asset)) : "") + ' – chọn ở mục “Khoản này trả cho lịch…” phía trên, không cần tạo lịch mới.</div></div>';
+      } else if (editing && (f.linkC = linkCands(f, p)).length) {
+        h += '<div class="card" style="display:flex;flex-direction:column;gap:8px"><div style="font-weight:600">Liên kết với lịch nhắc có sẵn</div><div class="tiny muted">Chỉ liên kết để tiện xem, không đổi ngày của lịch.</div><div class="chips">' + f.linkC.map(function (r) {
+          return '<button class="chip' + (f.linkTo === r.id ? " sel" : "") + '" data-a="fset" data-k="linkTo" data-v="' + (f.linkTo === r.id ? "" : r.id) + '">' + (f.linkTo === r.id ? "✓ " : "") + esc(r.title) + "</button>";
+        }).join("") + "</div></div>";
+      } else {
       h += '<div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="row"><div class="grow"><div style="font-weight:600">Nhắc lần đóng tiếp theo</div><div class="tiny muted">Cho khoản phải trả lại: học phí, internet, bảo hiểm…</div></div><button class="switch' +
         (f.remOn ? " on" : "") + '" role="switch" aria-checked="' + (f.remOn ? "true" : "false") + '" aria-label="Nhắc lần đóng tiếp theo" data-a="fset" data-k="remOn" data-v="' + (f.remOn ? "0" : "1") + '"><i></i></button></div>';
       if (f.remOn) {
@@ -790,6 +835,7 @@
         h += '<div class="tiny muted">' + (f.remRep === "none" ? "Chỉ nhắc 1 lần." : "Mỗi lần bấm “Đã xong” (hoặc ghi khoản trả kỳ sau), app tự chuyển sang lần kế tiếp.") + '</div><div class="lab" style="padding:0">Báo trước</div>' + beforeChips(f.before);
       }
       h += "</div>";
+      }
     }
     var foot = (editing ? '<button class="btn danger" data-a="delExp" aria-label="Xóa">' + ico("trash") + "</button>" : '<button class="btn ghost" data-a="back">Hủy</button>') + '<button class="btn grow" data-a="saveExp">Lưu chi phí</button>';
     return layer(editing ? "Sửa chi phí" : "Thêm chi phí", "", h, foot);
@@ -839,36 +885,59 @@
     if (cat.fuel && f.price > 0) e.fuel = { price: Math.round(f.price), liters: Math.round(f.amt / f.price * 100) / 100 }; else delete e.fuel;
     if (f.odo > 0) e.odo = Math.round(f.odo); else delete e.odo;
     e.files = f.files || [];
-    // nhắc lần đóng tiếp theo – dùng lại nhắc sẵn có cùng loại chi & tài sản để không bị trùng
-    var r = e.rem ? QG.byId(D.rems, e.rem) : null;
-    if (f.remOn) {
-      if (!r) r = D.rems.filter(function (x) { return !x.off && x.src === "exp" && x.cat === e.cat && (x.asset || "") === e.asset; })[0] || null;
-      if (!r) { r = { id: QG.uid("r"), src: "exp" }; D.rems.push(r); }
-      e.rem = r.id;
-      r.title = "Đóng " + cat.name.toLowerCase();
-      r.asset = e.asset; r.cat = e.cat; r.rep = f.remRep || "none"; r.due = f.remDate || defRemDate(f); r.before = f.before.slice(); r.off = false; r.exp = e.id;
-      if (r.rep === "nmonth") r.every = QG.ymDiff(f.from, f.to) + 1; else delete r.every;
-    } else if (r) {
-      if (!r.rep || r.rep === "none") D.rems = D.rems.filter(function (x) { return x !== r; });
+    // ---- lịch nhắc ----
+    // Khoản đã liên kết lịch: lưu khoản chi KHÔNG đụng tới lịch (gỡ / tắt / sửa lịch là thao tác riêng).
+    var r = e.rem ? QG.byId(D.rems, e.rem) : null, msg = [];
+    if (!r) {
       delete e.rem;
+      var picked = Object.keys(f.done || {}).filter(function (rid) { return f.done[rid] && QG.byId(D.rems, rid); });
+      if (!p.id && picked.length) {
+        // khoản trả cho lịch đang chạy → chuyển lịch sang kỳ kế tiếp (đúng 1 lần), liên kết nếu chỉ 1 lịch
+        picked.forEach(function (rid) {
+          var rr = QG.byId(D.rems, rid);
+          if (!rr || rr.off) return;
+          markDone(rr, e.odo, e.date, (f.donePer || {})[rid]);
+          msg.push(nextMsg(rr));
+        });
+        if (picked.length === 1) e.rem = picked[0];
+      } else if (f.linkTo && QG.byId(D.rems, f.linkTo)) {
+        e.rem = f.linkTo;                                          // chỉ liên kết, không đổi ngày
+      } else if (f.remOn) {
+        r = { id: QG.uid("r"), src: "exp", exp: e.id };
+        D.rems.push(r);
+        e.rem = r.id;
+        r.title = "Đóng " + cat.name.toLowerCase();
+        r.asset = e.asset; r.cat = e.cat; r.rep = f.remRep || "none"; r.due = f.remDate || defRemDate(f); r.before = f.before.slice(); r.off = false;
+        r.anchor = QG.parseD(r.due).getDate();
+        if (r.rep === "nmonth") r.every = QG.ymDiff(f.from, f.to) + 1;
+        msg.push("nhắc " + QG.dmy(r.due));
+      }
     }
-    // việc đã xong nhờ khoản chi này
-    Object.keys(f.done || {}).forEach(function (rid) {
-      if (!f.done[rid] || (r && rid === r.id)) return;
-      var rr = QG.byId(D.rems, rid);
-      if (rr && !rr.off) markDone(rr, e.odo, e.date);
-    });
     if (!save()) return;                 // lỗi: giữ nguyên biểu mẫu để anh thử lại
     purgeFiles(p.removed);
     pop();
-    toast(p.id ? "Đã lưu thay đổi" : "Đã ghi " + money(e.amt) + (f.remOn ? " · nhắc " + QG.dmy(r.due) : ""));
+    toast((p.id ? "Đã lưu thay đổi" : "Đã ghi " + money(e.amt)) + (msg.length ? " · " + msg.join(" · ") : ""));
   }
-  function markDone(r, odo, date) {
+  /** "Lần tới …" – nói rõ nếu vẫn còn kỳ quá hạn */
+  function nextMsg(r) {
+    if (r.off) return "đã xong " + r.title;
+    if (r.rep === "km") return "lần tới ở " + QG.fmt((+r.kmLast || 0) + (+r.kmEvery || 0)) + " km";
+    return QG.parseD(r.due) < QG.today() ? "vẫn còn kỳ " + QG.dmy(r.due) + " chưa xong" : "lần tới " + QG.dmy(r.due);
+  }
+  /** Hoàn tất 1 kỳ của lịch. period = ngày hạn của kỳ vừa trả (mặc định kỳ cũ nhất chưa xong). */
+  function markDone(r, odo, date, period) {
     if (r.rep === "km") { r.kmLast = odo || QG.curOdo(D, r.asset); return; }
-    var next = QG.advance(r, date ? QG.parseD(date) : QG.today());
+    if (MONTHLY[r.rep] && r.rep !== "week" && !r.anchor) r.anchor = QG.anchorOf(r);     // giữ mốc ngày (31 → cuối tháng)
+    var next = QG.advance(r, date ? QG.parseD(date) : QG.today(), period || r.due);
     if (next) r.due = QG.ymd(next); else r.off = true;
     r.doneAt = QG.ymd(new Date());
   }
+  /** Lịch nhắc đang liên kết với khoản chi đang sửa */
+  function linkedRem(p) {
+    var e = p.id ? QG.byId(D.exps, p.id) : null;
+    return e && e.rem ? QG.byId(D.rems, e.rem) : null;
+  }
+  function linkCands(f, p) { return D.rems.filter(function (r) { return r.cat === f.cat && ((r.asset || "") === (f.asset || "") || !r.asset) && r.rep !== "none"; }); }
 
   /* =============================== TRANG: BIỂU MẪU NHẮC VIỆC =============================== */
   function newRemDraft(preset) {
@@ -919,6 +988,7 @@
     if (f.rep === "km" && !(+f.kmEvery > 0)) return toast("Anh nhập số km");
     var r = p.id ? QG.byId(D.rems, p.id) : null;
     if (!r) { r = { id: QG.uid("r"), src: "user" }; D.rems.push(r); }
+    var oldDue = r.due, oldRep = r.rep;
     r.title = f.title.trim(); r.asset = f.asset || ""; r.cat = f.cat || ""; r.rep = f.rep; r.note = f.note || ""; r.before = f.before.slice(); r.time = f.time || ""; r.off = false;
     delete r.kmEvery; delete r.kmLast; delete r.ld; delete r.lm; delete r.every;
     if (f.rep === "km") { r.kmEvery = +f.kmEvery; r.kmLast = +f.kmLast || QG.curOdo(D, f.asset); r.due = ""; }
@@ -931,7 +1001,10 @@
       if (!f.due) return toast("Anh chọn ngày");
       r.due = f.due;
       if (f.rep === "nmonth") r.every = Math.max(1, +f.every || 1);
+      // mốc ngày: đổi ngày / kiểu lặp thì lấy ngày mới; giữ nguyên nếu chỉ sửa tên, ghi chú…
+      if (f.due !== oldDue || f.rep !== oldRep || !r.anchor) r.anchor = QG.parseD(f.due).getDate();
     }
+    if (!/^(month|nmonth|year)$/.test(r.rep)) delete r.anchor;
     if (!save()) return; pop(); toast("Đã lưu nhắc việc");
   }
 
@@ -1193,8 +1266,8 @@
     var e = QG.byId(D.exps, d.v);
     if (!e) return;
     var r = e.rem ? QG.byId(D.rems, e.rem) : null;
-    var f = { amt: e.amt, g: QG.catOf(D, e.cat).g, cat: e.cat, asset: e.asset || "", date: e.date, multi: QG.monthsOf(e) > 1, from: e.from || e.date.slice(0, 7), to: e.to || QG.ymAdd(e.date.slice(0, 7), 2),
-      note: e.note || "", price: e.fuel ? e.fuel.price : 0, odo: e.odo || 0, files: (e.files || []).slice(), remOn: !!(r && !r.off), remRep: r && r.rep ? r.rep : "month", remDate: r ? r.due : "", before: r ? (r.before || [3]).slice() : [3], done: {} };
+    var f = { amt: e.amt, g: QG.catOf(D, e.cat).g, cat: e.cat, asset: e.asset || "", date: e.date, multi: !!(e.from || e.to), from: e.from || e.date.slice(0, 7), to: e.to || e.from || QG.ymAdd(e.date.slice(0, 7), 2),
+      note: e.note || "", price: e.fuel ? e.fuel.price : 0, odo: e.odo || 0, files: (e.files || []).slice(), remOn: false, remRep: "month", remDate: "", before: r ? (r.before || [3]).slice() : [3], done: {}, donePer: {}, linkTo: "" };
     push("exp", { id: e.id, f: f });
   };
   A.saveExp = saveExp;
@@ -1202,7 +1275,8 @@
     var id = top().p.id;
     confirmBox("Xóa khoản chi này?", "Xóa", function () {
       var e = QG.byId(D.exps, id), rr = e && e.rem ? QG.byId(D.rems, e.rem) : null;
-      if (rr && (!rr.rep || rr.rep === "none")) D.rems = D.rems.filter(function (r) { return r !== rr; });   // nhắc lặp lại vẫn giữ
+      var shared = rr && D.exps.some(function (x) { return x.id !== id && x.rem === rr.id; });
+      if (rr && !shared && rr.exp === id && (!rr.rep || rr.rep === "none")) D.rems = D.rems.filter(function (r) { return r !== rr; });   // lịch lặp / lịch dùng chung vẫn giữ
       D.exps = D.exps.filter(function (x) { return x.id !== id; });
       if (!save()) return;
       purgeFiles((e && e.files || []).map(function (x) { return x.file; }));
@@ -1248,6 +1322,24 @@
     sheet("Chọn loại chi phí", h, hs);
   };
   A.fdone = function (d) { var f = top().p.f; f.done[d.v] = !f.done[d.v]; renderTop(false); };
+  A.fdonePer = function (d) { var f = top().p.f; f.donePer[d.k] = d.v; renderTop(false); };
+  /** Thao tác với lịch nhắc đã liên kết – mỗi nút là 1 việc riêng, lưu ngay */
+  A.expRem = function (d) {
+    var p = top().p, e = QG.byId(D.exps, p.id), r = linkedRem(p);
+    if (!e || !r) return;
+    if (d.v === "edit") return A.remSheet({ v: r.id });
+    if (d.v === "unlink") {
+      return confirmBox("Gỡ liên kết khoản chi này khỏi lịch “" + r.title + "”? Lịch nhắc vẫn chạy bình thường.", "Gỡ liên kết", function () {
+        delete e.rem; if (!save()) return; closeSheet(); renderTop(false); toast("Đã gỡ liên kết – lịch nhắc vẫn bật");
+      });
+    }
+    if (d.v === "off") {
+      return confirmBox("Tắt lịch “" + r.title + "”? App sẽ không nhắc nữa (các khoản chi vẫn giữ nguyên).", "Tắt lịch", function () {
+        r.off = true; if (!save()) return; closeSheet(); renderTop(false); toast("Đã tắt lịch nhắc");
+      }, true);
+    }
+    if (d.v === "on") { reEnable(r); if (!save()) return; renderTop(false); toast("Đã bật lại · lần tới " + QG.dmy(r.due)); }
+  };
   A.fbefore = function (d) {
     var f = top().p.f, b = +d.v, i = f.before.indexOf(b);
     if (i >= 0) f.before.splice(i, 1); else f.before.push(b);
@@ -1304,6 +1396,46 @@
   };
   A.newRem = function (d) { push("rem", { f: newRemDraft({ asset: d.asset || "" }) }); };
   A.remList = function () { S.stack = []; renderTop(); setTab("rems"); };
+  function reEnable(r) {
+    r.off = false;
+    if (r.rep === "none" || r.rep === "km" || !r.due) return;
+    if (MONTHLY[r.rep] && r.rep !== "week" && !r.anchor) r.anchor = QG.anchorOf(r);
+    var t = QG.today(), guard = 0, n;
+    while (QG.parseD(r.due) < t && guard++ < 400 && (n = QG.advance(r, t))) r.due = QG.ymd(n);
+  }
+  /** Bấm "Đã xong" cho 1 lịch. Quá hạn từ 2 kỳ trở lên thì hỏi đã xong đến kỳ nào. */
+  A.remDone = function (r) {
+    if (r.rep === "km") {
+      closeSheet();
+      promptBox("Đã làm ở bao nhiêu km?", "Số km đồng hồ lúc làm", QG.fmt(QG.curOdo(D, r.asset)), function (v) {
+        r.kmLast = digits(v) || QG.curOdo(D, r.asset); if (!save()) return; refresh(); toast("Lần tới ở " + QG.fmt(r.kmLast + r.kmEvery) + " km");
+      });
+      return;
+    }
+    var ps = duePeriods(r);
+    if (ps.length < 2) return remFinish(r, null);
+    var hs = {}, hh = '<div class="small muted" style="line-height:1.5">“' + esc(r.title) + "” đang quá hạn " + ps.length + ' kỳ. Anh đã xong đến kỳ nào?</div><div class="list">';
+    ps.forEach(function (x, i) {
+      hs["p" + i] = function () { remFinish(r, x); };
+      var nx = QG.ymd(QG.advance(r, null, x)), late = QG.parseD(nx) < QG.today();
+      hh += '<button class="item" data-a="sheetFn" data-v="p' + i + '"><div class="grow"><div class="t">Xong đến kỳ ' + QG.dmy(x) + (i === ps.length - 1 ? " (kỳ gần nhất)" : "") +
+        '</div><div class="s">' + (late ? "Còn kỳ " + QG.dmy(nx) + " quá hạn" : "Lần tới: " + QG.dmy(nx)) + "</div></div></button>";
+    });
+    sheet("Chọn kỳ đã xong", hh + "</div>", hs);
+  };
+  function remFinish(r, period) {
+    markDone(r, null, null, period);
+    if (!save()) return;
+    closeSheet(); refresh();
+    var m = nextMsg(r);
+    toast(m.charAt(0).toUpperCase() + m.slice(1));
+    if (!r.cat || r.off && r.rep !== "none") return;
+    var c = QG.catOf(D, r.cat);
+    sheet("Ghi chi phí luôn?", '<div class="row">' + catTile(c, true) + '<div class="grow"><b>' + esc(c.name) + '</b><div class="small muted">' + esc(r.title + (r.asset ? " · " + QG.assetName(D, r.asset) : "")) +
+      '</div></div></div><div class="tiny muted">Lịch đã chuyển kỳ – ghi chi phí ở đây chỉ lưu số tiền, không chuyển kỳ thêm lần nữa.</div><div class="grid2"><button class="btn ghost" data-a="sheetClose">Để sau</button><button class="btn" data-a="sheetFn" data-v="go">Ghi chi phí</button></div>', {
+      go: function () { closeSheet(); push("exp", { skipRem: r.id, f: newExpDraft({ cat: r.cat, asset: r.asset, note: r.title, linkTo: r.id }) }); }
+    });
+  }
   A.remSheet = function (d) {
     var r = QG.byId(D.rems, d.v), s = QG.remStatus(D, r);
     var h = '<div class="card"><b>' + esc(r.title) + '</b><div class="small muted">' + esc((r.asset ? QG.assetName(D, r.asset) + " · " : "") + s.sub) + "</div>" + (r.note ? '<div class="small" style="margin-top:6px">' + esc(r.note) + "</div>" : "") + "</div>";
@@ -1311,24 +1443,8 @@
     if (r.off) h += '<button class="btn" data-a="sheetFn" data-v="on">Bật lại</button>';
     h += '<div class="grid2"><button class="btn ghost" data-a="sheetFn" data-v="edit">Sửa</button><button class="btn danger" data-a="sheetFn" data-v="del">Xóa</button></div>';
     sheet("Nhắc việc", h, {
-      done: function () {
-        if (r.rep === "km") {
-          closeSheet();
-          promptBox("Đã làm ở bao nhiêu km?", "Số km đồng hồ lúc làm", QG.fmt(QG.curOdo(D, r.asset)), function (v) {
-            r.kmLast = digits(v) || QG.curOdo(D, r.asset); if (!save()) return; refresh(); toast("Lần tới ở " + QG.fmt(r.kmLast + r.kmEvery) + " km");
-          });
-          return;
-        }
-        markDone(r); if (!save()) return; closeSheet(); refresh();
-        toast(r.off ? "Đã xong" : "Lần tới: " + QG.dmy(r.due));
-        if (r.cat) {
-          var c = QG.catOf(D, r.cat);
-          sheet("Ghi chi phí luôn?", '<div class="row">' + catTile(c, true) + '<div class="grow"><b>' + esc(c.name) + '</b><div class="small muted">' + esc(r.title + (r.asset ? " · " + QG.assetName(D, r.asset) : "")) + '</div></div></div><div class="grid2"><button class="btn ghost" data-a="sheetClose">Để sau</button><button class="btn" data-a="sheetFn" data-v="go">Ghi chi phí</button></div>', {
-            go: function () { closeSheet(); push("exp", { f: newExpDraft({ cat: r.cat, asset: r.asset, note: r.title }) }); }
-          });
-        }
-      },
-      on: function () { r.off = false; if (QG.parseD(r.due) < QG.today() && r.rep !== "none") { var n = QG.advance(r, QG.today()); if (n) r.due = QG.ymd(n); } if (!save()) return; closeSheet(); refresh(); },
+      done: function () { A.remDone(r); },
+      on: function () { reEnable(r); if (!save()) return; closeSheet(); refresh(); },
       edit: function () {
         closeSheet();
         var f = newRemDraft({});

@@ -213,13 +213,22 @@
   /* ---------------- nhắc việc ---------------- */
   var REP = { none: "Một lần", week: "Hằng tuần", month: "Hằng tháng", nmonth: "Mỗi N tháng", year: "Hằng năm", lunarYear: "Hằng năm (âm lịch)", lunarMonth: "Hằng tháng (âm lịch)", km: "Theo km" };
 
-  function advance(r, fromDate) {
-    var d = parseD(r.due);
+  /** Cộng n tháng nhưng giữ mốc ngày gốc: mốc 31 → 31/01, 28/02 (hoặc 29), 31/03… */
+  function addMonthsAnchor(d, n, anchor) {
+    var x = new Date(d.getFullYear(), d.getMonth() + n, 1);
+    var last = new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate();
+    x.setDate(Math.min(+anchor || d.getDate(), last));
+    return x;
+  }
+  /** Mốc ngày của lịch theo tháng/năm (lịch cũ chưa có mốc thì lấy ngày hạn hiện tại) */
+  function anchorOf(r) { return +r.anchor || (r.due ? parseD(r.due).getDate() : 1); }
+  function advance(r, fromDate, fromDue) {
+    var d = parseD(fromDue || r.due), an = anchorOf(r);
     switch (r.rep) {
       case "week": return addDays(d, 7 * (+r.every || 1));
-      case "month": return addMonths(d, 1);
-      case "nmonth": return addMonths(d, +r.every || 1);
-      case "year": return addMonths(d, 12);
+      case "month": return addMonthsAnchor(d, 1, an);
+      case "nmonth": return addMonthsAnchor(d, +r.every || 1, an);
+      case "year": return addMonthsAnchor(d, 12, an);
       case "lunarYear": return lunarNext(+r.ld, +r.lm, addDays(fromDate || d, 1));
       case "lunarMonth": return lunarMonthlyNext(+r.ld, addDays(fromDate || d, 1));
       default: return null;
@@ -303,8 +312,10 @@
     now = now || new Date();
     var t0 = today(), out = [];
     function at(date, hm) {
-      var p = (hm || D.set.notifyAt || "08:00").split(":");
-      return new Date(date.getFullYear(), date.getMonth(), date.getDate(), +p[0] || 8, +p[1] || 0).getTime();
+      var p = String(hm || D.set.notifyAt || "08:00").split(":"), h = parseInt(p[0], 10), mi = parseInt(p[1], 10);
+      if (!(h >= 0 && h <= 23)) h = 8;          // 00:30 là giờ hợp lệ (0 giờ), không đổi thành 8 giờ
+      if (!(mi >= 0 && mi <= 59)) mi = 0;
+      return new Date(date.getFullYear(), date.getMonth(), date.getDate(), h, mi).getTime();
     }
     var ringOn = D.set.ring !== "off";
     function push(key, date, hm, title, text, rid, ring) {
@@ -370,7 +381,7 @@
     shares: shares, monthsOf: monthsOf, amtIn: amtIn, monthTotal: monthTotal, ownerOf: ownerOf,
     odoReadings: odoReadings, curOdo: curOdo, kmPerDay: kmPerDay, fuelLog: fuelLog, efficiency: efficiency,
     lunarNext: lunarNext, lunarMonthlyNext: lunarMonthlyNext, lunarStr: lunarStr,
-    advance: advance, remStatus: remStatus, virtualItems: virtualItems, upcoming: upcoming, notifications: notifications,
+    advance: advance, anchorOf: anchorOf, addMonthsAnchor: addMonthsAnchor, remStatus: remStatus, virtualItems: virtualItems, upcoming: upcoming, notifications: notifications,
     templates: templates, norm: norm
   };
   if (typeof module !== "undefined") module.exports = root.QG;
