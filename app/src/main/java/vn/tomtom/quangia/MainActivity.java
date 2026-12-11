@@ -69,7 +69,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(true);            // để hiện ảnh hồ sơ lưu trong bộ nhớ riêng của app
         s.setAllowContentAccess(false);
         s.setTextZoom(100);
-        web.setBackgroundColor(dark() ? 0xFF111715 : 0xFFF4F6F5);
+        web.setBackgroundColor(dark() ? 0xFF000000 : 0xFFF2F2F7);
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, String url) { return true; }   // không mở trang web ngoài
         });
@@ -79,6 +79,7 @@ public class MainActivity extends Activity {
         lockView.setVisibility(View.GONE);
         root.addView(lockView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        applyBars();
         pendingOpen = getIntent() == null ? null : getIntent().getStringExtra("open");
         web.loadUrl("file:///android_asset/index.html");
         if (lockOn()) lock();
@@ -91,8 +92,40 @@ public class MainActivity extends Activity {
         if (o != null) js("window.openFrom && openFrom(" + JSONObject.quote(o) + ")");
     }
 
-    boolean dark() {
+    /** Máy đang ở chế độ tối? */
+    boolean sysDark() {
         return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+    /** Chế độ người dùng chọn: system | light | dark */
+    String themeMode() { return Store.prefs(this).getString("theme", "system"); }
+    /** Giao diện thực tế đang dùng có tối không */
+    boolean dark() {
+        String m = themeMode();
+        return "dark".equals(m) || ("system".equals(m) && sysDark());
+    }
+
+    /** Màu thanh trạng thái & thanh điều hướng theo giao diện */
+    @SuppressWarnings("deprecation")
+    void applyBars() {
+        boolean d = dark();
+        int bg = d ? 0xFF000000 : 0xFFF2F2F7;
+        android.view.Window w = getWindow();
+        w.setStatusBarColor(bg);
+        w.setNavigationBarColor(bg);
+        w.getDecorView().setBackgroundColor(bg);
+        if (web != null) web.setBackgroundColor(bg);
+        if (lockView != null) lockView.setBackgroundColor(bg);
+        View dv = w.getDecorView();
+        int f = dv.getSystemUiVisibility();
+        if (d) f &= ~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        else f |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        dv.setSystemUiVisibility(f);
+    }
+
+    @Override public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        applyBars();
+        js("window.onSysTheme && onSysTheme()");
     }
 
     void js(final String code) {
@@ -112,12 +145,12 @@ public class MainActivity extends Activity {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setGravity(Gravity.CENTER);
-        l.setBackgroundColor(d ? 0xFF111715 : 0xFFF4F6F5);
+        l.setBackgroundColor(d ? 0xFF000000 : 0xFFF2F2F7);
         l.setClickable(true);
         TextView t = new TextView(this);
         t.setText("Quản Gia đang khóa");
         t.setTextSize(20);
-        t.setTextColor(d ? 0xFFE6ECEA : 0xFF17201D);
+        t.setTextColor(d ? 0xFFFFFFFF : 0xFF000000);
         t.setGravity(Gravity.CENTER);
         TextView t2 = new TextView(this);
         t2.setText("Dùng vân tay, khuôn mặt hoặc mật khẩu máy để mở");
@@ -129,7 +162,7 @@ public class MainActivity extends Activity {
         bt.setText("Mở khóa");
         bt.setAllCaps(false);
         bt.setTextColor(Color.WHITE);
-        bt.setBackgroundColor(0xFF0E6B58);
+        bt.setBackgroundColor(0xFF0A7D5F);
         bt.setPadding(60, 24, 60, 24);
         bt.setOnClickListener(v -> unlock());
         l.addView(t); l.addView(t2); l.addView(bt);
@@ -338,6 +371,13 @@ public class MainActivity extends Activity {
     /* ------------------------------ cầu nối với giao diện ------------------------------ */
     class Bridge {
         @JavascriptInterface public boolean isDark() { return dark(); }
+        @JavascriptInterface public boolean sysDark() { return MainActivity.this.sysDark(); }
+        @JavascriptInterface public String theme() { return themeMode(); }
+        @JavascriptInterface public void setTheme(String m) {
+            if (!"light".equals(m) && !"dark".equals(m)) m = "system";
+            Store.prefs(MainActivity.this).edit().putString("theme", m).apply();
+            main.post(MainActivity.this::applyBars);
+        }
         @JavascriptInterface public String version() { return Updater.curName(MainActivity.this); }
         @JavascriptInterface public String load() { return Store.load(MainActivity.this); }
         @JavascriptInterface public boolean save(String json) { return Store.save(MainActivity.this, json); }

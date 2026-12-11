@@ -5,5 +5,5 @@
         <item name="android:navigationBarColor">@color/bg</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
-    <color name="bg">#111715</color>
+    <color name="bg">#000000</color>
 </resources>

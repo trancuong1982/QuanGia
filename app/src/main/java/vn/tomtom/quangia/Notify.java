@@ -89,7 +89,7 @@ public class Notify extends BroadcastReceiver {
         Notification n = new Notification.Builder(c, CH).setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(title).setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
-                .setColor(0xFF0E6B58)
+                .setColor(0xFF0A7D5F)
                 .setContentIntent(pi).setAutoCancel(true).build();
         try { nm.notify(code(key), n); } catch (Exception ignored) {}
     }

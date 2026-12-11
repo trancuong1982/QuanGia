@@ -4,13 +4,13 @@
 
   /* ---------------- nhóm & danh mục mặc định ---------------- */
   var GROUPS = [
-    { id: "xe", name: "Xe", at: "vehicle", color: "#B86E00" },
-    { id: "nha", name: "Nhà", at: "house", color: "#0E6B58" },
-    { id: "tb", name: "Thiết bị", at: "device", color: "#3D6BB3" },
-    { id: "hoc", name: "Học phí – Con cái", at: "member", color: "#6A55B5" },
-    { id: "sinh", name: "Sinh hoạt gia đình", at: "", color: "#C2410C" },
-    { id: "dv", name: "Dịch vụ định kỳ", at: "house", opt: true, color: "#0E7490" },
-    { id: "khac", name: "Khác", at: "", color: "#64748B" }
+    { id: "xe", name: "Xe", at: "vehicle", color: "#FF9500", icon: "car" },
+    { id: "nha", name: "Nhà", at: "house", color: "#34C759", icon: "house" },
+    { id: "tb", name: "Thiết bị", at: "device", color: "#007AFF", icon: "device" },
+    { id: "hoc", name: "Học phí – Con cái", at: "member", color: "#AF52DE", icon: "cap" },
+    { id: "sinh", name: "Sinh hoạt gia đình", at: "", color: "#FF2D55", icon: "basket" },
+    { id: "dv", name: "Dịch vụ định kỳ", at: "house", opt: true, color: "#5856D6", icon: "signal" },
+    { id: "khac", name: "Khác", at: "", color: "#8E8E93", icon: "tag" }
   ];
   var DEF_CATS = [
     ["xe", "Xăng/Dầu", { fuel: 1 }], ["xe", "Bảo dưỡng", { odo: 1 }], ["xe", "Sửa chữa", { odo: 1 }], ["xe", "Gửi xe"], ["xe", "Rửa xe"],
