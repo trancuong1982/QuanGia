@@ -1,0 +1,8 @@
+<resources>
+    <color name="w_bg">#FFFFFF</color>
+    <color name="w_tx">#000000</color>
+    <color name="w_tx2">#6C6C70</color>
+    <color name="w_line">#1F3C3C43</color>
+    <color name="w_pri">#0A7D5F</color>
+    <color name="w_chip">#140A7D5F</color>
+</resources>

@@ -34,6 +34,19 @@
   }
   function schedule() {
     try { if (Q) Q.schedule(JSON.stringify(QG.notifications(D))); } catch (e) {}
+    try { if (Q && Q.widget) Q.widget(JSON.stringify(widgetData())); } catch (e) {}
+  }
+  /** Số liệu cho widget màn hình chính */
+  function widgetData() {
+    var now = new Date(), m = QG.ym(now), tot = QG.monthTotal(D, m, "alloc"), byG = {};
+    D.exps.forEach(function (e) { var v = QG.amtIn(e, m, "alloc"); if (v) { var g = QG.catOf(D, e.cat).g; byG[g] = (byG[g] || 0) + v; } });
+    var groups = Object.keys(byG).sort(function (a, b) { return byG[b] - byG[a]; }).map(function (g) {
+      var G = QG.group(g); return { n: G.name.split(" – ")[0], c: G.color, v: byG[g], s: QG.fmtShort(byG[g]) };
+    });
+    var ups = QG.upcoming(D, 60).slice(0, 4).map(function (u) {
+      return { t: u.title, due: u.km || !u.due ? "" : QG.ymd(u.due), txt: u.text, lv: u.level };
+    });
+    return { ym: now.getFullYear() * 100 + now.getMonth() + 1, total: tot, prev: QG.monthTotal(D, QG.ymAdd(m, -1), "alloc"), groups: groups, ups: ups, ts: Date.now() };
   }
 
   /* =============================== tiện ích =============================== */
@@ -1384,6 +1397,16 @@
   window.openFrom = function (o) {
     closeSheet(); A.closeViewer();
     if (o === "update") { S.stack = []; renderTop(); push("settings"); A.updCheck(); return; }
+    if (o === "newExp" || o === "newRem" || o === "voice" || o === "stats" || o === "due") {
+      S.stack = []; renderTop(); S.month = QG.ym(new Date());
+      if (o === "stats") { setTab("stats"); return; }
+      setTab("home");
+      if (o === "newExp") A.newExp({});
+      else if (o === "newRem") A.newRem({});
+      else if (o === "due") A.remList();
+      else setTimeout(function () { A.voice(); }, 300);
+      return;
+    }
     S.stack = []; renderTop(); setTab("home");
   };
 

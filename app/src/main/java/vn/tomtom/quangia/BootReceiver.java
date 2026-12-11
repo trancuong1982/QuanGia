@@ -8,5 +8,6 @@ import android.content.Intent;
 public class BootReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent i) {
         Notify.reschedule(c);
+        Widgets.updateAll(c);
     }
 }

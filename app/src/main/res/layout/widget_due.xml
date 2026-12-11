@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/w_bg" android:paddingLeft="14dp" android:paddingRight="10dp" android:paddingTop="10dp" android:paddingBottom="10dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="30dp" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="SẮP ĐẾN HẠN" android:textSize="11sp" android:textStyle="bold" android:textColor="@color/w_tx2" />
+        <ImageView android:id="@+id/w_add" android:layout_width="30dp" android:layout_height="30dp"
+            android:background="@drawable/w_round" android:padding="7dp" android:src="@drawable/ic_w_plus" android:contentDescription="Thêm nhắc việc" />
+    </LinearLayout>
+    <TextView android:id="@+id/w_empty" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center"
+        android:text="Không có việc nào đến hạn trong 60 ngày tới" android:textSize="13sp" android:textColor="@color/w_tx2" android:visibility="gone" />
+    <LinearLayout android:id="@+id/r1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:minHeight="26dp"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <ImageView android:id="@+id/r1_dot" android:layout_width="8dp" android:layout_height="8dp" android:src="@drawable/w_dot_green" />
+        <TextView android:id="@+id/r1_t" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginLeft="8dp"
+            android:textSize="14sp" android:textColor="@color/w_tx" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/r1_b" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="6dp"
+            android:background="@drawable/w_b_green" android:paddingLeft="6dp" android:paddingRight="6dp" android:paddingTop="2dp" android:paddingBottom="2dp"
+            android:textSize="11.5sp" android:textStyle="bold" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/r2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:minHeight="26dp"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <ImageView android:id="@+id/r2_dot" android:layout_width="8dp" android:layout_height="8dp" android:src="@drawable/w_dot_green" />
+        <TextView android:id="@+id/r2_t" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginLeft="8dp"
+            android:textSize="14sp" android:textColor="@color/w_tx" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/r2_b" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="6dp"
+            android:background="@drawable/w_b_green" android:paddingLeft="6dp" android:paddingRight="6dp" android:paddingTop="2dp" android:paddingBottom="2dp"
+            android:textSize="11.5sp" android:textStyle="bold" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/r3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:minHeight="26dp"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <ImageView android:id="@+id/r3_dot" android:layout_width="8dp" android:layout_height="8dp" android:src="@drawable/w_dot_green" />
+        <TextView android:id="@+id/r3_t" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginLeft="8dp"
+            android:textSize="14sp" android:textColor="@color/w_tx" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/r3_b" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="6dp"
+            android:background="@drawable/w_b_green" android:paddingLeft="6dp" android:paddingRight="6dp" android:paddingTop="2dp" android:paddingBottom="2dp"
+            android:textSize="11.5sp" android:textStyle="bold" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/r4" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:minHeight="26dp"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <ImageView android:id="@+id/r4_dot" android:layout_width="8dp" android:layout_height="8dp" android:src="@drawable/w_dot_green" />
+        <TextView android:id="@+id/r4_t" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginLeft="8dp"
+            android:textSize="14sp" android:textColor="@color/w_tx" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/r4_b" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="6dp"
+            android:background="@drawable/w_b_green" android:paddingLeft="6dp" android:paddingRight="6dp" android:paddingTop="2dp" android:paddingBottom="2dp"
+            android:textSize="11.5sp" android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

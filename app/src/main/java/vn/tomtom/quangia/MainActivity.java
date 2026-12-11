@@ -404,6 +404,7 @@ public class MainActivity extends Activity {
                 }
             });
         }
+        @JavascriptInterface public void widget(String json) { new Thread(() -> Widgets.save(MainActivity.this, json)).start(); }
         @JavascriptInterface public String takeDone() { return Notify.takeDone(MainActivity.this); }
         @JavascriptInterface public boolean fsOk() {
             if (Build.VERSION.SDK_INT < 34) return true;
