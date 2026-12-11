@@ -10,6 +10,7 @@
     { id: "hoc", name: "Học phí – Con cái", at: "member", color: "#AF52DE", icon: "cap" },
     { id: "sinh", name: "Sinh hoạt gia đình", at: "", color: "#FF2D55", icon: "basket" },
     { id: "dv", name: "Dịch vụ định kỳ", at: "house", opt: true, color: "#5856D6", icon: "signal" },
+    { id: "lon", name: "Mua sắm lớn", at: "", color: "#A2845E", icon: "bag" },
     { id: "khac", name: "Khác", at: "", color: "#8E8E93", icon: "tag" }
   ];
   var DEF_CATS = [
@@ -20,7 +21,8 @@
     ["hoc", "Học chính"], ["hoc", "Tiếng Anh"], ["hoc", "Nhạc"], ["hoc", "Năng khiếu"], ["hoc", "Học thêm"], ["hoc", "Đồ dùng học tập"],
     ["sinh", "Đi chợ"], ["sinh", "Siêu thị"], ["sinh", "Ăn ngoài"], ["sinh", "Đồ dùng gia đình"], ["sinh", "Hiếu hỉ"],
     ["dv", "Điện thoại"], ["dv", "Netflix"], ["dv", "YouTube, Spotify"], ["dv", "Internet di động"], ["dv", "Truyền hình"], ["dv", "Phần mềm"],
-    ["khac", "Khác"]
+    ["khac", "Khác"],
+    ["lon", "Mua nhà, đất"], ["lon", "Mua xe"], ["lon", "Mua thiết bị"], ["lon", "Nội thất"], ["lon", "Phí sang tên, trước bạ"], ["lon", "Mua sắm lớn khác"]
   ];
   var DOC_KINDS = {
     vehicle: ["Cà vẹt", "Đăng kiểm", "Bảo hiểm", "Hóa đơn mua", "Khác"],
@@ -43,7 +45,7 @@
       if (c[2]) for (var k in c[2]) o[k] = c[2][k];
       return o;
     });
-    return { v: 1, assets: [], cats: cats, exps: [], rems: [], docs: [], trips: [], set: {} };
+    return { v: 1, assets: [], cats: cats, exps: [], rems: [], docs: [], trips: [], incs: [], incTpl: [], buys: [], set: {} };
   }
 
   /* ---------------- ngày tháng ---------------- */
@@ -442,7 +444,7 @@
     shares: shares, monthsOf: monthsOf, amtIn: amtIn, monthTotal: monthTotal, ownerOf: ownerOf,
     odoReadings: odoReadings, curOdo: curOdo, kmPerDay: kmPerDay, fuelLog: fuelLog, efficiency: efficiency,
     lunarNext: lunarNext, lunarMonthlyNext: lunarMonthlyNext, lunarStr: lunarStr,
-    advance: advance, doneTag: doneTag, parseAmount: parseAmount, anchorOf: anchorOf, addMonthsAnchor: addMonthsAnchor, remStatus: remStatus, virtualItems: virtualItems, upcoming: upcoming, notifications: notifications,
+    DEF_CATS: DEF_CATS, advance: advance, doneTag: doneTag, parseAmount: parseAmount, anchorOf: anchorOf, addMonthsAnchor: addMonthsAnchor, remStatus: remStatus, virtualItems: virtualItems, upcoming: upcoming, notifications: notifications,
     templates: templates, norm: norm
   };
   if (typeof module !== "undefined") module.exports = root.QG;

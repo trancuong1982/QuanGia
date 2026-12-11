@@ -372,3 +372,19 @@ button.plain{background:none;border:0;padding:0;color:inherit;display:flex;align
 .item.picked{background:var(--priC)}
 .item .cbox{margin-right:-2px}
 .selday{background:none;border:0;width:100%;color:var(--tx2);text-align:left}
+/* Thu – Chi */
+.amt.pos{color:var(--pri)}.amt.neu{color:var(--tx2)}
+.flow3{display:flex;flex-direction:column;gap:10px}
+.flow3 .f3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.flow3 .f3 button{background:var(--bg);border:0;border-radius:12px;padding:10px 8px;text-align:left;color:inherit;min-width:0}
+body.dark .flow3 .f3 button{background:var(--surf2)}
+.flow3 .k{font-size:12px;font-weight:600;color:var(--tx2);line-height:1.3;min-height:2.6em}
+.flow3 .v{font-size:18px;font-weight:700;letter-spacing:-.3px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.flow3 .v.pos{color:var(--pri)}.flow3 .v.neg{color:var(--red)}
+.allocline{background:var(--surf);border:0;text-align:left;color:inherit;width:100%;padding:14px 16px}
+.buy4{display:grid;grid-template-columns:1fr 1fr;gap:12px 10px}
+.buy4 .bv{font-size:18px;font-weight:700;line-height:1.25;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.buy4 .bv.amb{color:var(--amb)}
+.optw{flex-wrap:wrap;text-align:left}
+.allocline{display:block;border-radius:16px;box-shadow:none}
+.buy4 .tiny{min-height:2.7em}
