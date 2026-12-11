@@ -1,0 +1,366 @@
+/* Quản Gia – dữ liệu & tính toán (không phụ thuộc giao diện, chạy được cả trong node để kiểm tra) */
+(function (root) {
+  "use strict";
+
+  /* ---------------- nhóm & danh mục mặc định ---------------- */
+  var GROUPS = [
+    { id: "xe", name: "Xe", at: "vehicle", color: "#B86E00" },
+    { id: "nha", name: "Nhà", at: "house", color: "#0E6B58" },
+    { id: "tb", name: "Thiết bị", at: "device", color: "#3D6BB3" },
+    { id: "hoc", name: "Học phí – Con cái", at: "member", color: "#6A55B5" },
+    { id: "sinh", name: "Sinh hoạt gia đình", at: "", color: "#C2410C" },
+    { id: "dv", name: "Dịch vụ định kỳ", at: "house", opt: true, color: "#0E7490" },
+    { id: "khac", name: "Khác", at: "", color: "#64748B" }
+  ];
+  var DEF_CATS = [
+    ["xe", "Xăng/Dầu", { fuel: 1 }], ["xe", "Bảo dưỡng", { odo: 1 }], ["xe", "Sửa chữa", { odo: 1 }], ["xe", "Gửi xe"], ["xe", "Rửa xe"],
+    ["xe", "Bảo hiểm"], ["xe", "Đăng kiểm"], ["xe", "Phí đường bộ"], ["xe", "Phụ tùng"],
+    ["nha", "Điện"], ["nha", "Nước"], ["nha", "Internet"], ["nha", "Sửa nhà"], ["nha", "Phí quản lý"], ["nha", "Gas"],
+    ["tb", "Sửa chữa"], ["tb", "Mua mới"], ["tb", "Phụ kiện"], ["tb", "Vệ sinh, bảo trì"],
+    ["hoc", "Học chính"], ["hoc", "Tiếng Anh"], ["hoc", "Nhạc"], ["hoc", "Năng khiếu"], ["hoc", "Học thêm"], ["hoc", "Đồ dùng học tập"],
+    ["sinh", "Đi chợ"], ["sinh", "Siêu thị"], ["sinh", "Ăn ngoài"], ["sinh", "Đồ dùng gia đình"], ["sinh", "Hiếu hỉ"],
+    ["dv", "Điện thoại"], ["dv", "Netflix"], ["dv", "YouTube, Spotify"], ["dv", "Internet di động"], ["dv", "Truyền hình"], ["dv", "Phần mềm"],
+    ["khac", "Khác"]
+  ];
+  var DOC_KINDS = {
+    vehicle: ["Cà vẹt", "Đăng kiểm", "Bảo hiểm", "Hóa đơn mua", "Khác"],
+    house: ["Sổ hồng", "Hợp đồng mua bán", "Hợp đồng thuê", "Hóa đơn", "Khác"],
+    device: ["Hóa đơn mua", "Phiếu bảo hành", "Sổ bảo hành", "Hướng dẫn sử dụng", "Khác"],
+    member: ["CCCD", "Giấy khai sinh", "Bằng lái", "Hộ chiếu", "Thẻ BHYT", "Khác"]
+  };
+  var TYPES = {
+    house: { name: "Nhà", many: "Nhà" },
+    vehicle: { name: "Xe", many: "Xe" },
+    device: { name: "Thiết bị", many: "Thiết bị" },
+    member: { name: "Thành viên", many: "Thành viên" }
+  };
+
+  function uid(p) { return (p || "x") + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+  function emptyData() {
+    var cats = DEF_CATS.map(function (c, i) {
+      var o = { id: "c" + i, g: c[0], name: c[1] };
+      if (c[2]) for (var k in c[2]) o[k] = c[2][k];
+      return o;
+    });
+    return { v: 1, assets: [], cats: cats, exps: [], rems: [], docs: [], set: {} };
+  }
+
+  /* ---------------- ngày tháng ---------------- */
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function ymd(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function ym(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1); }
+  function parseD(s) { var p = String(s || "").split("-"); return new Date(+p[0], (+p[1] || 1) - 1, +p[2] || 1); }
+  function today() { var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+  function addDays(d, n) { var x = new Date(d.getTime()); x.setDate(x.getDate() + n); return x; }
+  function addMonths(d, n) {
+    var day = d.getDate(), x = new Date(d.getFullYear(), d.getMonth() + n, 1);
+    var last = new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate();
+    x.setDate(Math.min(day, last));
+    return x;
+  }
+  function daysBetween(a, b) { return Math.round((parseD(ymd(b)) - parseD(ymd(a))) / 86400000); }
+  function ymAdd(s, n) { var p = s.split("-"); var d = new Date(+p[0], +p[1] - 1 + n, 1); return ym(d); }
+  function ymDiff(a, b) { var p = a.split("-"), q = b.split("-"); return (+q[0] - +p[0]) * 12 + (+q[1] - +p[1]); }
+  function dmy(s) { if (!s) return ""; var p = s.split("-"); return p[2] + "/" + p[1] + "/" + p[0]; }
+  function dm(s) { if (!s) return ""; var p = s.split("-"); return p[2] + "/" + p[1]; }
+  function myLabel(s) { var p = s.split("-"); return "T" + (+p[1]) + "/" + p[0]; }
+
+  /* ---------------- tiền ---------------- */
+  function fmt(n) {
+    n = Math.round(+n || 0);
+    var neg = n < 0; n = Math.abs(n);
+    var s = String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return (neg ? "-" : "") + s;
+  }
+  function fmtShort(n) {
+    n = +n || 0;
+    var a = Math.abs(n);
+    if (a >= 1e9) return trim1(n / 1e9) + " tỷ";
+    if (a >= 1e6) return trim1(n / 1e6) + " tr";
+    if (a >= 1e3) return Math.round(n / 1e3) + "k";
+    return String(Math.round(n));
+  }
+  function trim1(x) { var s = (Math.round(x * 10) / 10).toFixed(1); return s.replace(/\.0$/, "").replace(".", ","); }
+  function num1(x, d) { d = d == null ? 1 : d; var f = Math.pow(10, d); return String(Math.round(x * f) / f).replace(".", ","); }
+
+  /* ---------------- tra cứu ---------------- */
+  function byId(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return null; }
+  function group(id) { for (var i = 0; i < GROUPS.length; i++) if (GROUPS[i].id === id) return GROUPS[i]; return GROUPS[GROUPS.length - 1]; }
+  function catOf(D, id) { return byId(D.cats, id) || { id: id, g: "khac", name: "Khác" }; }
+  function assetName(D, id) { var a = byId(D.assets, id); return a ? a.name : ""; }
+
+  /* ---------------- phân bổ chi phí nhiều tháng ---------------- */
+  /** Các tháng mà khoản chi được tính vào: [{m:'YYYY-MM', amt}] – chia đều, phần dư cộng vào tháng đầu. */
+  function shares(e) {
+    var from = e.from || (e.date || "").slice(0, 7), to = e.to || from;
+    var n = ymDiff(from, to) + 1;
+    if (!(n >= 1)) { n = 1; to = from; }
+    if (n > 120) n = 120;
+    var amt = Math.round(+e.amt || 0), each = Math.floor(amt / n), rest = amt - each * n, out = [];
+    for (var i = 0; i < n; i++) out.push({ m: ymAdd(from, i), amt: each + (i === 0 ? rest : 0) });
+    return out;
+  }
+  function monthsOf(e) { var f = e.from || (e.date || "").slice(0, 7), t = e.to || f; return ymDiff(f, t) + 1; }
+
+  /** Số tiền của khoản chi tính cho tháng m theo cách xem: 'alloc' (phân bổ) hoặc 'cash' (tiền thực chi). */
+  function amtIn(e, m, mode) {
+    if (mode === "cash") return (e.date || "").slice(0, 7) === m ? (+e.amt || 0) : 0;
+    var s = shares(e);
+    for (var i = 0; i < s.length; i++) if (s[i].m === m) return s[i].amt;
+    return 0;
+  }
+  function monthTotal(D, m, mode, filter) {
+    var t = 0;
+    D.exps.forEach(function (e) { if (!filter || filter(e)) t += amtIn(e, m, mode); });
+    return t;
+  }
+
+  /** "Chủ" của khoản chi trong thống kê theo tài sản: thiết bị thuộc nhà nào thì tính vào nhà đó. */
+  function ownerOf(D, e) {
+    var a = byId(D.assets, e.asset);
+    if (!a) return "";
+    if (a.type === "device" && a.house && byId(D.assets, a.house)) return a.house;
+    return a.id;
+  }
+
+  /* ---------------- xe: km & mức tiêu hao ---------------- */
+  function odoReadings(D, vid) {
+    var r = [];
+    var a = byId(D.assets, vid);
+    if (a && +a.odo0 > 0) r.push({ date: a.created ? a.created.slice(0, 10) : "", odo: +a.odo0 });
+    D.exps.forEach(function (e) { if (e.asset === vid && +e.odo > 0) r.push({ date: e.date, odo: +e.odo }); });
+    r.sort(function (x, y) { return x.odo - y.odo; });
+    return r;
+  }
+  function curOdo(D, vid) { var r = odoReadings(D, vid); return r.length ? r[r.length - 1].odo : 0; }
+
+  /** km/ngày trung bình (dựa trên các lần ghi km trong ~180 ngày gần nhất). */
+  function kmPerDay(D, vid) {
+    var r = odoReadings(D, vid).filter(function (x) { return x.date; });
+    r.sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : x.odo - y.odo; });
+    if (r.length < 2) return 0;
+    var last = r[r.length - 1], first = r[0];
+    for (var i = 0; i < r.length; i++) if (daysBetween(parseD(r[i].date), parseD(last.date)) <= 180) { first = r[i]; break; }
+    var days = daysBetween(parseD(first.date), parseD(last.date));
+    if (days < 3 || last.odo <= first.odo) return 0;
+    return (last.odo - first.odo) / days;
+  }
+
+  /** Các lần đổ nhiên liệu của xe, kèm mức tiêu hao tính từ lần đổ trước (quãng đường ÷ số lít lần này). */
+  function fuelLog(D, vid) {
+    var list = D.exps.filter(function (e) { return e.asset === vid && e.fuel && +e.fuel.liters > 0; })
+      .slice().sort(function (a, b) { return (+a.odo || 0) - (+b.odo || 0) || (a.date < b.date ? -1 : 1); });
+    var prev = null;
+    return list.map(function (e) {
+      var o = { e: e, dist: 0, liters: +e.fuel.liters, eff: 0 };
+      if (prev && +e.odo > +prev.odo) { o.dist = +e.odo - +prev.odo; o.eff = o.dist / o.liters; }
+      if (+e.odo > 0) prev = e;
+      return o;
+    });
+  }
+  /** Mức tiêu hao trung bình: km/lít (xe máy) hoặc L/100km (ô tô). Trả {kmL, l100, text} hoặc null. */
+  function efficiency(D, vid, onlyMonth) {
+    var log = fuelLog(D, vid), dist = 0, lit = 0;
+    log.forEach(function (o) {
+      if (!o.dist) return;
+      if (onlyMonth && (o.e.date || "").slice(0, 7) !== onlyMonth) return;
+      dist += o.dist; lit += o.liters;
+    });
+    if (!dist || !lit) return null;
+    var a = byId(D.assets, vid), car = a && a.vkind === "car";
+    var kmL = dist / lit, l100 = lit * 100 / dist;
+    return { kmL: kmL, l100: l100, text: car ? num1(l100) + " L/100km" : num1(kmL, 0) + " km/lít" };
+  }
+
+  /* ---------------- âm lịch ---------------- */
+  function lunarNext(d, m, from) {
+    if (!root.Lunar) return null;
+    var y = from.getFullYear();
+    for (var k = -1; k < 3; k++) {
+      var r = root.Lunar.lunar2Solar(d, m, y + k, 0) || (d === 30 ? root.Lunar.lunar2Solar(29, m, y + k, 0) : null);
+      if (r) { var x = new Date(r[2], r[1] - 1, r[0]); if (x >= from) return x; }
+    }
+    return null;
+  }
+  function lunarMonthlyNext(d, from) {
+    if (!root.Lunar) return null;
+    var L = root.Lunar.solar2Lunar(from.getDate(), from.getMonth() + 1, from.getFullYear());
+    var m = L.month, y = L.year;
+    for (var i = 0; i < 3; i++) {
+      var r = root.Lunar.lunar2Solar(d, m, y, 0) || (d === 30 ? root.Lunar.lunar2Solar(29, m, y, 0) : null);
+      if (r) { var x = new Date(r[2], r[1] - 1, r[0]); if (x >= from) return x; }
+      m++; if (m > 12) { m = 1; y++; }
+    }
+    return null;
+  }
+  function lunarStr(date) {
+    if (!root.Lunar) return "";
+    var L = root.Lunar.solar2Lunar(date.getDate(), date.getMonth() + 1, date.getFullYear());
+    return L.day + "/" + L.month + (L.leap ? " nhuận" : "") + " âm lịch";
+  }
+
+  /* ---------------- nhắc việc ---------------- */
+  var REP = { none: "Một lần", week: "Hằng tuần", month: "Hằng tháng", nmonth: "Mỗi N tháng", year: "Hằng năm", lunarYear: "Hằng năm (âm lịch)", lunarMonth: "Hằng tháng (âm lịch)", km: "Theo km" };
+
+  function advance(r, fromDate) {
+    var d = parseD(r.due);
+    switch (r.rep) {
+      case "week": return addDays(d, 7 * (+r.every || 1));
+      case "month": return addMonths(d, 1);
+      case "nmonth": return addMonths(d, +r.every || 1);
+      case "year": return addMonths(d, 12);
+      case "lunarYear": return lunarNext(+r.ld, +r.lm, addDays(fromDate || d, 1));
+      case "lunarMonth": return lunarMonthlyNext(+r.ld, addDays(fromDate || d, 1));
+      default: return null;
+    }
+  }
+
+  /** Trạng thái 1 nhắc việc: {due: Date|null, days, kmLeft, est: Date|null, level: 'red'|'amber'|'green', text} */
+  function remStatus(D, r, now) {
+    now = now || today();
+    var o = { r: r, due: null, days: null, kmLeft: null, est: null };
+    if (r.rep === "km") {
+      var cur = curOdo(D, r.asset), target = (+r.kmLast || 0) + (+r.kmEvery || 0);
+      o.kmLeft = target - cur;
+      var v = kmPerDay(D, r.asset);
+      if (v > 0) o.est = addDays(now, Math.max(0, Math.round(o.kmLeft / v)));
+      o.due = o.est;
+      o.days = o.est ? daysBetween(now, o.est) : null;
+      o.level = o.kmLeft <= 200 ? "red" : o.kmLeft <= 600 ? "amber" : "green";
+      o.text = o.kmLeft <= 0 ? "Quá " + fmt(-o.kmLeft) + " km" : "Còn " + fmt(o.kmLeft) + " km";
+      o.sub = "Mỗi " + fmt(r.kmEvery) + " km · lần trước " + fmt(r.kmLast) + " km" + (o.est && o.kmLeft > 0 ? " · dự kiến ~" + dm(ymd(o.est)) : "");
+      return o;
+    }
+    var due = r.rep === "lunarYear" && !r.due ? lunarNext(+r.ld, +r.lm, now) : parseD(r.due);
+    o.due = due;
+    o.days = daysBetween(now, due);
+    o.level = o.days <= 7 ? "red" : o.days <= 30 ? "amber" : "green";
+    o.text = o.days < 0 ? "Quá " + (-o.days) + " ngày" : o.days === 0 ? "Hôm nay" : o.days === 1 ? "Ngày mai" : o.days <= 60 ? "Còn " + o.days + " ngày" : o.days < 365 ? "Còn " + Math.round(o.days / 30) + " tháng" : dmy(ymd(due));
+    o.sub = "Hạn " + dmy(ymd(due)) + (r.rep && r.rep !== "none" ? " · " + (r.rep === "nmonth" ? "mỗi " + r.every + " tháng" : REP[r.rep].toLowerCase()) : "");
+    if (r.rep === "lunarYear" || r.rep === "lunarMonth") o.sub = "Ngày " + r.ld + (r.rep === "lunarYear" ? "/" + r.lm : "") + " âm lịch · " + dmy(ymd(due));
+    return o;
+  }
+
+  /** Mục "ảo" sinh từ dữ liệu: hết bảo hành thiết bị, hết hạn giấy tờ. */
+  function virtualItems(D, now) {
+    now = now || today();
+    var out = [];
+    D.assets.forEach(function (a) {
+      if (a.type !== "device" || !a.wEnd) return;
+      var d = parseD(a.wEnd), days = daysBetween(now, d);
+      if (days < -30) return;
+      out.push({ kind: "warranty", id: "w" + a.id, asset: a.id, title: "Hết bảo hành · " + a.name, due: d, days: days,
+        level: days <= 7 ? "red" : days <= 60 ? "amber" : "green",
+        text: days < 0 ? "Đã hết " + (-days) + " ngày" : days <= 60 ? "Còn " + days + " ngày" : "Còn " + Math.round(days / 30) + " tháng",
+        sub: "Hạn " + dmy(a.wEnd), before: [30, 7] });
+    });
+    D.docs.forEach(function (doc) {
+      if (!doc.expiry) return;
+      var d = parseD(doc.expiry), days = daysBetween(now, d);
+      if (days < -30) return;
+      var an = assetName(D, doc.asset);
+      out.push({ kind: "doc", id: "d" + doc.id, asset: doc.asset, title: "Hết hạn " + doc.title + (an ? " · " + an : ""), due: d, days: days,
+        level: days <= 7 ? "red" : days <= 30 ? "amber" : "green",
+        text: days < 0 ? "Quá " + (-days) + " ngày" : days <= 60 ? "Còn " + days + " ngày" : "Còn " + Math.round(days / 30) + " tháng",
+        sub: "Hạn " + dmy(doc.expiry), before: [30, 7] });
+    });
+    return out;
+  }
+
+  /** Danh sách việc sắp đến hạn (nhắc việc + mục ảo), sắp theo độ gấp. */
+  function upcoming(D, horizonDays, now) {
+    now = now || today();
+    var list = [];
+    D.rems.forEach(function (r) {
+      if (r.off) return;
+      var s = remStatus(D, r, now);
+      var near = r.rep === "km" ? (s.kmLeft <= 1000 || (s.days != null && s.days <= horizonDays)) : s.days <= horizonDays;
+      if (!near) return;
+      list.push({ kind: "rem", id: r.id, asset: r.asset, title: r.title + (r.asset ? " · " + assetName(D, r.asset) : ""),
+        due: s.due, days: s.days, level: s.level, text: s.text, sub: s.sub, km: r.rep === "km" });
+    });
+    virtualItems(D, now).forEach(function (v) { if (v.days <= horizonDays) list.push(v); });
+    var rank = { red: 0, amber: 1, green: 2 };
+    list.sort(function (a, b) {
+      return rank[a.level] - rank[b.level] || (a.days == null ? 9999 : a.days) - (b.days == null ? 9999 : b.days);
+    });
+    return list;
+  }
+
+  /** Các lần thông báo trong 1 năm tới: [{key, at(ms), title, text}] (tối đa 60, gần nhất trước). */
+  function notifications(D, now) {
+    now = now || new Date();
+    var t0 = today(), out = [];
+    function at(date, hm) {
+      var p = (hm || D.set.notifyAt || "08:00").split(":");
+      return new Date(date.getFullYear(), date.getMonth(), date.getDate(), +p[0] || 8, +p[1] || 0).getTime();
+    }
+    function push(key, date, hm, title, text) {
+      var ms = at(date, hm);
+      if (ms > now.getTime() && ms - now.getTime() < 366 * 86400000) out.push({ key: key, at: ms, title: title, text: text });
+    }
+    D.rems.forEach(function (r) {
+      if (r.off) return;
+      var s = remStatus(D, r, t0), name = r.title + (r.asset ? " · " + assetName(D, r.asset) : "");
+      if (r.rep === "km") {
+        if (s.est) push(r.id + "_km", addDays(s.est, -3), null, "Sắp đến: " + name, s.text + (r.note ? " · " + r.note : ""));
+        return;
+      }
+      if (!s.due) return;
+      (r.before || [7, 1]).forEach(function (b) {
+        if (b > 0) push(r.id + "_b" + b, addDays(s.due, -b), null, "Còn " + b + " ngày: " + name, "Hạn " + dmy(ymd(s.due)) + (r.note ? " · " + r.note : ""));
+      });
+      push(r.id + "_d", s.due, r.time, "Hôm nay: " + name, r.note || "Đến hạn hôm nay");
+    });
+    virtualItems(D, t0).forEach(function (v) {
+      v.before.forEach(function (b) { push(v.id + "_b" + b, addDays(v.due, -b), null, "Còn " + b + " ngày: " + v.title, v.sub); });
+      push(v.id + "_d", v.due, null, v.title, "Đến hạn hôm nay");
+    });
+    out.sort(function (a, b) { return a.at - b.at; });
+    return out.slice(0, 60);
+  }
+
+  /* ---------------- mẫu nhắc gợi ý khi thêm tài sản ---------------- */
+  function templates(a) {
+    if (a.type === "vehicle") {
+      return a.vkind === "car" ? [
+        { title: "Thay nhớt", rep: "km", kmEvery: 5000, on: 1 },
+        { title: "Bảo dưỡng định kỳ", rep: "km", kmEvery: 10000, on: 1 },
+        { title: "Đăng kiểm", rep: "nmonth", every: 12, on: 1 },
+        { title: "Bảo hiểm TNDS", rep: "year", on: 1 },
+        { title: "Bảo hiểm thân vỏ", rep: "year" },
+        { title: "Phí đường bộ", rep: "nmonth", every: 12 }
+      ] : [
+        { title: "Thay nhớt", rep: "km", kmEvery: 2000, on: 1 },
+        { title: "Bảo dưỡng định kỳ", rep: "nmonth", every: 6, on: 1 },
+        { title: "Bảo hiểm TNDS", rep: "year", on: 1 }
+      ];
+    }
+    if (a.type === "house") return [
+      { title: "Đóng tiền điện", rep: "month", day: 20, on: 1 },
+      { title: "Đóng tiền nước", rep: "month", day: 20, on: 1 },
+      { title: "Đóng tiền Internet", rep: "month", day: 5 },
+      { title: "Vệ sinh máy lạnh", rep: "nmonth", every: 6 }
+    ];
+    return [];
+  }
+
+  /* ---------------- tìm kiếm không dấu ---------------- */
+  function norm(s) {
+    return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/\s+/g, " ").trim();
+  }
+
+  root.QG = {
+    GROUPS: GROUPS, DOC_KINDS: DOC_KINDS, TYPES: TYPES, REP: REP,
+    uid: uid, emptyData: emptyData, pad: pad, ymd: ymd, ym: ym, parseD: parseD, today: today, addDays: addDays, addMonths: addMonths,
+    daysBetween: daysBetween, ymAdd: ymAdd, ymDiff: ymDiff, dmy: dmy, dm: dm, myLabel: myLabel,
+    fmt: fmt, fmtShort: fmtShort, num1: num1, byId: byId, group: group, catOf: catOf, assetName: assetName,
+    shares: shares, monthsOf: monthsOf, amtIn: amtIn, monthTotal: monthTotal, ownerOf: ownerOf,
+    odoReadings: odoReadings, curOdo: curOdo, kmPerDay: kmPerDay, fuelLog: fuelLog, efficiency: efficiency,
+    lunarNext: lunarNext, lunarMonthlyNext: lunarMonthlyNext, lunarStr: lunarStr,
+    advance: advance, remStatus: remStatus, virtualItems: virtualItems, upcoming: upcoming, notifications: notifications,
+    templates: templates, norm: norm
+  };
+  if (typeof module !== "undefined") module.exports = root.QG;
+})(typeof window !== "undefined" ? window : globalThis);

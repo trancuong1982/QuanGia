@@ -1,0 +1,480 @@
+package vn.tomtom.quangia;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.KeyguardManager;
+import android.app.NotificationManager;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.Matrix;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
+import android.media.ExifInterface;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.MediaStore;
+import android.provider.OpenableColumns;
+import android.speech.RecognizerIntent;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Locale;
+
+public class MainActivity extends Activity {
+    static final int REQ_FILE = 201, REQ_CAM = 202, REQ_VOICE = 203, REQ_BK_SAVE = 204, REQ_BK_OPEN = 205, REQ_CRED = 206, REQ_NOTI = 207;
+    static final long RELOCK_MS = 60_000;
+
+    private WebView web;
+    private View lockView;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private String fileReq = "";
+    private String bkPw = "";
+    private boolean locked = false, ownIntent = false, authShowing = false;
+    private long stoppedAt = 0;
+    private String pendingOpen;
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        Notify.channel(this);
+        FrameLayout root = new FrameLayout(this);
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(true);            // để hiện ảnh hồ sơ lưu trong bộ nhớ riêng của app
+        s.setAllowContentAccess(false);
+        s.setTextZoom(100);
+        web.setBackgroundColor(dark() ? 0xFF111715 : 0xFFF4F6F5);
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, String url) { return true; }   // không mở trang web ngoài
+        });
+        web.addJavascriptInterface(new Bridge(), "Q");
+        root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        lockView = buildLockView();
+        lockView.setVisibility(View.GONE);
+        root.addView(lockView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+        pendingOpen = getIntent() == null ? null : getIntent().getStringExtra("open");
+        web.loadUrl("file:///android_asset/index.html");
+        if (lockOn()) lock();
+        Updater.dailyAsync(this);
+    }
+
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        String o = i == null ? null : i.getStringExtra("open");
+        if (o != null) js("window.openFrom && openFrom(" + JSONObject.quote(o) + ")");
+    }
+
+    boolean dark() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    void js(final String code) {
+        main.post(() -> { if (web != null) web.evaluateJavascript(code, null); });
+    }
+
+    void startOwn(Intent i, int req) throws Exception {
+        ownIntent = true;
+        startActivityForResult(i, req);
+    }
+
+    /* ------------------------------ khóa app ------------------------------ */
+    boolean lockOn() { return Store.prefs(this).getBoolean("lock", false); }
+
+    View buildLockView() {
+        boolean d = dark();
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setGravity(Gravity.CENTER);
+        l.setBackgroundColor(d ? 0xFF111715 : 0xFFF4F6F5);
+        l.setClickable(true);
+        TextView t = new TextView(this);
+        t.setText("Quản Gia đang khóa");
+        t.setTextSize(20);
+        t.setTextColor(d ? 0xFFE6ECEA : 0xFF17201D);
+        t.setGravity(Gravity.CENTER);
+        TextView t2 = new TextView(this);
+        t2.setText("Dùng vân tay, khuôn mặt hoặc mật khẩu máy để mở");
+        t2.setTextSize(14);
+        t2.setTextColor(d ? 0xFF9FB0AA : 0xFF55625E);
+        t2.setGravity(Gravity.CENTER);
+        t2.setPadding(0, 16, 0, 40);
+        Button bt = new Button(this);
+        bt.setText("Mở khóa");
+        bt.setAllCaps(false);
+        bt.setTextColor(Color.WHITE);
+        bt.setBackgroundColor(0xFF0E6B58);
+        bt.setPadding(60, 24, 60, 24);
+        bt.setOnClickListener(v -> unlock());
+        l.addView(t); l.addView(t2); l.addView(bt);
+        return l;
+    }
+
+    void lock() {
+        locked = true;
+        lockView.setVisibility(View.VISIBLE);
+        web.setVisibility(View.INVISIBLE);
+    }
+
+    void unlocked() {
+        locked = false;
+        authShowing = false;
+        lockView.setVisibility(View.GONE);
+        web.setVisibility(View.VISIBLE);
+    }
+
+    void unlock() {
+        KeyguardManager km = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        if (km == null || !km.isDeviceSecure()) { unlocked(); return; }   // máy không đặt khóa màn hình → không chặn anh
+        if (authShowing) return;
+        authShowing = true;
+        if (Build.VERSION.SDK_INT >= 28) {
+            BiometricPrompt.Builder b = new BiometricPrompt.Builder(this)
+                    .setTitle("Mở khóa Quản Gia")
+                    .setSubtitle("Vân tay, khuôn mặt hoặc mật khẩu máy");
+            if (Build.VERSION.SDK_INT >= 30) {
+                b.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK | BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+            } else if (Build.VERSION.SDK_INT == 29) {
+                b.setDeviceCredentialAllowed(true);
+            } else {
+                b.setNegativeButton("Dùng mật khẩu máy", getMainExecutor(), (dlg, w) -> { authShowing = false; credIntent(km); });
+            }
+            try {
+                b.build().authenticate(new CancellationSignal(), getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
+                    @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) { unlocked(); }
+                    @Override public void onAuthenticationError(int code, CharSequence msg) {
+                        authShowing = false;
+                        // Máy không có cảm biến / chưa cài vân tay → chuyển sang mật khẩu máy
+                        if (code == BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT || code == BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS
+                                || code == BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE) credIntent(km);
+                    }
+                });
+            } catch (Exception e) { authShowing = false; credIntent(km); }
+        } else {
+            authShowing = false;
+            credIntent(km);
+        }
+    }
+
+    void credIntent(KeyguardManager km) {
+        Intent i = km.createConfirmDeviceCredentialIntent("Mở khóa Quản Gia", "Nhập mật khẩu máy");
+        if (i == null) { unlocked(); return; }
+        try { startOwn(i, REQ_CRED); } catch (Exception e) { unlocked(); }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        boolean wasOwn = ownIntent;
+        ownIntent = false;
+        if (lockOn() && !wasOwn && stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > RELOCK_MS) lock();
+        if (locked) main.postDelayed(this::unlock, 250);
+        js("window.onResumeApp && onResumeApp()");
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        stoppedAt = System.currentTimeMillis();
+    }
+
+    @Override public void onBackPressed() {
+        if (locked) { moveTaskToBack(true); return; }
+        web.evaluateJavascript("window.onBack ? onBack() : false", v -> {
+            if (!"true".equals(v)) moveTaskToBack(true);
+        });
+    }
+
+    /* ------------------------------ kết quả chọn file / camera / giọng nói / sao lưu ------------------------------ */
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_CRED) { if (res == RESULT_OK) unlocked(); return; }
+        if (req == REQ_VOICE) {
+            String text = "";
+            if (res == RESULT_OK && data != null) {
+                ArrayList<String> r = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                if (r != null && !r.isEmpty()) text = r.get(0);
+            }
+            js("window.onVoice && onVoice(" + JSONObject.quote(text) + ")");
+            return;
+        }
+        if (req == REQ_FILE || req == REQ_CAM) {
+            final String id = fileReq;
+            if (res != RESULT_OK) { fileCb(id, null, ""); return; }
+            final Uri u = req == REQ_CAM ? Files.capUri(this) : (data == null ? null : data.getData());
+            if (u == null) { fileCb(id, null, "Không lấy được file"); return; }
+            new Thread(() -> {
+                try { fileCb(id, importFile(u, req == REQ_CAM), ""); }
+                catch (Exception e) { fileCb(id, null, e.getMessage() == null ? "Không lưu được file" : e.getMessage()); }
+            }).start();
+            return;
+        }
+        if (req == REQ_BK_SAVE || req == REQ_BK_OPEN) {
+            if (res != RESULT_OK || data == null || data.getData() == null) { bkCb("{\"stage\":\"cancel\"}"); return; }
+            final Uri u = data.getData();
+            new Thread(() -> {
+                try {
+                    if (req == REQ_BK_SAVE) {
+                        int n = Backup.write(this, u, bkPw);
+                        bkPw = "";
+                        String name = displayName(u);
+                        String where = u.getAuthority() != null && u.getAuthority().contains("google") ? "Google Drive" : "máy";
+                        bkCb(new JSONObject().put("stage", "saved").put("name", name).put("where", where).put("files", n).toString());
+                    } else {
+                        boolean enc = Backup.stage(this, u);
+                        bkCb(new JSONObject().put("stage", "picked").put("enc", enc).put("name", displayName(u)).toString());
+                    }
+                } catch (Exception e) {
+                    bkPw = "";
+                    bkCb(err(e.getMessage()));
+                }
+            }).start();
+        }
+    }
+
+    static String err(String m) {
+        try { return new JSONObject().put("stage", "error").put("msg", m == null ? "Có lỗi" : m).toString(); } catch (Exception e) { return "{\"stage\":\"error\"}"; }
+    }
+
+    void bkCb(String json) { js("window.onBackup && onBackup(" + json + ")"); }
+
+    void fileCb(String id, JSONObject f, String e) {
+        js("window.onFile && onFile(" + JSONObject.quote(id) + "," + (f == null ? "null" : f.toString()) + "," + JSONObject.quote(e) + ")");
+    }
+
+    String displayName(Uri u) {
+        try (android.database.Cursor c = getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) return c.getString(0);
+        } catch (Exception ignored) {}
+        String s = u.getLastPathSegment();
+        return s == null ? "" : s;
+    }
+
+    /** Chép file vào thư mục hồ sơ riêng của app. Ảnh được thu nhỏ (cạnh dài ≤ 2000px) và xoay đúng chiều. */
+    JSONObject importFile(Uri u, boolean cam) throws Exception {
+        String mime = cam ? "image/jpeg" : getContentResolver().getType(u);
+        if (mime == null) mime = "";
+        String orig = cam ? "Ảnh chụp" : displayName(u);
+        String base = "f" + System.currentTimeMillis() + (int) (Math.random() * 900 + 100);
+        File out;
+        if (mime.startsWith("image/")) {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            try (InputStream in = getContentResolver().openInputStream(u)) { BitmapFactory.decodeStream(in, null, o); }
+            if (o.outWidth <= 0) throw new Exception("Ảnh không đọc được");
+            int sc = 1;
+            while (Math.max(o.outWidth, o.outHeight) / (sc * 2) >= 2000) sc *= 2;
+            BitmapFactory.Options o2 = new BitmapFactory.Options();
+            o2.inSampleSize = sc;
+            Bitmap bm;
+            try (InputStream in = getContentResolver().openInputStream(u)) { bm = BitmapFactory.decodeStream(in, null, o2); }
+            if (bm == null) throw new Exception("Ảnh không đọc được");
+            int rot = 0;
+            try (InputStream in = getContentResolver().openInputStream(u)) {
+                int ori = new ExifInterface(in).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+                rot = ori == ExifInterface.ORIENTATION_ROTATE_90 ? 90 : ori == ExifInterface.ORIENTATION_ROTATE_180 ? 180 : ori == ExifInterface.ORIENTATION_ROTATE_270 ? 270 : 0;
+            } catch (Exception ignored) {}
+            float k = Math.min(1f, 2000f / Math.max(bm.getWidth(), bm.getHeight()));
+            if (rot != 0 || k < 1f) {
+                Matrix m = new Matrix();
+                m.postScale(k, k);
+                m.postRotate(rot);
+                Bitmap b2 = Bitmap.createBitmap(bm, 0, 0, bm.getWidth(), bm.getHeight(), m, true);
+                if (b2 != bm) bm.recycle();
+                bm = b2;
+            }
+            out = new File(Store.docsDir(this), base + ".jpg");
+            try (OutputStream os = new FileOutputStream(out)) { bm.compress(Bitmap.CompressFormat.JPEG, 85, os); }
+            bm.recycle();
+            mime = "image/jpeg";
+        } else {
+            String ext = "pdf".equals(mime.replace("application/", "")) ? "pdf" : "bin";
+            if (!"pdf".equals(ext)) {
+                String n = orig.toLowerCase(Locale.US);
+                int dot = n.lastIndexOf('.');
+                if (dot > 0 && n.substring(dot + 1).matches("[a-z0-9]{1,5}")) ext = n.substring(dot + 1);
+            }
+            out = new File(Store.docsDir(this), base + "." + ext);
+            long total = 0;
+            try (InputStream in = getContentResolver().openInputStream(u); OutputStream os = new FileOutputStream(out)) {
+                if (in == null) throw new Exception("Không đọc được file");
+                byte[] buf = new byte[65536];
+                int r;
+                while ((r = in.read(buf)) > 0) {
+                    os.write(buf, 0, r);
+                    total += r;
+                    if (total > 40_000_000) throw new Exception("File lớn hơn 40 MB");
+                }
+            } catch (Exception e) { out.delete(); throw e; }
+        }
+        if (cam) Files.capFile(this).delete();
+        return new JSONObject().put("file", out.getName()).put("mime", mime).put("size", out.length()).put("name", orig);
+    }
+
+    /* ------------------------------ cầu nối với giao diện ------------------------------ */
+    class Bridge {
+        @JavascriptInterface public boolean isDark() { return dark(); }
+        @JavascriptInterface public String version() { return Updater.curName(MainActivity.this); }
+        @JavascriptInterface public String load() { return Store.load(MainActivity.this); }
+        @JavascriptInterface public boolean save(String json) { return Store.save(MainActivity.this, json); }
+        @JavascriptInterface public String takeOpen() { String o = pendingOpen; pendingOpen = null; return o == null ? "" : o; }
+        @JavascriptInterface public void toast(String m) { main.post(() -> Toast.makeText(MainActivity.this, m, Toast.LENGTH_SHORT).show()); }
+
+        @JavascriptInterface public void schedule(String json) {
+            new Thread(() -> Notify.schedule(MainActivity.this, json)).start();
+        }
+        @JavascriptInterface public boolean notifOk() {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            return nm != null && nm.areNotificationsEnabled();
+        }
+        @JavascriptInterface public void askNotif() {
+            main.post(() -> {
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    ownIntent = true;
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTI);
+                } else {
+                    try {
+                        ownIntent = true;
+                        startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName()));
+                    } catch (Exception ignored) {}
+                }
+            });
+        }
+        @JavascriptInterface public void testNotif() { Notify.show(MainActivity.this, "test", "Quản Gia", "Thông báo nhắc việc đang hoạt động."); }
+
+        /* hồ sơ */
+        @JavascriptInterface public void pickFile(String req, String kind) {
+            main.post(() -> {
+                fileReq = req;
+                try {
+                    if ("camera".equals(kind)) {
+                        Uri u = Files.capUri(MainActivity.this);
+                        Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, u)
+                                .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startOwn(i, REQ_CAM);
+                    } else {
+                        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
+                        if ("image".equals(kind)) i.setType("image/*");
+                        else { i.setType("*/*"); i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "application/pdf"}); }
+                        startOwn(i, REQ_FILE);
+                    }
+                } catch (Exception e) { fileCb(req, null, "camera".equals(kind) ? "Máy không mở được camera" : "Máy không có trình chọn file"); }
+            });
+        }
+        @JavascriptInterface public String fileUrl(String name) {
+            File f = Store.doc(MainActivity.this, name);
+            return f == null ? "" : Uri.fromFile(f).toString();
+        }
+        @JavascriptInterface public void openFile(String name, String mime) {
+            main.post(() -> {
+                File f = Store.doc(MainActivity.this, name);
+                if (f == null || !f.isFile()) { toast("Không tìm thấy file"); return; }
+                Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(Files.docUri(MainActivity.this, name), mime == null || mime.isEmpty() ? "*/*" : mime)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try { ownIntent = true; startActivity(Intent.createChooser(i, "Mở bằng")); } catch (Exception e) { toast("Máy không có app mở được file này"); }
+            });
+        }
+        @JavascriptInterface public void deleteFile(String name) {
+            File f = Store.doc(MainActivity.this, name);
+            if (f != null) f.delete();
+        }
+        @JavascriptInterface public void dial(String number) {
+            String n = number == null ? "" : number.replaceAll("[^0-9+*#]", "");
+            if (n.isEmpty()) return;
+            main.post(() -> {
+                try { ownIntent = true; startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(n)))); } catch (Exception ignored) {}
+            });
+        }
+
+        /* giọng nói */
+        @JavascriptInterface public void voice() {
+            main.post(() -> {
+                Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "vi-VN")
+                        .putExtra(RecognizerIntent.EXTRA_PROMPT, "Nói khoản chi hoặc việc cần nhắc")
+                        .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+                try { startOwn(i, REQ_VOICE); }
+                catch (Exception e) { js("window.onVoice && onVoice(null)"); }
+            });
+        }
+
+        /* khóa app */
+        @JavascriptInterface public boolean lockOn() { return MainActivity.this.lockOn(); }
+        @JavascriptInterface public String setLock(boolean on) {
+            KeyguardManager km = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+            if (on && (km == null || !km.isDeviceSecure())) return "Máy chưa đặt khóa màn hình (vân tay/mật khẩu). Anh đặt khóa màn hình trước rồi bật lại.";
+            Store.prefs(MainActivity.this).edit().putBoolean("lock", on).apply();
+            return "";
+        }
+
+        /* sao lưu */
+        @JavascriptInterface public void backupSave(String pw) {
+            main.post(() -> {
+                bkPw = pw == null ? "" : pw;
+                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, Backup.fileName());
+                try { startOwn(i, REQ_BK_SAVE); } catch (Exception e) { bkCb(err("Máy không có trình chọn nơi lưu file")); }
+            });
+        }
+        @JavascriptInterface public void backupOpen() {
+            main.post(() -> {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                try { startOwn(i, REQ_BK_OPEN); } catch (Exception e) { bkCb(err("Máy không có trình chọn file")); }
+            });
+        }
+        @JavascriptInterface public void backupRestore(String pw) {
+            new Thread(() -> {
+                try {
+                    JSONObject meta = Backup.restore(MainActivity.this, pw);
+                    bkCb(new JSONObject().put("stage", "restored").put("meta", meta).toString());
+                } catch (Exception e) {
+                    String m = e.getMessage();
+                    if ("NEED_PW".equals(m)) bkCb("{\"stage\":\"needpw\"}");
+                    else if ("BAD_PW".equals(m)) bkCb("{\"stage\":\"badpw\"}");
+                    else bkCb(err(m));
+                }
+            }).start();
+        }
+        @JavascriptInterface public long lastBackup() { return Store.prefs(MainActivity.this).getLong("bk_last", 0); }
+
+        /* cập nhật */
+        @JavascriptInterface public String updInfo() { return Updater.info(MainActivity.this); }
+        @JavascriptInterface public void updCheck() {
+            new Thread(() -> { String r = Updater.check(MainActivity.this); js("window.onUpd && onUpd(" + r + ")"); }).start();
+        }
+        @JavascriptInterface public void updDownload() { Updater.downloadAsync(MainActivity.this); }
+        @JavascriptInterface public String updState() { return Updater.state(); }
+        @JavascriptInterface public String updInstall() {
+            final String[] r = {""};
+            ownIntent = true;
+            r[0] = Updater.install(MainActivity.this);
+            return r[0];
+        }
+    }
+}
