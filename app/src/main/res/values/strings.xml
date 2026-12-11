@@ -3,4 +3,11 @@
     <string name="wd_month">Tổng chi phí tháng + nút thêm chi phí, nói để ghi, thêm nhắc việc</string>
     <string name="wd_due">Các việc sắp đến hạn: đóng tiền, đăng kiểm, bảo dưỡng, hết bảo hành</string>
     <string name="wd_quick">Nút thêm chi phí nhanh và tổng chi tháng</string>
+    <string name="sc_exp">Ghi chi phí</string>
+    <string name="sc_exp_long">Ghi chi phí mới</string>
+    <string name="sc_voice">Nói để ghi</string>
+    <string name="sc_voice_long">Nói để ghi chi phí</string>
+    <string name="sc_rem">Nhắc việc</string>
+    <string name="sc_rem_long">Thêm nhắc việc</string>
+    <string name="tile">Ghi chi phí</string>
 </resources>

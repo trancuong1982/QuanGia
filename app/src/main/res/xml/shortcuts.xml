@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nhấn giữ biểu tượng app ngoài màn hình chính → ghi chi phí ngay -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="newExp" android:enabled="true" android:icon="@drawable/sc_plus"
+        android:shortcutShortLabel="@string/sc_exp" android:shortcutLongLabel="@string/sc_exp_long">
+        <intent android:action="vn.tomtom.quangia.SC_newExp" android:targetPackage="vn.tomtom.quangia" android:targetClass="vn.tomtom.quangia.MainActivity">
+            <extra android:name="open" android:value="newExp" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="voice" android:enabled="true" android:icon="@drawable/sc_mic"
+        android:shortcutShortLabel="@string/sc_voice" android:shortcutLongLabel="@string/sc_voice_long">
+        <intent android:action="vn.tomtom.quangia.SC_voice" android:targetPackage="vn.tomtom.quangia" android:targetClass="vn.tomtom.quangia.MainActivity">
+            <extra android:name="open" android:value="voice" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="newRem" android:enabled="true" android:icon="@drawable/sc_bell"
+        android:shortcutShortLabel="@string/sc_rem" android:shortcutLongLabel="@string/sc_rem_long">
+        <intent android:action="vn.tomtom.quangia.SC_newRem" android:targetPackage="vn.tomtom.quangia" android:targetClass="vn.tomtom.quangia.MainActivity">
+            <extra android:name="open" android:value="newRem" />
+        </intent>
+    </shortcut>
+</shortcuts>

@@ -197,3 +197,17 @@ nav#nav button{position:relative}
 .seg .datepick.on{background:var(--surf);font-weight:600;box-shadow:0 2px 6px rgba(0,0,0,.12)}
 body.dark .seg .datepick.on{background:#636366}
 .seg .datepick input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.radio{width:22px;height:22px;border-radius:50%;border:2px solid var(--tx3);flex-shrink:0;position:relative}
+.radio.on{border-color:var(--pri)}
+.radio.on::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--pri)}
+.btn.sm{height:34px;font-size:14px;border-radius:10px;padding:0 12px;flex-shrink:0}
+.item.pay{gap:8px;padding-right:12px}
+.item.pay .plain{display:flex;align-items:center;gap:12px;background:none;border:0;padding:0;text-align:left;color:inherit;min-width:0}
+.lv-red{color:var(--red);font-weight:600}
+.lv-amber{color:var(--amb);font-weight:600}
+.pickcard button{background:none;border:0;text-align:left;padding:6px 8px;border-radius:10px;color:inherit}
+.pickcard button.on{background:var(--priC)}
+.fab{position:absolute;right:18px;bottom:calc(22px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;border:0;background:var(--pri);color:var(--onPri);
+  display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.25);z-index:5}

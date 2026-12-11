@@ -464,6 +464,30 @@ public class MainActivity extends Activity {
             File f = Store.doc(MainActivity.this, name);
             if (f != null) f.delete();
         }
+        /** Thêm ô "Ghi chi phí" vào bảng kéo thông báo (Android 13+ hỏi trực tiếp; máy cũ trả "manual"). */
+        @JavascriptInterface public String addTile() {
+            if (Build.VERSION.SDK_INT < 33) return "manual";
+            try {
+                android.app.StatusBarManager sbm = getSystemService(android.app.StatusBarManager.class);
+                if (sbm == null) return "manual";
+                sbm.requestAddTileService(new android.content.ComponentName(MainActivity.this, QuickTile.class), getString(R.string.tile),
+                        android.graphics.drawable.Icon.createWithResource(MainActivity.this, R.drawable.ic_tile), getMainExecutor(),
+                        r -> js("window.onTileResult && onTileResult(" + r + ")"));
+                return "asked";
+            } catch (Exception e) { return "manual"; }
+        }
+        /** Ghim nút "Ghi chi phí" ra màn hình chính */
+        @JavascriptInterface public String pinShortcut() {
+            try {
+                android.content.pm.ShortcutManager sm = getSystemService(android.content.pm.ShortcutManager.class);
+                if (sm == null || !sm.isRequestPinShortcutSupported()) return "no";
+                Intent i = new Intent(MainActivity.this, MainActivity.class).setAction("vn.tomtom.quangia.PIN_newExp").putExtra("open", "newExp");
+                android.content.pm.ShortcutInfo si = new android.content.pm.ShortcutInfo.Builder(MainActivity.this, "pin_newExp")
+                        .setShortLabel(getString(R.string.sc_exp)).setLongLabel(getString(R.string.sc_exp_long))
+                        .setIcon(android.graphics.drawable.Icon.createWithResource(MainActivity.this, R.drawable.sc_plus)).setIntent(i).build();
+                return sm.requestPinShortcut(si, null) ? "asked" : "no";
+            } catch (Exception e) { return "no"; }
+        }
         @JavascriptInterface public void dial(String number) {
             String n = number == null ? "" : number.replaceAll("[^0-9+*#]", "");
             if (n.isEmpty()) return;

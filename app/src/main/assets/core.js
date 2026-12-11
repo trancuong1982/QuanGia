@@ -308,6 +308,7 @@
   }
 
   /** Các lần thông báo trong 1 năm tới: [{key, at(ms), title, text}] (tối đa 60, gần nhất trước). */
+  function doneTag(r) { return r.id + "|" + (r.rep === "km" ? "km" + (+r.kmLast || 0) : (r.due || "")); }
   function notifications(D, now) {
     now = now || new Date();
     var t0 = today(), out = [];
@@ -325,15 +326,17 @@
     D.rems.forEach(function (r) {
       if (r.off) return;
       var s = remStatus(D, r, t0), name = r.title + (r.asset ? " · " + assetName(D, r.asset) : "");
+      // mã = lịch + kỳ: bấm "Đã xong" trên thông báo 2 lần (hoặc 2 thông báo của cùng kỳ) chỉ được tính 1 lần
+      var tag = doneTag(r);
       if (r.rep === "km") {
-        if (s.est) push(r.id + "_km", addDays(s.est, -3), null, "Sắp đến: " + name, s.text + (r.note ? " · " + r.note : ""), r.id, true);
+        if (s.est) push(r.id + "_km", addDays(s.est, -3), null, "Sắp đến: " + name, s.text + (r.note ? " · " + r.note : ""), tag, true);
         return;
       }
       if (!s.due) return;
       (r.before || [7, 1]).forEach(function (b) {
-        if (b > 0) push(r.id + "_b" + b, addDays(s.due, -b), null, "Còn " + b + " ngày: " + name, "Hạn " + dmy(ymd(s.due)) + (r.note ? " · " + r.note : ""), r.id, false);
+        if (b > 0) push(r.id + "_b" + b, addDays(s.due, -b), null, "Còn " + b + " ngày: " + name, "Hạn " + dmy(ymd(s.due)) + (r.note ? " · " + r.note : ""), tag, false);
       });
-      push(r.id + "_d", s.due, r.time, "Hôm nay: " + name, r.note || "Đến hạn hôm nay", r.id, true);
+      push(r.id + "_d", s.due, r.time, "Hôm nay: " + name, r.note || "Đến hạn hôm nay", tag, true);
     });
     virtualItems(D, t0).forEach(function (v) {
       v.before.forEach(function (b) { push(v.id + "_b" + b, addDays(v.due, -b), null, "Còn " + b + " ngày: " + v.title, v.sub); });
@@ -381,7 +384,7 @@
     shares: shares, monthsOf: monthsOf, amtIn: amtIn, monthTotal: monthTotal, ownerOf: ownerOf,
     odoReadings: odoReadings, curOdo: curOdo, kmPerDay: kmPerDay, fuelLog: fuelLog, efficiency: efficiency,
     lunarNext: lunarNext, lunarMonthlyNext: lunarMonthlyNext, lunarStr: lunarStr,
-    advance: advance, anchorOf: anchorOf, addMonthsAnchor: addMonthsAnchor, remStatus: remStatus, virtualItems: virtualItems, upcoming: upcoming, notifications: notifications,
+    advance: advance, doneTag: doneTag, anchorOf: anchorOf, addMonthsAnchor: addMonthsAnchor, remStatus: remStatus, virtualItems: virtualItems, upcoming: upcoming, notifications: notifications,
     templates: templates, norm: norm
   };
   if (typeof module !== "undefined") module.exports = root.QG;

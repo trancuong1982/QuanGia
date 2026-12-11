@@ -32,7 +32,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- Ô "Ghi chi phí" trong bảng kéo thông báo: dùng được khi đang ở bất kỳ app nào -->
+        <service android:name=".QuickTile" android:exported="true" android:label="@string/tile"
+            android:icon="@drawable/ic_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
 
         <receiver android:name=".Notify" android:exported="false" />
         <activity android:name=".AlarmActivity" android:exported="false" android:excludeFromRecents="true"

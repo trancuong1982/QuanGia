@@ -154,6 +154,7 @@ public class Notify extends BroadcastReceiver {
         if (rid == null || rid.isEmpty()) return;
         try {
             JSONArray q = new JSONArray(Store.prefs(c).getString("done_q", "[]"));
+            for (int i = 0; i < q.length(); i++) if (rid.equals(q.optString(i))) return;   // cùng lịch + cùng kỳ: chỉ giữ 1
             q.put(rid);
             Store.prefs(c).edit().putString("done_q", q.toString()).apply();
         } catch (Exception ignored) {}
