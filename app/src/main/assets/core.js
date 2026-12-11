@@ -43,7 +43,7 @@
       if (c[2]) for (var k in c[2]) o[k] = c[2][k];
       return o;
     });
-    return { v: 1, assets: [], cats: cats, exps: [], rems: [], docs: [], set: {} };
+    return { v: 1, assets: [], cats: cats, exps: [], rems: [], docs: [], trips: [], set: {} };
   }
 
   /* ---------------- ngày tháng ---------------- */

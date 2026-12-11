@@ -365,3 +365,10 @@ body.dark .hero.m2 .two button{background:var(--surf2)}
 .cbox.on{background:var(--pri);border-color:var(--pri)}
 button.plain{background:none;border:0;padding:0;color:inherit;display:flex;align-items:center;gap:4px}
 .tripbar button.plain{display:block;flex:1;min-width:0}
+.phases{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.phases .pv{font-size:17px;font-weight:700;line-height:1.25;margin:2px 0}
+#selbar{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;display:flex;align-items:center;gap:8px;background:var(--surf);border-radius:16px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.22);font-size:14.5px}
+#selbar .grow{min-width:0}
+.item.picked{background:var(--priC)}
+.item .cbox{margin-right:-2px}
+.selday{background:none;border:0;width:100%;color:var(--tx2);text-align:left}
