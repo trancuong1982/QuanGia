@@ -364,3 +364,4 @@ body.dark .hero.m2 .two button{background:var(--surf2)}
 .cbox{width:22px;height:22px;border-radius:6px;border:2px solid var(--tx3);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:#fff}
 .cbox.on{background:var(--pri);border-color:var(--pri)}
 button.plain{background:none;border:0;padding:0;color:inherit;display:flex;align-items:center;gap:4px}
+.tripbar button.plain{display:block;flex:1;min-width:0}
