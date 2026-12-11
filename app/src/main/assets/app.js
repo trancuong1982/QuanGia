@@ -161,6 +161,7 @@
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4 12H2M22 12h-2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
     phone2: '<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/>',
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
     link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>'
   };
@@ -207,9 +208,31 @@
     renderTab();
     $("#page").scrollTop = 0;
   }
+  /** Ô chọn ngày/tháng/giờ: hiện chữ tiếng Việt gọn (dd/mm/yyyy, Tháng 12/2026, 08:00) thay cho ô gốc của máy
+   *  – ô gốc vẫn nằm trong suốt bên trên để bấm mở bảng chọn của Android. */
+  function pkText(el) {
+    var v = el.value, t = el.type;
+    if (!v) return t === "time" ? "Chọn giờ" : t === "month" ? "Chọn tháng" : "Chọn ngày";
+    if (t === "date") return QG.dmy(v);
+    if (t === "month") return "T" + (+v.slice(5)) + "/" + v.slice(0, 4);
+    return v.slice(0, 5);
+  }
+  function fixPickers(root) {
+    (root || document).querySelectorAll('input.in[type=date],input.in[type=month],input.in[type=time]').forEach(function (el) {
+      if (el.parentNode.classList.contains("pk")) { el.parentNode.querySelector(".pv").textContent = pkText(el); return; }
+      var w = document.createElement("span"); w.className = "pk in";
+      w.setAttribute("style", el.getAttribute("style") || "");
+      el.removeAttribute("style");
+      el.parentNode.insertBefore(w, el);
+      w.innerHTML = '<span class="pv"></span>' + ico(el.type === "time" ? "clock" : "calendar", 18);
+      w.appendChild(el);
+      w.querySelector(".pv").textContent = pkText(el);
+    });
+  }
   function renderTab() {
     var h = TABS[S.tab]();
     $("#page").innerHTML = h;
+    fixPickers($("#page"));
     var dot = $("#remDot");
     if (dot) {
       var n = QG.upcoming(D, 7).filter(function (u) { return u.level === "red"; }).length;
@@ -235,12 +258,14 @@
     var r = PAGES[t.name](t.p);
     // nút + ghi chi phí nổi ở mọi trang xem (không có ở trang nhập liệu)
     var fab = FAB_PAGES[t.name] ? '<button class="fab" data-a="fab" aria-label="Ghi chi phí">' + ico("plus", 28) + "</button>" : "";
-    L.innerHTML = '<div class="layer' + (anim ? " anim" : "") + '">' + r + fab + "</div>";
+    L.innerHTML = '<div class="layer' + (anim ? " anim" : "") + (fab ? " hasfab" : "") + '">' + r + fab + "</div>";
+    fixPickers(L);
     if (t.name === "exp") { updFuel(t.p.f, t.p); if (!t.p.f0) t.p.f0 = JSON.stringify(cleanF(t.p.f)); }
     body = L.querySelector(".body");
     if (body && st) body.scrollTop = st;
   }
-  var FAB_PAGES = { asset: 1, expList: 1, settings: 1, cats: 1 };
+  // trang tài sản đã có nút "Ghi chi phí cho …" ở chân trang nên không cần nút nổi
+  var FAB_PAGES = { expList: 1, cats: 1 };
   function refresh() { if (S.stack.length) renderTop(false); else renderTab(); }
   function rerenderAll() { renderTab(); renderTop(false); }
 
@@ -325,7 +350,7 @@
     var byG = {};
     D.exps.forEach(function (e) { var v = QG.amtIn(e, m, mode); if (v) { var g = QG.catOf(D, e.cat).g; byG[g] = (byG[g] || 0) + v; } });
     var gs = Object.keys(byG).sort(function (a, b) { return byG[b] - byG[a]; });
-    var h = '<button class="hero"' + (act ? ' data-a="' + act + '"' : "") + '><div class="row between" style="width:100%"><span class="tiny muted" style="text-transform:uppercase;letter-spacing:.3px">' + esc(label) + "</span>" +
+    var h = '<button class="hero"' + (act ? ' data-a="' + act + '"' : "") + '><div class="row between" style="width:100%"><span class="tiny muted" style="text-transform:uppercase;letter-spacing:.3px">' + esc(label).replace(/ (\d+)$/, "\u00a0$1") + "</span>" +
       (prev ? '<span class="badge ' + (tot > prev ? "b-red" : "b-green") + '">' + esc(pct(tot, prev, m)) + "</span>" : "") + '</div><div class="big">' + money(tot) + "</div>";
     if (withPaid) {
       var paid = QG.monthTotal(D, m, "cash");
@@ -731,8 +756,9 @@
     var v = S.remView || "soon";
     var h = '<div class="wrap">' + tabHead("Nhắc việc", "", '<button class="round" data-a="newRem" aria-label="Thêm nhắc việc">' + ico("plus") + "</button>");
     var on = D.rems.filter(function (r) { return !r.off; }), fin = D.rems.filter(isDoneClosed), off = D.rems.filter(function (r) { return r.off && !isDoneClosed(r); });
-    h += '<div class="seg">' + [["soon", "Sắp tới"], ["all", "Đang bật " + on.length], ["done", "Đã xong " + fin.length], ["off", "Đã tắt " + off.length]].map(function (x) {
-      return '<button class="' + (v === x[0] ? "on" : "") + '" data-a="remView" data-v="' + x[0] + '">' + x[1] + "</button>";
+    // 4 mục → dùng hàng chip cuộn ngang (không bị cắt chữ trên máy màn hẹp)
+    h += '<div class="chips scroll tabs">' + [["soon", "Sắp tới", -1], ["all", "Đang bật", on.length], ["done", "Đã xong", fin.length], ["off", "Đã tắt", off.length]].map(function (x) {
+      return '<button class="chip' + (v === x[0] ? " on" : "") + '" data-a="remView" data-v="' + x[0] + '" aria-label="' + x[1] + (x[2] >= 0 ? " " + x[2] : "") + '">' + x[1] + (x[2] >= 0 ? '<span class="n">' + x[2] + "</span>" : "") + "</button>";
     }).join("") + "</div>";
     if (v === "off") h += '<div class="tiny muted" style="padding:0 4px">Lịch đã tắt: app không nhắc nữa. Tắt lịch không có nghĩa là đã trả.</div>';
     if (v === "done") h += '<div class="tiny muted" style="padding:0 4px">Việc nhắc một lần đã làm xong. Lịch lặp lại luôn ở “Đang bật” sau khi bấm Đã xong.</div>';
@@ -923,7 +949,7 @@
       h += '<div class="f"><label class="lab" for="note">Ghi chú</label><input class="in" id="note" data-f="note" value="' + esc(f.note) + '" placeholder="Ví dụ: thay vòi sen phòng tắm"></div>';
       h += '<div class="f"><div class="lab">Ảnh hóa đơn / chứng từ</div><div class="thumbs">' + (f.files || []).map(function (x, i) { return thumb(x, i, "fileRm"); }).join("") +
         '<button class="thumb" data-a="addFile" data-v="exp" aria-label="Thêm ảnh">' + ico("camera", 24) + "</button></div></div>";
-      h += '<div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="lab" style="padding:0">Khoản này tính cho</div><div class="seg"><button class="' + (!f.multi ? "on" : "") + '" data-a="fset" data-k="multi" data-v="0">Tháng trả tiền</button><button class="' + (f.multi ? "on" : "") + '" data-a="fset" data-k="multi" data-v="1">Tháng khác / nhiều tháng</button></div>';
+      h += '<div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="lab" style="padding:0">Khoản này tính cho</div><div class="seg"><button class="' + (!f.multi ? "on" : "") + '" data-a="fset" data-k="multi" data-v="0">Tháng trả tiền</button><button class="' + (f.multi ? "on" : "") + '" data-a="fset" data-k="multi" data-v="1">Chọn tháng tính</button></div>';
       if (f.multi) {
         var err = QG.checkPeriod(f.from, f.to), n = QG.ymDiff(f.from, f.to) + 1;
         h += '<div class="grid2"><div class="f"><label class="lab" for="from">Từ tháng</label><input class="in" style="background:var(--bg)" type="month" id="from" data-f="from" data-r="1" value="' + esc(f.from) + '"></div><div class="f"><label class="lab" for="to">Đến tháng</label><input class="in" style="background:var(--bg)" type="month" id="to" data-f="to" data-r="1" value="' + esc(f.to) + '"></div></div>';
@@ -1910,6 +1936,7 @@
     f[key] = t.hasAttribute("data-num") ? (+t.value || 0) : t.value;
   });
   document.addEventListener("change", function (ev) {
+    var pe = ev.target; if (pe && pe.parentNode && pe.parentNode.classList && pe.parentNode.classList.contains("pk")) pe.parentNode.querySelector(".pv").textContent = pkText(pe);
     var t = ev.target;
     if (t.hasAttribute("data-r")) refresh();
   });
