@@ -77,7 +77,24 @@
     var t = $("#toast");
     if (!t) { t = document.createElement("div"); t.id = "toast"; document.body.appendChild(t); }
     t.textContent = m; t.classList.remove("hide");
+    var sn = $("#snack"); if (sn) sn.classList.add("hide");
     clearTimeout(toastT); toastT = setTimeout(function () { t.classList.add("hide"); }, 2600);
+  }
+  /** Dòng xác nhận có nút (Xem, Hoàn tác…) – hiện 8 giây */
+  var snackT = null;
+  function snack(m, acts) {
+    var t = $("#toast"); if (t) t.classList.add("hide");
+    var s = $("#snack");
+    if (!s) { s = document.createElement("div"); s.id = "snack"; document.body.appendChild(s); }
+    s.innerHTML = '<div class="m"></div><div class="b"></div>';
+    s.querySelector(".m").textContent = m;
+    (acts || []).forEach(function (a) {
+      var b = document.createElement("button"); b.textContent = a[0];
+      b.onclick = function (ev) { ev.stopPropagation(); s.classList.add("hide"); a[1](); };
+      s.querySelector(".b").appendChild(b);
+    });
+    s.classList.remove("hide");
+    clearTimeout(snackT); snackT = setTimeout(function () { s.classList.add("hide"); }, 8000);
   }
   function money(n) { return QG.fmt(n) + " đ"; }
   function digits(s) { return +(String(s || "").replace(/[^\d]/g, "")) || 0; }
@@ -219,7 +236,7 @@
     // nút + ghi chi phí nổi ở mọi trang xem (không có ở trang nhập liệu)
     var fab = FAB_PAGES[t.name] ? '<button class="fab" data-a="fab" aria-label="Ghi chi phí">' + ico("plus", 28) + "</button>" : "";
     L.innerHTML = '<div class="layer' + (anim ? " anim" : "") + '">' + r + fab + "</div>";
-    if (t.name === "exp") updFuel(t.p.f, t.p);
+    if (t.name === "exp") { updFuel(t.p.f, t.p); if (!t.p.f0) t.p.f0 = JSON.stringify(cleanF(t.p.f)); }
     body = L.querySelector(".body");
     if (body && st) body.scrollTop = st;
   }
@@ -348,10 +365,10 @@
       }).join("") + "</div>";
     }
     // Cần trả: khoản phải đóng sắp tới / quá hạn
-    var pays = toPay(5), payIds = {};
-    pays.forEach(function (x) { payIds[x.r.id] = 1; });
+    var allPay = toPay(99), pays = allPay.slice(0, 5), payIds = {};
+    allPay.forEach(function (x) { payIds[x.r.id] = 1; });
     if (pays.length) {
-      h += '<div class="row between" style="margin-bottom:-8px;padding:0 4px"><h2>Cần trả</h2><span class="tiny muted">14 ngày tới & quá hạn</span></div>';
+      h += '<div class="row between" style="margin-bottom:-8px;padding:0 4px"><h2>Cần trả</h2>' + (allPay.length > 5 ? '<button class="link" data-a="payList">Xem tất cả (' + allPay.length + ")</button>" : '<span class="tiny muted">14 ngày tới & quá hạn</span>') + "</div>";
       h += '<div class="list">' + pays.map(payRow).join("") + "</div>";
     }
     // việc cần làm khác (gấp trước)
@@ -383,11 +400,19 @@
     return '<div class="item pay"><button class="grow plain" data-a="remSheet" data-v="' + r.id + '">' + remTile(r) + '<div class="grow"><div class="t">' + esc(r.title) + (who && r.title.indexOf(who) < 0 ? " · " + esc(who) : "") +
       '</div><div class="s"><span class="lv-' + s.level + '">Kỳ ' + QG.dm(r.due) + " · " + esc(when) + '</span></div></div></button><button class="btn sm" data-a="payRem" data-v="' + r.id + '">Ghi đã trả</button></div>';
   }
+  A.payList = function () { push("payList", {}); };
+  PAGES.payList = function () {
+    var all = toPay(999), h = "";
+    var sum = all.length;
+    h += '<div class="tiny muted" style="padding:0 4px">Các khoản đến hạn trong 14 ngày tới và đã quá hạn, gấp nhất ở trên.</div>';
+    h += all.length ? '<div class="list">' + all.map(payRow).join("") + "</div>" : '<div class="empty">Không có khoản nào cần trả 👍</div>';
+    return layer("Cần trả", sum + " khoản", h);
+  };
   A.payRem = function (d) {
     var r = QG.byId(D.rems, d.v);
     if (!r) return;
     var f = newExpDraft({ cat: r.cat, asset: r.asset, note: r.title });
-    f.doneKey = f.cat + "|" + f.asset; f.pick = r.id; f.donePer = {}; f.donePer[r.id] = r.due;
+    f.doneKey = f.cat + "|" + f.asset; pickRem(f, r);
     var last = lastPaid(r) || D.exps.filter(function (e) { return e.cat === r.cat && (e.asset || "") === (r.asset || ""); }).sort(function (a, b) { return a.date < b.date ? 1 : -1; })[0];
     push("exp", { payFor: r.id, lastAmt: last ? last.amt : 0, f: f });
   };
@@ -855,18 +880,23 @@
     }
     if (!editing && !p.fromRem) {
       var key = f.cat + "|" + f.asset;
-      // chỉ chọn sẵn khi có đúng 1 lịch khớp và lịch đó gắn đúng tài sản này; còn lại người dùng tự chọn
-      if (f.doneKey !== key) { f.doneKey = key; f.pick = ""; f.donePer = {}; if (rs.length === 1 && (rs[0].asset || "") === (f.asset || "")) f.pick = rs[0].id;
-        if (p.payFor && rs.some(function (r) { return r.id === p.payFor; })) f.pick = p.payFor; }
-      if (f.pick && rs.every(function (r) { return r.id !== f.pick; })) f.pick = "";
+      // Mặc định "Chỉ ghi chi phí". Chỉ có lịch được chọn sẵn khi vào từ nút "Ghi đã trả".
+      if (f.doneKey !== key) { f.doneKey = key; if (f.pick && !rs.some(function (r) { return r.id === f.pick; })) unpick(f); }
+      if (f.pick && !QG.byId(D.rems, f.pick)) unpick(f);
       if (rs.length) {
         h += '<div class="f"><div class="lab">Khoản này trả cho lịch nhắc nào?</div><div class="list">' +
-          '<button class="item" data-a="fpick" data-v="">' + radio(!f.pick) + '<div class="grow t">Không liên kết – chỉ ghi chi phí</div></button>' +
+          '<button class="item" data-a="fpick" data-v="">' + radio(!f.pick) + '<div class="grow t">Chỉ ghi chi phí – không đánh dấu đã trả</div></button>' +
           rs.map(function (r) {
-            var s = QG.remStatus(D, r);
-            return '<button class="item" data-a="fpick" data-v="' + r.id + '">' + radio(f.pick === r.id) + '<div class="grow"><div class="t">' + esc(r.title) + '</div><div class="s">' + esc((r.asset ? QG.assetName(D, r.asset) + " · " : "") + "Kỳ " + QG.dmy(r.due)) + "</div></div>" + badge(s.level, s.text) + "</button>";
+            var s = QG.remStatus(D, r), mine = f.pick === r.id, d0 = mine ? f.donePer[r.id] : r.due;
+            return '<button class="item" data-a="fpick" data-v="' + r.id + '">' + radio(mine) + '<div class="grow"><div class="t">' + esc(r.title) + '</div><div class="s">' + esc((r.asset ? QG.assetName(D, r.asset) + " · " : "") + "Kỳ " + QG.dmy(d0)) + "</div></div>" + badge(s.level, s.text) + "</button>";
           }).join("") + "</div>";
         var pr = f.pick ? QG.byId(D.rems, f.pick) : null;
+        if (pr && pickStale(f)) {
+          // kỳ đã chọn được xử lý ở nơi khác (thông báo, thiết bị khác…) trong lúc form đang mở
+          h += '<div class="warn" style="display:flex;flex-direction:column;gap:8px"><div><b>Kỳ ' + QG.dmy(f.donePer[pr.id]) + " đã được xử lý.</b> Lịch “" + esc(pr.title) + "” hiện " + esc(pr.off ? "đã xong/đã tắt" : "ở kỳ " + QG.dmy(pr.due)) +
+            '. Lưu lúc này sẽ không đổi ngày nhắc.</div><div class="row" style="gap:8px">' + (pr.off ? "" : '<button class="btn sm" data-a="repick">Chọn kỳ ' + QG.dm(pr.due) + "</button>") + '<button class="btn sm ghost" data-a="fpick" data-v="">Chỉ ghi chi phí</button></div></div>';
+          pr = null;
+        }
         if (pr) {
           h += periodPick(pr, f.donePer[pr.id], "fdonePer");
           var per = f.donePer[pr.id] || pr.due, nx = pr.rep === "km" ? null : QG.advance(pr, QG.parseD(f.date), per);
@@ -958,7 +988,7 @@
   function fileUrl(name) { try { return Q ? Q.fileUrl(name) : ""; } catch (e) { return ""; } }
 
   function saveExp() {
-    var t = top(), p = t.p, f = p.f;
+    var t = top(), p = t.p, f = p.f, before = lastGood;
     if (!(f.amt > 0)) return toast("Anh nhập số tiền");
     if (!f.cat) return toast("Anh chọn loại chi phí");
     var cat = QG.catOf(D, f.cat), G = QG.group(cat.g);
@@ -989,18 +1019,26 @@
     if (!r) {
       delete e.rem;
       var pk = !p.id && !p.fromRem && f.pick ? QG.byId(D.rems, f.pick) : null;
+      if (pk && pickStale(f)) {
+        // kỳ đã chọn đã được xử lý ở nơi khác → không tự đổi ngày nhắc; hỏi lại
+        if (!p.id) D.exps = D.exps.filter(function (x) { return x !== e; }); else { try { D = JSON.parse(lastGood); normalize(); } catch (er) {} }
+        return stalePrompt(p, pk);
+      }
       var picked = pk && !pk.off && remFits(pk, f) ? [pk.id] : [];
       if (!p.id && picked.length) {
         // khoản trả cho lịch đang chạy → chuyển lịch sang kỳ kế tiếp (đúng 1 lần), liên kết nếu chỉ 1 lịch
         picked.forEach(function (rid) {
           var rr = QG.byId(D.rems, rid);
           if (!rr || rr.off) return;
-          markDone(rr, e.odo, e.date, (f.donePer || {})[rid]);
+          var per = (f.donePer || {})[rid] || rr.due;
+          markDone(rr, e.odo, e.date, per);
+          msg.push(rr.rep === "km" ? "đã thay ở " + QG.fmt(rr.kmLast) + " km" : "kỳ " + fd(per));
           msg.push(nextMsg(rr));
         });
         if (picked.length === 1) e.rem = picked[0];
       } else if (f.linkTo && QG.byId(D.rems, f.linkTo) && remFits(QG.byId(D.rems, f.linkTo), f)) {
         e.rem = f.linkTo;                                          // chỉ liên kết, không đổi ngày
+        msg.push("gắn lịch “" + QG.byId(D.rems, f.linkTo).title + "”, không đổi ngày");
       } else if (f.remOn) {
         r = { id: QG.uid("r"), src: "exp", exp: e.id };
         D.rems.push(r);
@@ -1009,13 +1047,46 @@
         r.asset = e.asset; r.cat = e.cat; r.rep = f.remRep || "none"; r.due = f.remDate || defRemDate(f); r.before = f.before.slice(); r.off = false;
         r.anchor = QG.parseD(r.due).getDate();
         if (r.rep === "nmonth") r.every = QG.ymDiff(f.from, f.to) + 1;
-        msg.push("nhắc " + QG.dmy(r.due));
+        msg.push("nhắc " + fd(r.due));
       }
     }
     if (!save()) return;                 // lỗi: giữ nguyên biểu mẫu để anh thử lại
     purgeFiles(p.removed);
     pop();
-    toast((p.id ? "Đã lưu thay đổi" : "Đã ghi " + money(e.amt)) + (msg.length ? " · " + msg.join(" · ") : ""));
+    // một dòng xác nhận: tiền · loại · nhà/xe/người · kỳ · lần tới
+    var who = e.asset ? QG.assetName(D, e.asset) : "";
+    var head = (p.id ? "Đã lưu " : "Đã ghi ") + QG.fmt(e.amt) + "đ · " + cat.name + (who ? " · " + who : "");
+    if (e.from && QG.monthsOf(e) > 1) msg.unshift("chia " + QG.monthsOf(e) + " tháng");
+    else if (e.from && e.from !== e.date.slice(0, 7)) msg.unshift("tính cho " + QG.myLabel(e.from));
+    var eid = e.id, after = lastGood;
+    var acts = [["Xem", function () { S.stack = []; renderTop(); A.editExp({ v: eid }); }]];
+    if (!p.id) acts.push(["Hoàn tác", function () { undoTo(before, after, (e.files || []).map(function (x) { return x.file; })); }]);
+    snack(head + (msg.length ? " · " + msg.join(" · ") : ""), acts);
+  }
+  /** Ngày ngắn: dd/mm (thêm năm nếu khác năm nay) */
+  function fd(s) { return s && s.slice(0, 4) !== String(new Date().getFullYear()) ? QG.dmy(s) : QG.dm(s); }
+  /** Hoàn tác lần ghi vừa rồi nếu từ đó tới giờ chưa có thay đổi nào khác */
+  function undoTo(before, after, files) {
+    if (lastGood !== after) return toast("Không hoàn tác được vì đã có thay đổi khác sau đó");
+    var cur = D;
+    try { D = JSON.parse(before); normalize(); } catch (e) { return; }
+    if (!save()) { D = cur; return; }
+    purgeFiles(files);
+    refresh(); renderTab(); toast("Đã hoàn tác – khoản chi và lịch nhắc trở lại như trước");
+  }
+  /** Kỳ đã chọn bị xử lý ở nơi khác trong lúc form đang mở */
+  function stalePrompt(p, r) {
+    renderTop(false);
+    var f = p.f, per = f.donePer[r.id];
+    sheet("Kỳ này đã được xử lý", '<div class="small" style="line-height:1.5">Kỳ <b>' + QG.dmy(per) + "</b> của “" + esc(r.title) + "” đã được đánh dấu xong ở nơi khác (thông báo hoặc màn hình khác) trong lúc anh đang nhập. " +
+      (r.off ? "Lịch hiện đã kết thúc." : "Lịch đang ở kỳ <b>" + QG.dmy(r.due) + "</b>.") + " App không tự đổi ngày nhắc.</div>" +
+      '<div class="list"><button class="item" data-a="sheetFn" data-v="link"><div class="grow"><div class="t">Lưu và gắn vào lịch này</div><div class="s">Không đổi ngày nhắc</div></div></button>' +
+      '<button class="item" data-a="sheetFn" data-v="plain"><div class="grow"><div class="t">Chỉ lưu khoản chi</div><div class="s">Không gắn lịch</div></div></button>' +
+      (r.off ? "" : '<button class="item" data-a="sheetFn" data-v="again"><div class="grow"><div class="t">Chọn lại kỳ</div><div class="s">Quay lại form để chọn kỳ ' + QG.dmy(r.due) + "</div></div></button>") + "</div>", {
+      link: function () { closeSheet(); unpick(f); f.linkTo = r.id; saveExp(); },
+      plain: function () { closeSheet(); unpick(f); f.linkTo = ""; saveExp(); },
+      again: function () { closeSheet(); pickRem(f, QG.byId(D.rems, r.id)); renderTop(false); }
+    });
   }
   /** "Lần tới …" – nói rõ nếu vẫn còn kỳ quá hạn */
   function nextMsg(r) {
@@ -1457,7 +1528,22 @@
     push("exp", { f: newExpDraft({ asset: as }) });
   };
   A.useLast = function () { var p = top().p; p.f.amt = p.lastAmt; renderTop(false); };
-  A.fpick = function (d) { var f = top().p.f; f.pick = d.v; renderTop(false); };
+  /** Chọn lịch: khóa luôn mã lịch + kỳ tại thời điểm chọn */
+  function pickRem(f, r, period) {
+    f.pick = r.id; f.pickTag = QG.doneTag(r); f.donePer = {}; f.donePer[r.id] = period || r.due;
+  }
+  function unpick(f) { f.pick = ""; f.pickTag = ""; f.donePer = {}; }
+  /** Lịch đã đổi kỳ kể từ lúc chọn? */
+  function pickStale(f) {
+    var r = f.pick ? QG.byId(D.rems, f.pick) : null;
+    return !!(r && (r.off || QG.doneTag(r) !== f.pickTag));
+  }
+  A.fpick = function (d) {
+    var f = top().p.f, r = d.v ? QG.byId(D.rems, d.v) : null;
+    if (r) pickRem(f, r); else unpick(f);
+    renderTop(false);
+  };
+  A.repick = function () { var f = top().p.f, r = QG.byId(D.rems, f.pick); if (r) pickRem(f, r); renderTop(false); };
   A.fdonePer = function (d) { var f = top().p.f; f.donePer[d.k] = d.v; renderTop(false); };
   /** Thao tác với lịch nhắc đã liên kết – mỗi nút là 1 việc riêng, lưu ngay */
   A.expRem = function (d) {
@@ -1877,9 +1963,35 @@
     applyDone();
     if (!S.stack.length) renderTab(); else renderTop(false);
   };
+  /** Đang có form chi phí nhập dở (đã gõ số tiền, ghi chú, ảnh… hoặc đã sửa khoản cũ)? */
+  function draftOpen() {
+    for (var i = S.stack.length - 1; i >= 0; i--) {
+      var t = S.stack[i];
+      if (t.name === "exp" && t.p.f0 && JSON.stringify(cleanF(t.p.f)) !== t.p.f0) return t;
+    }
+    return null;
+  }
+  function cleanF(f) { var o = {}; for (var k in f) if (!/^(doneKey|linkC)$/.test(k)) o[k] = f[k]; return o; }
+  function draftPrompt(o) {
+    var t = draftOpen(), f = t.p.f;
+    while (top() !== t) S.stack.pop();
+    renderTop(false);
+    var what = (t.p.id ? "Đang sửa dở khoản " : "Đang nhập dở khoản ") + (f.amt ? QG.fmt(f.amt) + "đ" : "chưa có số tiền") + (f.cat ? " · " + QG.catOf(D, f.cat).name : "");
+    sheet("Còn bản nháp", '<div class="small" style="line-height:1.5">' + esc(what) + ".</div>" +
+      '<div class="list"><button class="item" data-a="sheetFn" data-v="keep"><div class="grow"><div class="t">Tiếp tục nhập khoản này</div></div></button>' +
+      '<button class="item" data-a="sheetFn" data-v="drop"><div class="grow"><div class="t">' + (o === "voice" ? "Bỏ nháp, nói để ghi khoản mới" : "Bỏ nháp, ghi khoản mới") + '</div><div class="s">Phần đang nhập sẽ không được lưu</div></div></button></div>', {
+      keep: function () { closeSheet(); },
+      drop: function () {
+        closeSheet(); if (!t.p.id) purgeFiles((f.files || []).map(function (x) { return x.file; }));
+        S.stack = []; renderTop(); setTab("home");
+        if (o === "voice") setTimeout(function () { A.voice(); }, 300); else A.newExp({});
+      }
+    });
+  }
   window.openFrom = function (o) {
     closeSheet(); A.closeViewer();
     if (o === "update") { S.stack = []; renderTop(); push("settings"); A.updCheck(); return; }
+    if ((o === "newExp" || o === "voice") && draftOpen()) return draftPrompt(o);
     if (o === "newExp" || o === "newRem" || o === "voice" || o === "stats" || o === "due") {
       S.stack = []; renderTop(); S.month = QG.ym(new Date());
       if (o === "stats") { S.moneyView = "stats"; setTab("money"); return; }

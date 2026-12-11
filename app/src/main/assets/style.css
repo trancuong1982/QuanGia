@@ -211,3 +211,10 @@ body.dark .seg .datepick.on{background:#636366}
 .pickcard button.on{background:var(--priC)}
 .fab{position:absolute;right:18px;bottom:calc(22px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;border:0;background:var(--pri);color:var(--onPri);
   display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.25);z-index:5}
+
+#snack{position:fixed;left:12px;right:12px;bottom:calc(86px + env(safe-area-inset-bottom));background:rgba(30,30,32,.96);color:#fff;padding:12px 14px;border-radius:14px;z-index:71;
+  display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+#snack .m{font-size:14.5px;line-height:1.4}
+#snack .b{display:flex;gap:16px;justify-content:flex-end}
+#snack .b button{background:none;border:0;color:#5EE3B5;font-weight:700;font-size:15px;padding:2px 0}
+#snack.hide{display:none}
