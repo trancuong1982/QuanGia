@@ -22,7 +22,7 @@ import org.json.JSONObject;
  *  - Chuông báo (ring): đổ chuông lặp lại đến khi anh bấm, hiện toàn màn hình kể cả khi khóa máy.
  *  Nút trên thông báo: "Đã xong" (app tự tính lần nhắc tới) và "Nhắc lại 10 phút". */
 public class Notify extends BroadcastReceiver {
-    static final String CH = "nhac_viec", CH_RING = "chuong_bao";
+    static final String CH = "nhac_viec", CH_RING = "chuong_bao", CH_QUIET = "da_bao";
     static final String A_FIRE = "vn.tomtom.quangia.FIRE", A_DONE = "vn.tomtom.quangia.DONE", A_SNOOZE = "vn.tomtom.quangia.SNOOZE", A_QUIET = "vn.tomtom.quangia.QUIET";
     static final int MAX = 60;
     static final long[] VIB = {0, 500, 300, 500, 300, 800};
@@ -35,6 +35,14 @@ public class Notify extends BroadcastReceiver {
             ch.setDescription("Nhắc trước hạn: đóng tiền, đăng kiểm, bảo dưỡng, hết bảo hành…");
             ch.enableVibration(true);
             ch.setVibrationPattern(VIB);
+            ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            nm.createNotificationChannel(ch);
+        }
+        if (nm.getNotificationChannel(CH_QUIET) == null) {
+            NotificationChannel ch = new NotificationChannel(CH_QUIET, "Việc đến hạn (đã báo chuông)", NotificationManager.IMPORTANCE_DEFAULT);
+            ch.setDescription("Giữ việc đến hạn trên màn hình sau khi chuông đã kêu, không kêu lại");
+            ch.setSound(null, null);
+            ch.enableVibration(false);
             ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
             nm.createNotificationChannel(ch);
         }
@@ -182,7 +190,7 @@ public class Notify extends BroadcastReceiver {
         Intent open = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra("open", "today");
         PendingIntent pi = PendingIntent.getActivity(c, code(key), open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b = new Notification.Builder(c, ring ? CH_RING : CH).setSmallIcon(R.drawable.ic_stat)
+        Notification.Builder b = new Notification.Builder(c, ring ? CH_RING : o.optBoolean("quiet") ? CH_QUIET : CH).setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(title).setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setColor(0xFF0A7D5F)
@@ -190,10 +198,7 @@ public class Notify extends BroadcastReceiver {
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setShowWhen(true)
                 .setContentIntent(pi).setAutoCancel(true);
-        if (o.optBoolean("quiet")) {
-            b.setOnlyAlertOnce(true);
-            if (Build.VERSION.SDK_INT >= 31) b.setSilent(true);
-        }
+        if (o.optBoolean("quiet")) b.setOnlyAlertOnce(true);
         if (!o.optString("rid").isEmpty())
             b.addAction(new Notification.Action.Builder(null, "✓ Đã xong", actPi(c, A_DONE, o, 1)).build());
         b.addAction(new Notification.Action.Builder(null, "Nhắc lại 10 phút", actPi(c, A_SNOOZE, o, 2)).build());
