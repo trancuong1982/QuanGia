@@ -391,3 +391,41 @@ body.dark .flow3 .f3 button{background:var(--surf2)}
 /* 2.4.1: số ước tính cạnh tổng, ô "Chưa theo dõi" */
 .flow3 .estl{font-size:11px;font-weight:600;color:var(--amb);margin-top:2px;line-height:1.25}
 .buy4 .bv.mut{color:var(--tx2);font-size:17px}
+/* ===== 2.5: Tổng quan 3 khối, dễ đọc trước ===== */
+:root{--tx2:#55555A}
+body.dark{--tx2:#B0B0B7}
+.hhead{margin-bottom:-8px;padding:0 4px;align-items:flex-end}
+.calm{display:flex;align-items:center;gap:8px;background:var(--surf);border-radius:14px;padding:12px 14px;color:var(--tx2);font-size:14px;line-height:1.4}
+.calm svg{color:var(--pri);flex-shrink:0}
+.card.start{display:flex;flex-direction:column;gap:12px}
+.draftbar.plain{width:100%;border:0;text-align:left;color:inherit}
+.allocline{display:flex !important;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px}
+.allocline b{font-size:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.flow3 .v.none{font-size:15px;color:var(--tx2);font-weight:600;white-space:normal}
+.flow3 .estl.pri{color:var(--pri)}.flow3 .estl.mut{color:var(--tx2);font-weight:500}
+.flow3 .v.neg{color:var(--tx)}
+/* 3 cột số: chữ phóng lớn thì tự xếp dọc */
+.flow3 .f3{grid-template-columns:repeat(auto-fit,minmax(min(100%,5.2em),1fr))}
+/* số tiền nổi hơn */
+.item .amt{font-weight:700;font-size:16.5px}
+.item .t{font-weight:500}
+/* vùng chạm tối thiểu 48dp cho nút nhỏ */
+.btn.sm,.chip,.round{position:relative}
+.btn.sm{min-height:40px}.chip{min-height:40px}
+.btn.sm::after,.chip::after{content:"";position:absolute;inset:-4px 0}
+.round::after{content:"";position:absolute;inset:-2px}
+.round{width:44px;height:44px}
+.draftbar .round{width:40px;height:40px}
+.addtop{display:grid;grid-template-columns:1fr 1fr auto;gap:8px}
+.addtop .btn{height:auto;min-height:60px;flex-direction:column;gap:4px;font-size:15px;padding:8px 14px}
+/* 30 ngày tới */
+.n30{display:flex;align-items:center;gap:10px;width:100%;border:0;text-align:left;color:inherit;background:var(--surf);border-radius:16px;padding:12px 14px;box-shadow:inset 0 0 0 1.5px var(--priC)}
+.n30 .k{font-size:12px;font-weight:600;letter-spacing:.3px;text-transform:uppercase;color:var(--tx2)}
+.n30 .v{font-size:16px;font-weight:700;line-height:1.35;margin-top:2px}
+.n30 .late{font-size:13px;font-weight:600;color:var(--red);margin-top:3px}
+.n30c{display:flex;flex-direction:column;gap:6px}.n30c .v{font-size:19px;font-weight:700;line-height:1.35}
+.n30r .am{margin-top:4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.n30r .am b{font-size:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.src{font-size:11px;font-weight:600;border-radius:6px;padding:1px 6px;line-height:1.4}
+.src.fixed{background:var(--priC);color:var(--onPriC)}.src.est{background:var(--ambC);color:var(--amb)}.src.none{background:var(--fill);color:var(--tx2)}
+.n30r .nxt{flex-shrink:0;padding:0 6px}
