@@ -96,7 +96,7 @@
     ["xăng|dầu|đổ xăng|đổ dầu", "Xăng/Dầu"], ["thay nhớt|bảo dưỡng|bảo trì xe", "Bảo dưỡng"], ["gửi xe|giữ xe", "Gửi xe"], ["rửa xe", "Rửa xe"],
     ["đăng kiểm", "Đăng kiểm"], ["phí đường bộ", "Phí đường bộ"], ["bảo hiểm", "Bảo hiểm"], ["phụ tùng|thay lốp|vỏ xe|bình ắc quy", "Phụ tùng"],
     ["tiền điện|điện tháng|hóa đơn điện", "Điện"], ["tiền nước|nước tháng", "Nước"], ["internet|wifi|mạng nhà|cáp quang", "Internet"],
-    ["sửa nhà|sửa ống|thợ điện|thợ nước", "Sửa nhà"], ["phí quản lý|phí chung cư", "Phí quản lý"], ["gas|ga nấu", "Gas"],
+    ["sửa nhà|sửa ống|thợ điện|thợ nước", "Sửa nhà"], ["phí quản lý|phí chung cư", "Phí quản lý"], ["gas|ga nấu|bình ga|bình gas|đổi ga", "Gas"],
     ["học phí|tiền học|học chính", "Học chính"], ["tiếng anh|anh văn|ielts", "Tiếng Anh"], ["học nhạc|đàn|piano|guitar|organ", "Nhạc"],
     ["học vẽ|học bơi|năng khiếu|võ", "Năng khiếu"], ["học thêm", "Học thêm"], ["sách vở|đồ dùng học", "Đồ dùng học tập"],
     ["đi chợ|tiền chợ|mua rau|mua thịt", "Đi chợ"], ["siêu thị|bách hóa|coopmart|winmart|bigc|go!|lotte", "Siêu thị"], ["ăn ngoài|ăn tối|ăn trưa|ăn sáng|cà phê|nhà hàng", "Ăn ngoài"],
@@ -114,7 +114,9 @@
     for (var i = 0; i < KEYS.length; i++) {
       var words = KEYS[i][0].split("|");
       for (var j = 0; j < words.length; j++) {
-        if (s.indexOf(QG.norm(words[j])) >= 0) {
+        // từ ngắn (võ, gas…) so cả dấu để "vợ" không khớp nhầm "võ"
+        var w = words[j], hay = QG.norm(w).length <= 3 ? " " + String(t).toLowerCase().replace(/[,.!?]/g, " ") + " " : " " + s.replace(/[,.!?]/g, " ") + " ";
+        if (hay.indexOf(" " + (QG.norm(w).length <= 3 ? w.toLowerCase() : QG.norm(w)) + " ") >= 0) {
           var name = KEYS[i][1];
           var cands = D.cats.filter(function (c) { return c.name === name; });
           if (cands.length > 1 && assetType) {
@@ -139,7 +141,41 @@
     return hit;
   }
 
-  /** Phân tích câu nói. Trả {kind:'rem'|'exp', ...} */
+  /* ---------------- thu hay chi ---------------- */
+  // Câu bắt đầu bằng động từ chi tiền → chắc là CHI (kể cả có chữ "lương": "trả lương giúp việc")
+  var EXP_START = /^(tra|dong|nop|mua|chi|ton|mat|het|thanh toan|nap|do xang|do dau|an|uong|gui tien|chuyen tien cho|cho vay|cho muon|li xi cho|mung|bieu|sua|thue)\b/;
+  var EXP_ANY = /\b(tra luong|tra tien|dong tien|cho vay|cho muon|li xi cho|tien thue nha|thue nha|thue xe|mat tien|ton tien)\b/;
+  // [mẫu (không dấu), nhóm thu, loại khoản]
+  var INC_KEYS = [
+    [/\b(hoan tien|duoc hoan|refund|hoan lai)\b/, "khac", "refund"],
+    [/\b(rut tien|rut tiet kiem|chuyen tu tai khoan|chuyen khoan noi bo|tat toan)\b/, "khac", "transfer"],
+    [/\b(vay duoc|duoc cho vay|muon duoc|duoc cho muon)\b/, "khac", "loan"],
+    [/\b(luong|tien luong|luong thang)\b/, "luong", "income"],
+    [/\b(thuong|tien thuong|thuong tet|duoc li xi|nhan li xi)\b/, "thuong", "income"],
+    [/\b(cho thue|thu tien phong|thu tien nha|tien phong tro|tien nha tro|tien thue phong)\b/, "thue", "income"],
+    [/\b(lam them|ban hang|tien cong|hoa hong|freelance)\b/, "them", "income"],
+    [/(^ban\b|\bban duoc\b|\btien ban\b|\bthanh ly\b)/, "dotxuat", "income"],
+    [/\b(trung so|trung xo|xo so|vietlott|trung thuong|duoc cho|duoc tang|duoc bieu|duoc mung|tien lai|lai tiet kiem|co tuc|nhan duoc|duoc tien|co tien|thu nhap|thu duoc|tien ve)\b/, "dotxuat", "income"]
+  ];
+  function incomeOf(t) {
+    var s = QG.norm(t).replace(/[,.!?]/g, " ").replace(/\s+/g, " ").trim();
+    if (/\b(hoan tien|duoc hoan|hoan lai)\b/.test(s)) return { g: "khac", ikind: "refund" };
+    if (EXP_START.test(s) || EXP_ANY.test(s)) return null;
+    for (var i = 0; i < INC_KEYS.length; i++) if (INC_KEYS[i][0].test(s)) return { g: INC_KEYS[i][1], ikind: INC_KEYS[i][2] };
+    return null;                                           // không rõ → mặc định là CHI (đa số trường hợp)
+  }
+  /** Cụm từ còn lại sau khi bỏ số tiền, ngày, từ đệm – dùng làm tên loại chi mới / nguồn thu */
+  var FILL = ["tien", "tra", "mua", "het", "mat", "ton", "chi", "cho", "da", "vua", "moi", "nay", "nghin", "ngan", "trieu", "tr", "k", "dong", "d", "vnd", "cu",
+    "anh", "em", "toi", "minh", "la", "cua", "khoan", "nhe", "a", "co", "duoc", "nhan", "thu", "ve", "voi", "luc", "ngay", "thang", "nam", "sang", "chieu", "toi"];
+  function phrase(t) {
+    var words = String(t || "").replace(/hôm nay|hôm qua|hôm kia|ngày mai|ngày kia|tuần trước|tháng trước/gi, " ").replace(/\d+([.,]\d+)*/g, " ").replace(/[“”"',.!?:;()]/g, " ").split(/\s+/).filter(Boolean);
+    var keep = words.filter(function (w) { return FILL.indexOf(QG.norm(w)) < 0; }).slice(0, 4);
+    var p = keep.join(" ").trim();
+    if (p.length < 2) return "";
+    return p.charAt(0).toUpperCase() + p.slice(1);
+  }
+
+  /** Phân tích câu nói. Trả {kind:'rem'|'exp'|'inc', ...} */
   function parse(D, text, now) {
     var t = String(text || "").trim();
     var s = QG.norm(t);
@@ -160,6 +196,12 @@
       if (/^\s*(mot|1|\/)\s*(lit)/.test(after) || /gia\s*$/.test(before) || /(lit|lít)\s*$/.test(before)) { if (!price) price = m.v; }
       else if (amt == null) amt = m.v;
     });
+    var inc = incomeOf(t);
+    if (inc) {
+      var src = phrase(t), ns = QG.norm(src);
+      if (/^(luong|thuong|hoan|luong thang|tet)$/.test(ns) || inc.ikind !== "income") src = "";
+      return { kind: "inc", amt: amt || (ms[0] ? ms[0].v : null), g: inc.g, ikind: inc.ikind, src: src, date: findDate(t, now), text: t };
+    }
     var cat = guessCat(D, t, asset ? asset.type : "");
     var o = { kind: "exp", amt: amt, cat: cat ? cat.id : "", asset: asset ? asset.id : "", date: findDate(t, now), odo: km ? km.v : null,
       price: price, liters: liters ? liters.v : null, text: t };
@@ -167,10 +209,10 @@
       if (!o.price && o.amt && o.liters) o.price = Math.round(o.amt / o.liters);
       if (!o.amt && o.price && o.liters) o.amt = Math.round(o.price * o.liters);
     }
-    var note = t;
-    return o.amt || o.cat || o.odo ? o : { kind: "unknown", text: note };
+    if (!cat) o.newCat = phrase(t);                         // chưa có loại phù hợp → gợi ý thêm loại mới theo lời nói
+    return o;
   }
 
-  root.QGVoice = { parse: parse, moneys: moneys, findDate: findDate, findTime: findTime, findKm: findKm, guessCat: guessCat };
+  root.QGVoice = { parse: parse, incomeOf: incomeOf, phrase: phrase, moneys: moneys, findDate: findDate, findTime: findTime, findKm: findKm, guessCat: guessCat };
   if (typeof module !== "undefined") module.exports = root.QGVoice;
 })(typeof window !== "undefined" ? window : globalThis);

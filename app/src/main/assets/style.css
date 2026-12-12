@@ -429,3 +429,21 @@ body.dark{--tx2:#B0B0B7}
 .src{font-size:11px;font-weight:600;border-radius:6px;padding:1px 6px;line-height:1.4}
 .src.fixed{background:var(--priC);color:var(--onPriC)}.src.est{background:var(--ambC);color:var(--amb)}.src.none{background:var(--fill);color:var(--tx2)}
 .n30r .nxt{flex-shrink:0;padding:0 6px}
+/* ===== 2.5.1: nút Nói nổi trong tầm ngón cái ===== */
+#micfab{position:fixed;right:16px;bottom:calc(80px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;border:0;background:#0A84FF;color:#fff;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 8px 20px rgba(0,0,0,.28);z-index:40;transition:transform .2s,opacity .2s}
+#micfab::after{content:"";position:absolute;inset:-6px}
+#micfab:active{transform:scale(.94)}
+body.lay #micfab{bottom:calc(20px + env(safe-area-inset-bottom))}
+body.layfoot #micfab{bottom:calc(86px + env(safe-area-inset-bottom))}
+body.layfab #micfab{bottom:calc(92px + env(safe-area-inset-bottom))}
+#snack:not(.hide) ~ #micfab{transform:translateY(-76px)}
+body.kb #micfab{opacity:0;pointer-events:none}
+body.dark #micfab{background:#409CFF}
+/* chừa chỗ cuối trang để nút Nói không che dòng cuối */
+#page .wrap{padding-bottom:84px}
+.layer .body{padding-bottom:84px}
+.heard{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.heard .link{padding:2px 0}
+.chip.vcat{align-self:flex-start;margin-top:2px}
+#toast{bottom:calc(152px + env(safe-area-inset-bottom))}

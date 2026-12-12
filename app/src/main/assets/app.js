@@ -92,6 +92,7 @@
     var t = $("#toast"); if (t) t.classList.add("hide");
     var s = $("#snack");
     if (!s) { s = document.createElement("div"); s.id = "snack"; document.body.appendChild(s); }
+    var mf = $("#micfab"); if (mf && mf.previousElementSibling !== s) document.body.appendChild(mf);     // nút Nói tự dời lên khi có thông báo dưới đáy
     s.innerHTML = '<div class="m"></div><div class="b"></div>';
     s.querySelector(".m").textContent = m;
     (acts || []).forEach(function (a) {
@@ -332,7 +333,7 @@
   function top() { return S.stack[S.stack.length - 1]; }
   function renderTop(fresh, anim) {
     var L = $("#layers");
-    if (!S.stack.length) { L.innerHTML = ""; selBar(); return; }
+    if (!S.stack.length) { L.innerHTML = ""; selBar(); micPos(); return; }
     var t = top();
     var st = 0, body = L.querySelector(".body");
     if (!fresh && body) st = body.scrollTop;
@@ -340,7 +341,7 @@
     // nút + ghi chi phí nổi ở mọi trang xem (không có ở trang nhập liệu)
     var fab = FAB_PAGES[t.name] ? '<button class="fab" data-a="fab" aria-label="Ghi chi phí">' + ico("plus", 28) + "</button>" : "";
     L.innerHTML = '<div class="layer' + (anim ? " anim" : "") + (fab ? " hasfab" : "") + '">' + r + fab + "</div>";
-    fixPickers(L); restoreMoney(L); selBar();
+    fixPickers(L); restoreMoney(L); selBar(); micPos();
     if (t.name === "exp") updFuel(t.p.f, t.p);
     if (DRAFTABLE[t.name] && !t.p.f0) t.p.f0 = JSON.stringify(cleanF(t.p.f));
     body = L.querySelector(".body");
@@ -349,6 +350,13 @@
   // trang tài sản đã có nút "Ghi chi phí cho …" ở chân trang nên không cần nút nổi
   var FAB_PAGES = { expList: 1, cats: 1 };
   function refresh() { if (S.stack.length) renderTop(false); else renderTab(); }
+  /** Nút Nói nổi: luôn trong tầm ngón cái, ở mọi màn hình (trừ khi đang gõ phím / mở bảng chọn) */
+  function micPos() {
+    var b = document.body, t = top(), L = document.querySelector("#layers .layer");
+    b.classList.toggle("lay", !!t);
+    b.classList.toggle("layfoot", !!(L && L.querySelector(".foot")));
+    b.classList.toggle("layfab", !!(t && FAB_PAGES[t.name]));
+  }
   function rerenderAll() { renderTab(); renderTop(false); }
 
   function layer(title, sub, body, foot, right) {
@@ -1304,6 +1312,7 @@
   };
   PAGES.inc = function (p) {
     var f = p.f, today = QG.ymd(new Date()), h = "";
+    if (p.heard) h += heardBox(p, true);
     h += '<div class="seg">' + [["income", "Thu nhập"], ["refund", "Hoàn tiền"], ["other", "Không tính thu"]].map(function (x) {
       var on = x[0] === "other" ? (f.kind === "transfer" || f.kind === "loan") : f.kind === x[0];
       return '<button class="' + (on ? "on" : "") + '" data-a="incKind" data-v="' + x[0] + '">' + x[1] + "</button>";
@@ -1953,7 +1962,7 @@
     var cat = f.cat ? QG.catOf(D, f.cat) : null, G = cat ? QG.group(cat.g) : null;
     var today = QG.ymd(new Date()), yest = QG.ymd(QG.addDays(QG.today(), -1));
     var h = "";
-    if (p.heard) h += '<div class="info"><div class="tiny" style="font-weight:700">Em nghe được</div>“' + esc(p.heard) + '”<div class="tiny" style="margin-top:4px">Anh kiểm tra lại số tiền và loại chi trước khi lưu.</div></div>';
+    if (p.heard) h += heardBox(p, false);
     // 1. số tiền
     h += '<div class="money' + (p.heard ? " hl" : "") + '"><label class="lab" for="amt">' + (f.fxOn ? "Số VND thực trả (nếu đã biết)" : "Số tiền") + '</label><div class="row"><input id="amt" inputmode="numeric" data-money="amt" value="' + (f.amt ? QG.fmt(f.amt) : "") + '" placeholder="0"><b class="muted" style="font-size:22px">đ</b></div>' + (p.lastAmt && !f.amt ? '<div class="tiny muted">Lần trước: ' + QG.fmt(p.lastAmt) + ' đ · <button class="link" data-a="useLast">Dùng số này</button></div>' : "") + "</div>";
     var tOn = (D.trips || []).some(function (t) { return tripOn(t, f.date); }), fxTop = f.fxOn || !!f.trip;
@@ -3044,31 +3053,94 @@
   A.dial = function (d) { if (Q) Q.dial(d.v); };
 
   /* giọng nói */
+  var VOICE_FORMS = { exp: 1, inc: 1, rem: 1 };
   A.voice = function () {
+    closeSheet();
+    var t = top(); S.voiceInto = t && VOICE_FORMS[t.name] ? t : null;     // đang ở form nào thì nói để điền vào form đó
     if (!Q) {
       promptBox("Thử nhập như khi nói", "Câu nói", "Đổ xăng 80 nghìn, giá 25 nghìn một lít, đồng hồ 12.450 km", function (v) { window.onVoice(v); });
       return;
     }
     Q.voice();
   };
+  function incDraftFrom(r, text) {
+    var t = QG.ymd(new Date()), d = r.date ? QG.ymd(r.date) : t;
+    return { kind: r.ikind || "income", amt: r.amt || 0, date: d > t ? t : d, g: r.g === "khac" && (r.ikind || "income") === "income" ? "khac" : (r.g || "dotxuat"), src: r.src || "", note: "", files: [], ref: "", tpl: false, tplId: "", buyAct: "" };
+  }
   window.onVoice = function (text) {
     if (text === null) return toast("Máy chưa có nhận dạng giọng nói (cần app Google). Anh nhập tay giúp em.");
     if (!text) return;
-    var r = V.parse(D, text);
-    S.stack = S.stack.filter(function (x) { return x.name !== "exp" && x.name !== "rem"; });
+    var r = V.parse(D, text), into = S.voiceInto; S.voiceInto = null;
+    // 1. đang mở form → điền vào chính form đó, không thay form
+    if (into && S.stack.indexOf(into) >= 0 && top() === into) {
+      var f = into.p.f, got = [];
+      into.p.heard = text;
+      if (into.name === "exp" && r.kind !== "rem") {
+        if (r.amt) { f.amt = r.amt; delete f.amtRaw; got.push("số tiền"); }
+        if (r.cat) { f.cat = r.cat; f.g = QG.catOf(D, r.cat).g; got.push("loại chi"); } else if (r.kind === "exp") into.p.newCat = r.newCat || "";
+        if (r.asset) f.asset = r.asset;
+        if (r.date && QG.ymd(r.date) <= QG.ymd(new Date())) f.date = QG.ymd(r.date);
+        into.p.flipInc = r.kind === "inc";
+      } else if (into.name === "inc" && r.kind !== "rem") {
+        if (r.amt) { f.amt = r.amt; delete f.amtRaw; got.push("số tiền"); }
+        if (r.kind === "inc") { f.kind = r.ikind || f.kind; if (f.kind === "income") { f.g = r.g; if (r.src) f.src = r.src; } got.push("nhóm thu"); }
+      } else if (into.name === "rem") {
+        if (r.kind === "rem") { if (r.title) f.title = r.title; if (r.due) f.due = QG.ymd(r.due); if (r.time) f.time = r.time; }
+        else f.title = text.charAt(0).toUpperCase() + text.slice(1);
+        if (r.asset) f.asset = r.asset;
+        got.push("nội dung");
+      }
+      renderTop(false);
+      return toast(got.length ? "Đã điền " + got.join(", ") + " – anh kiểm tra rồi Lưu" : "Em chưa nghe ra số tiền – anh nhập giúp");
+    }
+    // 2. mở form mới; form đang nhập dở được giữ nháp, không mất
+    S.stack.forEach(function (x) { if (isDirty(x)) stashDraft(x); });
+    S.stack = S.stack.filter(function (x) { return !DRAFTABLE[x.name] && x.name !== "rem"; });
     if (r.kind === "rem") {
       var pre = { title: r.title, asset: r.asset, time: r.time };
       if (r.due) pre.due = QG.ymd(r.due);
       push("rem", { f: newRemDraft(pre), heard: text });
-    } else if (r.kind === "exp") {
-      var f = newExpDraft({ amt: r.amt || 0, cat: r.cat, asset: r.asset, odo: r.odo || 0, price: r.price || 0, date: r.date ? QG.ymd(r.date) : "" });
-      push("exp", { f: f, heard: text });
+    } else if (r.kind === "inc") {
+      push("inc", { f: incDraftFrom(r, text), heard: text });
     } else {
-      push("exp", { f: newExpDraft({ note: text }), heard: text });
-      toast("Em chưa hiểu hết – anh chọn giúp loại chi phí");
+      var fe = newExpDraft({ amt: r.amt || 0, cat: r.cat, asset: r.asset, odo: r.odo || 0, price: r.price || 0, date: r.date ? QG.ymd(r.date) : "" });
+      push("exp", { f: fe, heard: text, newCat: r.cat ? "" : (r.newCat || "") });
     }
   };
-
+  /** Nghe nhầm thu ↔ chi: đổi form, giữ số tiền và ngày */
+  A.voiceFlip = function () {
+    var t = top(); if (!t) return;
+    var f = t.p.f, heard = t.p.heard || "";
+    S.stack.pop();
+    if (t.name === "exp") {
+      var r = V.parse(D, heard), x = r.kind === "inc" ? r : { amt: f.amt, g: "khac", ikind: "income", src: V.phrase(heard) };
+      var fi = incDraftFrom(x, heard); fi.amt = f.amt || fi.amt; fi.date = f.date;
+      push("inc", { f: fi, heard: heard });
+    } else {
+      var fe = newExpDraft({ amt: f.amt || 0, date: f.date }), nc = V.phrase(heard);
+      var c = V.guessCat(D, heard, ""); if (c) { fe.cat = c.id; fe.g = c.g; }
+      push("exp", { f: fe, heard: heard, newCat: c ? "" : nc });
+    }
+  };
+  /** Thêm loại chi mới theo lời nói (nhóm Khác) – để sau này lọc riêng */
+  A.voiceCat = function () {
+    var t = top(), nm = String(t.p.newCat || "").trim(); if (!nm) return;
+    var ex = D.cats.filter(function (c) { return QG.norm(c.name) === QG.norm(nm); })[0];
+    var c = ex || { id: QG.uid("c"), g: "khac", name: nm };
+    if (!ex) { D.cats.push(c); if (!save()) return; }
+    t.p.f.cat = c.id; t.p.f.g = c.g; t.p.newCat = "";
+    renderTop(false); toast((ex ? "Đã chọn loại " : "Đã thêm loại ") + "“" + c.name + "” (nhóm Khác) – lọc riêng được trong Sổ");
+  };
+  function heardBox(p, isInc) {
+    var h = '<div class="info heard"><div class="tiny" style="font-weight:700">Em nghe được</div>“' + esc(p.heard) + "”";
+    if (isInc) h += '<div class="tiny" style="margin-top:4px">Em hiểu là <b>khoản THU</b>. Anh kiểm tra số tiền và nhóm trước khi lưu.</div><button class="link" data-a="voiceFlip">Không phải – đây là khoản chi</button>';
+    else {
+      h += '<div class="tiny" style="margin-top:4px">' + (p.flipInc ? "Câu này nghe như khoản THU. " : "Em hiểu là <b>khoản CHI</b>. ") + "Anh kiểm tra số tiền và loại chi trước khi lưu.</div>";
+      if (p.newCat && !p.f.cat) h += '<button class="chip add vcat" data-a="voiceCat">+ Thêm loại “' + esc(p.newCat) + '”</button><div class="tiny muted">Chưa có loại phù hợp – thêm loại mới để sau này lọc riêng, hoặc chọn loại có sẵn bên dưới.</div>';
+      h += '<button class="link" data-a="voiceFlip">Không phải – đây là khoản thu</button>';
+    }
+    return h + "</div>";
+  }
   /* khóa, thông báo, sao lưu, cập nhật */
   A.themeSheet = function () {
     var cur = themeMode();
@@ -3143,6 +3215,9 @@
   };
 
   /* =============================== sự kiện =============================== */
+  // đang gõ phím: ẩn nút Nói để không che ô nhập
+  document.addEventListener("focusin", function (ev) { if (/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName) && ev.target.type !== "date" && ev.target.type !== "month") document.body.classList.add("kb"); });
+  document.addEventListener("focusout", function () { setTimeout(function () { var a = document.activeElement; if (!a || !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) document.body.classList.remove("kb"); }, 60); });
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest("[data-a]");
     if (!t) return;
