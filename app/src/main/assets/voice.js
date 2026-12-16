@@ -12,29 +12,54 @@
 
   var NUM = "(\\d+(?:[.,]\\d+)*)";
 
-  /** Tìm các số tiền trong câu. Trả [{v, i, end, unit}] */
+  /* ---------------- số tiền: dùng CHUNG bộ đọc với ô nhập tay (QG.parseAmount) ---------------- */
+  var CUR = [["KRW", /^(krw|won|uôn)\b/i], ["USD", /^(usd|đô la mỹ|đô la|đô|dollar|\$)/i], ["JPY", /^(jpy|yên nhật|yên)\b/i], ["EUR", /^(eur|euro|ơ rô)\b/i],
+    ["THB", /^(thb|bạt|baht)\b/i], ["CNY", /^(cny|nhân dân tệ|tệ)\b/i], ["SGD", /^(sgd|đô sing)\b/i], ["TWD", /^(twd|đài tệ)\b/i], ["AUD", /^(aud|đô úc)\b/i], ["GBP", /^(gbp|bảng anh)\b/i]];
+  var UNIT_W = "tỷ|tỉ|triệu|tr|củ|nghìn|ngàn|ngan|nghin|k|trăm";
+  /** Che ngày, giờ, km, lít, năm… bằng khoảng trắng (giữ vị trí) để số trong đó không bị hiểu là tiền */
+  function maskNonMoney(t) {
+    var keep = function (m) { return m.replace(/[^\s]/g, " "); };
+    return t
+      .replace(/\b\d{1,2}\s*\/\s*\d{1,2}(\s*\/\s*\d{2,4})?\b/g, keep)                                 // 15/01/2027
+      .replace(/(ngày|mùng|mồng)\s+\d{1,2}(\s+tháng\s+\d{1,2})?(\s+năm\s+\d{4})?/gi, keep)
+      .replace(/tháng\s+\d{1,2}(\s+năm\s+\d{4})?/gi, keep).replace(/năm\s+\d{4}/gi, keep)
+      .replace(/\b\d{1,2}\s*(giờ|h|g)\s*(\d{1,2}\s*(phút)?)?(?![a-zà-ỹ])/gi, keep)
+      .replace(/\d+(?:[.,]\d+)*\s*(km|ki lô mét|cây số|lít|lit|tuổi|người|lần|kg|ký)\b/gi, keep)
+      .replace(/(đồng hồ|odo|công tơ mét|số km)\s*(là\s*)?\d+(?:[.,]\d+)*/gi, keep)
+      .replace(/\b(\d+)\s+(ngày|tuần|tháng)\s+nữa/gi, keep);
+  }
+  /** Tìm các cụm số tiền. Trả [{v, i, end, raw, cur, err}] – v: VND (hoặc số ngoại tệ nếu có cur) */
   function moneys(t) {
-    var out = [], re = new RegExp(NUM + "(?!\\d|[.,]\\d)\\s*(triệu|tr|củ|nghìn|ngàn|ngan|nghin|k|trăm|đồng|đ|vnd)?(?:\\s+" + NUM + "(?!\\d|[.,]\\d)(?!\\s*(?:km|lít|lit|cây|ki lô|giờ|h\\b)))?", "gi"), m;
-    while ((m = re.exec(t))) {
-      var v = toNum(m[1]), unit = (m[2] || "").toLowerCase(), tail = m[3];
-      if (unit === "triệu" || unit === "tr" || unit === "củ") {
-        v *= 1e6;
-        if (tail) {                                   // "1 triệu 2" = 1,2 triệu · "1 triệu 250" = 1,25 triệu
-          var tn = toNum(tail), digits = String(tail).replace(/\D/g, "").length;
-          var rest = t.slice(m.index + m[0].length);
-          if (/^\s*(nghìn|ngàn|k)/i.test(rest)) v += tn * 1000;
-          else v += tn * Math.pow(10, 6 - Math.max(1, digits));
-        }
-      } else if (unit === "nghìn" || unit === "ngàn" || unit === "ngan" || unit === "nghin" || unit === "k") {
-        v *= 1000;
-      } else if (unit === "trăm") {
-        v *= 100;
-      } else if (!unit) {
-        if (v < 1000) { re.lastIndex = m.index + m[1].length; continue; }   // số nhỏ không đơn vị → không phải tiền
+    var mt = maskNonMoney(t), out = [];
+    var re = new RegExp("(\\d+(?:[.,]\\d+)*)\\s*(" + UNIT_W + ")?(?![a-zà-ỹ])(\\s*(rưỡi|rưởi))?", "gi"), m, run = null;
+    function flush() {
+      if (!run) return;
+      var raw = t.slice(run.i, run.end).trim(), after = t.slice(run.end).replace(/^\s+/, ""), cur = null;
+      for (var k = 0; k < CUR.length; k++) if (CUR[k][1].test(after)) { cur = CUR[k][0]; break; }
+      if (cur) {
+        // ngoại tệ: giữ số gốc, không nhân đơn vị VND
+        var n = /^\d{1,3}([.,]\d{3})+$/.test(raw) ? +raw.replace(/[.,]/g, "") : /^\d+([.,]\d{1,2})?$/.test(raw) ? +raw.replace(",", ".") : NaN;
+        var um = new RegExp("^(\\d+(?:[.,]\\d+)?)\\s*(nghìn|ngàn|k|triệu|tr)$", "i").exec(raw);
+        if (um) n = +um[1].replace(",", ".") * (/^(triệu|tr)$/i.test(um[2]) ? 1e6 : 1e3);
+        out.push(isNaN(n) ? { v: null, i: run.i, end: run.end, raw: raw, cur: cur, err: "Chưa rõ số " + cur + " “" + raw + "”" } : { v: n, i: run.i, end: run.end, raw: raw, cur: cur });
+      } else if (run.unit || run.big) {
+        var r = QG.parseAmount(raw);
+        out.push(r.ok ? { v: r.v, i: run.i, end: run.end, raw: raw } : { v: null, i: run.i, end: run.end, raw: raw, err: r.msg });
       }
-      out.push({ v: Math.round(v), i: m.index, end: m.index + m[0].length, unit: unit });
-      if (tail && !(unit === "triệu" || unit === "tr" || unit === "củ" || /nghìn|ngàn|k/.test(unit))) re.lastIndex = m.index + m[1].length;
+      run = null;
     }
+    while ((m = re.exec(mt))) {
+      if (!m[0].trim()) { re.lastIndex++; continue; }
+      var i = m.index, end = i + m[0].replace(/\s+$/, "").length, unit = !!m[2] || !!m[3];
+      var gap = run ? mt.slice(run.end, i) : "";
+      if (run && /^\s*$/.test(gap) && (run.unit) && !run.closed) {      // nối "1 tỷ 200 triệu", "1 triệu 2"
+        run.end = end; if (!unit) run.closed = true; run.unit = run.unit || unit; continue;
+      }
+      flush();
+      var digits = m[1].replace(/\D/g, "");
+      run = { i: i, end: end, unit: unit, big: !unit && (/^\d{1,3}([.,]\d{3})+$/.test(m[1]) || digits.length >= 4), closed: false };
+    }
+    flush();
     return out;
   }
 
@@ -52,7 +77,7 @@
   }
 
   /* ---------------- ngày & giờ ---------------- */
-  function findDate(t, now) {
+  function findDate(t, now, past) {
     now = now || QG.today();
     var y = now.getFullYear(), m, d = null;
     var s = QG.norm(t);
@@ -67,17 +92,24 @@
     if (!d && /\btuan sau\b|\btuan toi\b/.test(s)) d = QG.addDays(now, 7);
     if ((m = /ngay (\d{1,2}) thang (\d{1,2})(?: nam (\d{4}))?/.exec(s)) || (m = /\b(\d{1,2})\s*\/\s*(\d{1,2})(?:\s*\/\s*(\d{4}))?\b/.exec(s))) {
       var dd = +m[1], mm = +m[2], yy = m[3] ? +m[3] : y;
-      if (dd >= 1 && dd <= 31 && mm >= 1 && mm <= 12) {
-        d = new Date(yy, mm - 1, dd);
-        if (!m[3] && d < now) d = new Date(yy + 1, mm - 1, dd);
+      if (yy < 100) yy += 2000;
+      d = new Date(yy, mm - 1, dd);
+      if (!(mm >= 1 && mm <= 12 && dd >= 1 && d.getMonth() === mm - 1 && d.getDate() === dd)) return { bad: dd + "/" + mm + (m[3] ? "/" + m[3] : "") };   // 31/02 không có thật – không tự đổi
+      if (!m[3]) {
+        // khoản tiền: không nói năm thì là lần gần nhất đã qua; việc cần nhắc: lần sắp tới
+        if (past && d > now) d = new Date(yy - 1, mm - 1, dd);
+        if (!past && d < now) d = new Date(yy + 1, mm - 1, dd);
       }
     } else if ((m = /ngay (\d{1,2}) thang (sau|toi)/.exec(s))) {
       d = new Date(y, now.getMonth() + 1, +m[1]);
     } else if (!d && /\bthang sau\b|\bthang toi\b/.test(s)) {
       d = QG.addMonths(now, 1);
     } else if (!d && (m = /\bngay (\d{1,2})\b/.exec(s))) {
-      d = new Date(y, now.getMonth(), +m[1]);
-      if (d < now) d = new Date(y, now.getMonth() + 1, +m[1]);
+      var dn = +m[1], mo = now.getMonth();
+      if (past && dn > now.getDate()) mo--;
+      if (!past && dn < now.getDate()) mo++;
+      d = new Date(y, mo, dn);
+      if (dn < 1 || d.getDate() !== dn) return { bad: "ngày " + dn };
     }
     return d;
   }
@@ -109,14 +141,16 @@
   function guessCat(D, t, assetType) {
     var s = QG.norm(t), best = null;
     // danh mục người dùng tự thêm: khớp theo tên
-    D.cats.forEach(function (c) { var n = QG.norm(c.name); if (n.length >= 3 && s.indexOf(n) >= 0 && (!best || n.length > QG.norm(best.name).length)) best = c; });
+    var sw = " " + s.replace(/[,.!?]/g, " ") + " ";
+    D.cats.forEach(function (c) { var n = QG.norm(c.name); if (n.length >= 3 && sw.indexOf(" " + n + " ") >= 0 && (!best || n.length > QG.norm(best.name).length)) best = c; });
     if (best) return best;
     for (var i = 0; i < KEYS.length; i++) {
       var words = KEYS[i][0].split("|");
       for (var j = 0; j < words.length; j++) {
-        // từ ngắn (võ, gas…) so cả dấu để "vợ" không khớp nhầm "võ"
-        var w = words[j], hay = QG.norm(w).length <= 3 ? " " + String(t).toLowerCase().replace(/[,.!?]/g, " ") + " " : " " + s.replace(/[,.!?]/g, " ") + " ";
-        if (hay.indexOf(" " + (QG.norm(w).length <= 3 ? w.toLowerCase() : QG.norm(w)) + " ") >= 0) {
+        // câu có dấu (giọng nói Google luôn có dấu) → so cả dấu: "vợ" ≠ "võ", "cho khách" ≠ "tiền chợ"; câu gõ không dấu mới so bỏ dấu
+        var w = words[j], acc = QG.norm(t) !== String(t).toLowerCase();
+        var hay = acc ? " " + String(t).toLowerCase().replace(/[,.!?]/g, " ") + " " : " " + s.replace(/[,.!?]/g, " ") + " ";
+        if (hay.indexOf(" " + (acc ? w.toLowerCase() : QG.norm(w)) + " ") >= 0) {
           var name = KEYS[i][1];
           var cands = D.cats.filter(function (c) { return c.name === name; });
           if (cands.length > 1 && assetType) {
@@ -157,11 +191,22 @@
     [/(^ban\b|\bban duoc\b|\btien ban\b|\bthanh ly\b)/, "dotxuat", "income"],
     [/\b(trung so|trung xo|xo so|vietlott|trung thuong|duoc cho|duoc tang|duoc bieu|duoc mung|tien lai|lai tiet kiem|co tuc|nhan duoc|duoc tien|co tien|thu nhap|thu duoc|tien ve)\b/, "dotxuat", "income"]
   ];
+  // Thu chắc chắn (kiểm trước, kể cả khi có chữ "thuê", "trả"): "cho thuê nhà", "được trả lương", "khách trả tiền"
+  var INC_STRONG = [
+    [/\b(duoc hoan|nhan hoan|duoc tra lai tien|duoc refund)\b/, "khac", "refund"],
+    [/\b(duoc tra luong|nhan luong|lanh luong|linh luong|luong ve)\b/, "luong", "income"],
+    [/\b(cho thue|thu tien thue|thu tien phong|thu tien nha|tien phong tro|tien nha tro)\b/, "thue", "income"],
+    [/\b(khach tra|khach chuyen|khach thanh toan|thu tien khach|thu no|duoc tra tien|nguoi ta tra)\b/, "them", "income"]
+  ];
+  // Chi chắc chắn: tiền đi ra (kể cả "hoàn tiền cho khách", "trả lương giúp việc")
+  var EXP_OUT = /\b(hoan (tien |lai )?cho|tra lai (tien )?cho|refund cho|tra luong|tra tien|dong tien|cho vay|cho muon|li xi cho|mat tien|ton tien)\b/;
+  var NEG = /\b(khong|chua|chang|cha|ko|k)\s+(duoc\s+)?(nhan|co|lanh|linh|ve|tra)\b/;
   function incomeOf(t) {
     var s = QG.norm(t).replace(/[,.!?]/g, " ").replace(/\s+/g, " ").trim();
-    if (/\b(hoan tien|duoc hoan|hoan lai)\b/.test(s)) return { g: "khac", ikind: "refund" };
-    if (EXP_START.test(s) || EXP_ANY.test(s)) return null;
-    for (var i = 0; i < INC_KEYS.length; i++) if (INC_KEYS[i][0].test(s)) return { g: INC_KEYS[i][1], ikind: INC_KEYS[i][2] };
+    if (NEG.test(s)) return { neg: true };                       // "không nhận lương" → không tạo khoản thu
+    for (var i = 0; i < INC_STRONG.length; i++) if (INC_STRONG[i][0].test(s)) return { g: INC_STRONG[i][1], ikind: INC_STRONG[i][2] };
+    if (EXP_OUT.test(s) || EXP_START.test(s) || EXP_ANY.test(s)) return null;
+    for (var j = 0; j < INC_KEYS.length; j++) if (INC_KEYS[j][0].test(s)) return { g: INC_KEYS[j][1], ikind: INC_KEYS[j][2] };
     return null;                                           // không rõ → mặc định là CHI (đa số trường hợp)
   }
   /** Cụm từ còn lại sau khi bỏ số tiền, ngày, từ đệm – dùng làm tên loại chi mới / nguồn thu */
@@ -186,30 +231,39 @@
         .replace(/\b(vào\s+)?(ngày\s+\d{1,2}(\s+tháng\s+(\d{1,2}|sau|tới))?(\s+năm\s+\d{4})?|\d{1,2}\/\d{1,2}(\/\d{4})?|hôm nay|ngày mai|ngày kia|ngày mốt|tuần sau|tuần tới|tháng sau|tháng tới|\d+\s+(ngày|tuần|tháng)\s+nữa|mai)\b/gi, "")
         .replace(/\s{2,}/g, " ").replace(/[,.\s]+$/, "").trim();
       if (title) title = title.charAt(0).toUpperCase() + title.slice(1);
-      return { kind: "rem", title: title || "Việc cần làm", due: findDate(t, now), time: findTime(t), asset: asset ? asset.id : "" };
+      var rd = findDate(t, now, false), rbad = "";
+      if (rd && rd.bad) { rbad = rd.bad; rd = null; }
+      return { kind: "rem", title: title || "Việc cần làm", due: rd, badDate: rbad, time: findTime(t), asset: asset ? asset.id : "" };
     }
     var km = findKm(t), liters = findLiters(t);
     var ms = moneys(t).filter(function (m) { return !(km && m.i >= km.i && m.i < km.end); });
-    var price = null, amt = null;
+    var price = null, amt = null, fx = null, amtErr = "";
     ms.forEach(function (m) {
       var after = QG.norm(t.slice(m.end, m.end + 14)), before = QG.norm(t.slice(Math.max(0, m.i - 10), m.i));
-      if (/^\s*(mot|1|\/)\s*(lit)/.test(after) || /gia\s*$/.test(before) || /(lit|lít)\s*$/.test(before)) { if (!price) price = m.v; }
-      else if (amt == null) amt = m.v;
+      if (m.err) { if (!amtErr && amt == null && !fx) amtErr = m.err; return; }
+      if (/^\s*(mot|1|\/)\s*(lit)/.test(after) || /gia( xang| dau)?\s*$/.test(before)) { if (!price) price = m.v; }
+      else if (m.cur) { if (!fx && amt == null) fx = { cur: m.cur, amt: m.v }; }
+      else if (amt == null && !fx) amt = m.v;
     });
+    if (amt != null || fx) amtErr = "";
+    var dt = findDate(t, now, true), badDate = "";
+    if (dt && dt.bad) { badDate = dt.bad; dt = null; }
     var inc = incomeOf(t);
-    if (inc) {
+    if (inc && !inc.neg) {
       var src = phrase(t), ns = QG.norm(src);
-      if (/^(luong|thuong|hoan|luong thang|tet)$/.test(ns) || inc.ikind !== "income") src = "";
-      return { kind: "inc", amt: amt || (ms[0] ? ms[0].v : null), g: inc.g, ikind: inc.ikind, src: src, date: findDate(t, now), text: t };
+      if (/^(luong|thuong|hoan|luong thang|tet|cho thue|thue)$/.test(ns) || inc.ikind !== "income") src = "";
+      return { kind: "inc", amt: amt, fx: fx, amtErr: amtErr, g: inc.g, ikind: inc.ikind, src: src, date: dt, badDate: badDate, text: t };
     }
     var cat = guessCat(D, t, asset ? asset.type : "");
-    var o = { kind: "exp", amt: amt, cat: cat ? cat.id : "", asset: asset ? asset.id : "", date: findDate(t, now), odo: km ? km.v : null,
-      price: price, liters: liters ? liters.v : null, text: t };
+    var o = { kind: "exp", amt: amt, fx: fx, amtErr: amtErr, cat: cat ? cat.id : "", asset: asset ? asset.id : "", date: dt, badDate: badDate, odo: km ? km.v : null,
+      price: price, liters: liters ? liters.v : null, text: t, neg: !!(inc && inc.neg) };
+    var sn = QG.norm(t);
+    o.sure = !!cat || EXP_OUT.test(sn) || EXP_START.test(sn) || EXP_ANY.test(sn);       // chắc là khoản chi (không chỉ là mặc định)
     if (cat && cat.fuel) {
       if (!o.price && o.amt && o.liters) o.price = Math.round(o.amt / o.liters);
       if (!o.amt && o.price && o.liters) o.amt = Math.round(o.price * o.liters);
     }
-    if (!cat) o.newCat = phrase(t);                         // chưa có loại phù hợp → gợi ý thêm loại mới theo lời nói
+    if (!cat && !o.neg) o.newCat = phrase(t);                         // chưa có loại phù hợp → gợi ý thêm loại mới theo lời nói
     return o;
   }
 
