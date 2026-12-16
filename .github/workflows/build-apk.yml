@@ -26,6 +26,7 @@ jobs:
         run: gradle assembleDebug --no-daemon
 
       - name: Upload artifact
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: QuanGia-apk
@@ -42,3 +43,15 @@ jobs:
           git log -1 --pretty=%B | grep -v -e '^Co-Authored-By' -e '^Claude-Session' | sed '/^$/d' > notes.txt
           gh release view "v$VER" >/dev/null 2>&1 || gh release create "v$VER" --title "Quản Gia $VER" --notes-file notes.txt
           gh release upload "v$VER" QuanGia.apk --clobber
+
+      # Nhánh rc/*: bản kiểm thử RIÊNG – chỉ tạo bản nháp (draft), chủ kho mới thấy; không phát hành công khai, app không tự cập nhật lên bản này
+      - name: Draft release (rc – chỉ chủ kho thấy)
+        if: startsWith(github.ref, 'refs/heads/rc/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(grep versionName app/build.gradle | sed 's/.*"\(.*\)".*/\1/')
+          cp app/build/outputs/apk/debug/app-debug.apk "QuanGia-$VER.apk"
+          git log -1 --pretty=%B | grep -v -e '^Co-Authored-By' -e '^Claude-Session' | sed '/^$/d' > notes.txt
+          gh release view "v$VER" >/dev/null 2>&1 || gh release create "v$VER" --draft --target "$GITHUB_SHA" --title "Quản Gia $VER (bản kiểm thử – chưa phát hành)" --notes-file notes.txt
+          gh release upload "v$VER" "QuanGia-$VER.apk" --clobber
