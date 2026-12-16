@@ -125,6 +125,7 @@
 
   /* ---------------- danh mục theo từ khóa ---------------- */
   var KEYS = [
+    ["đám cưới|quà cưới|mừng cưới|đám giỗ|đám ma|phúng điếu|đám hỏi|đầy tháng|thôi nôi", "Hiếu hỉ"],
     ["xăng|dầu|đổ xăng|đổ dầu", "Xăng/Dầu"], ["thay nhớt|bảo dưỡng|bảo trì xe", "Bảo dưỡng"], ["gửi xe|giữ xe", "Gửi xe"], ["rửa xe", "Rửa xe"],
     ["đăng kiểm", "Đăng kiểm"], ["phí đường bộ", "Phí đường bộ"], ["bảo hiểm", "Bảo hiểm"], ["phụ tùng|thay lốp|vỏ xe|bình ắc quy", "Phụ tùng"],
     ["tiền điện|điện tháng|hóa đơn điện", "Điện"], ["tiền nước|nước tháng", "Nước"], ["internet|wifi|mạng nhà|cáp quang", "Internet"],
@@ -162,6 +163,52 @@
       }
     }
     return null;
+  }
+
+  /** Gợi ý các loại chi liên quan tới lời nói (xếp theo điểm) để chọn nhanh – không tự chọn thay người dùng */
+  var GROUP_HINT = {
+    hoc: ["con", "bé", "cháu", "học", "trường", "lớp", "đồ chơi", "sữa", "bỉm", "tã", "sách"],
+    xe: ["xe", "xăng", "ô tô", "oto", "xe máy", "lốp", "nhớt", "garage", "gara"],
+    nha: ["nhà", "điện", "nước", "phòng", "căn hộ", "chung cư"],
+    tb: ["máy", "tivi", "tủ lạnh", "điều hòa", "máy lạnh", "laptop", "điện thoại", "máy giặt"],
+    sinh: ["ăn", "uống", "chợ", "siêu thị", "đồ dùng", "quà", "đám", "cưới", "thuốc", "cà phê", "quần áo", "giày"],
+    dv: ["gói", "tháng", "thuê bao", "đăng ký", "app"],
+    lon: ["mua nhà", "mua đất", "mua xe", "nội thất", "trước bạ"],
+    khac: []
+  };
+  var STOPW = { "tien": 1, "mua": 1, "tra": 1, "cho": 1, "cua": 1, "va": 1, "phi": 1, "khac": 0 };
+  function suggest(D, t, n) {
+    var acc = QG.norm(t) !== String(t).toLowerCase(), low = " " + String(t).toLowerCase().replace(/[,.!?“”"]/g, " ").replace(/\s+/g, " ") + " ";
+    var hay = acc ? low : " " + QG.norm(t).replace(/[,.!?]/g, " ") + " ", cmp = function (w) { return acc ? w.toLowerCase() : QG.norm(w); };
+    var sc = {}, add = function (c, v) { if (!c || c.hidden) return; sc[c.id] = (sc[c.id] || 0) + v; }, gh = {};
+    D.cats.forEach(function (c) {
+      if (c.hidden) return;
+      var nm = cmp(c.name);
+      if (nm.length >= 2 && hay.indexOf(" " + nm + " ") >= 0) add(c, 10 + nm.length / 10);
+      var ws = nm.split(/[\s,\/–-]+/).filter(function (w) { return w.length >= 2 && !STOPW[QG.norm(w)]; }), hit = 0;
+      ws.forEach(function (w) { if (hay.indexOf(" " + w + " ") >= 0) hit++; });
+      if (hit && ws.length) add(c, 4 * hit / ws.length);
+    });
+    Object.keys(GROUP_HINT).forEach(function (g) { GROUP_HINT[g].forEach(function (w) { if (hay.indexOf(" " + cmp(w) + " ") >= 0) gh[g] = (gh[g] || 0) + 1; }); });
+    KEYS.forEach(function (k) {
+      k[0].split("|").forEach(function (w) {
+        if (hay.indexOf(" " + cmp(w) + " ") >= 0) D.cats.forEach(function (c) { if (c.name === k[1]) add(c, 8); });
+      });
+    });
+    var recent = {}; D.exps.slice(-80).forEach(function (e) { recent[e.cat] = (recent[e.cat] || 0) + 1; });
+    // khớp trực tiếp (tên loại / từ khóa) xếp trước
+    var ids = Object.keys(sc).filter(function (id) { return sc[id] >= 2; });
+    ids.forEach(function (id) { var c = QG.byId(D.cats, id); if (c && gh[c.g]) sc[id] += gh[c.g]; });      // "sửa máy lạnh": Sửa chữa (Thiết bị) trước Sửa chữa (Xe)
+    ids.sort(function (x, y) { return (sc[y] + (recent[y] || 0) / 100) - (sc[x] + (recent[x] || 0) / 100); });
+    var seen = {}, out = [];
+    ids.forEach(function (id) { var c = QG.byId(D.cats, id); if (!c || seen[c.id]) return; seen[c.id] = 1; out.push({ cat: c, score: Math.round(sc[id] * 10) / 10 }); });
+    // khớp theo nhóm (con, nhà, xe…): mỗi nhóm chỉ gợi 1 loại hay dùng nhất của nhóm đó
+    Object.keys(gh).sort(function (x, y) { return gh[y] - gh[x]; }).forEach(function (g) {
+      if (out.some(function (o) { return o.cat.g === g; })) return;
+      var cs = D.cats.filter(function (c) { return c.g === g && !c.hidden; }).sort(function (x, y) { return (recent[y.id] || 0) - (recent[x.id] || 0); });
+      if (cs[0]) out.push({ cat: cs[0], score: gh[g], byGroup: true });
+    });
+    return out.slice(0, n || 4);
   }
 
   function guessAsset(D, t) {
@@ -225,6 +272,13 @@
     var t = String(text || "").trim();
     var s = QG.norm(t);
     var asset = guessAsset(D, t);
+    // ghi chú: "ghi chú …", "ghi nhớ …", "note …", "lưu ý …", "ghi lại …"
+    if (/^(ghi chu|ghi nho|ghi lai|luu y|note|memo)\b/.test(s)) {
+      var body = t.replace(/^(ghi chú|ghi nhớ|ghi lại|lưu ý|note|memo)\s*(là|rằng|:)?\s*/i, "").trim();
+      var nd = findDate(t, now, false), nbad = "";
+      if (nd && nd.bad) { nbad = nd.bad; nd = null; }
+      return { kind: "note", text: body ? body.charAt(0).toUpperCase() + body.slice(1) : "", due: nd, time: findTime(t), badDate: nbad };
+    }
     if (/^(nhac|nho|hen|dat lich|len lich)\b/.test(s)) {
       var title = t.replace(/^(nhắc|nhớ|hẹn|đặt lịch|lên lịch)\s*(anh|em|tôi|mình|chị|nhé)?\s*/i, "");
       title = title.replace(/\b(vào\s+)?(lúc\s+)?\d{1,2}\s*(giờ|h)(\s*\d{1,2})?\s*(phút)?\s*(sáng|trưa|chiều|tối|đêm)?/i, "")
@@ -267,6 +321,6 @@
     return o;
   }
 
-  root.QGVoice = { parse: parse, incomeOf: incomeOf, phrase: phrase, moneys: moneys, findDate: findDate, findTime: findTime, findKm: findKm, guessCat: guessCat };
+  root.QGVoice = { parse: parse, incomeOf: incomeOf, phrase: phrase, suggest: suggest, moneys: moneys, findDate: findDate, findTime: findTime, findKm: findKm, guessCat: guessCat };
   if (typeof module !== "undefined") module.exports = root.QGVoice;
 })(typeof window !== "undefined" ? window : globalThis);

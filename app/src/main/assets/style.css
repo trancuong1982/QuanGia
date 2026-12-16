@@ -447,3 +447,14 @@ body.dark #micfab{background:#409CFF}
 .heard .link{padding:2px 0}
 .chip.vcat{align-self:flex-start;margin-top:2px}
 #toast{bottom:calc(152px + env(safe-area-inset-bottom))}
+.vsug{gap:6px}.vsug .chip{flex-direction:column;align-items:flex-start;line-height:1.2;padding:6px 12px;min-height:44px}
+.vsug .chip .gnm{font-size:11px;color:var(--tx2);font-weight:500}
+.budc{display:flex;flex-direction:column;gap:8px;width:100%;text-align:left;border:0;color:inherit}
+/* ghi chú */
+.item.note{align-items:flex-start}.item.note .grow.plain{text-align:left;border:0;background:none;color:inherit;padding:0}
+.item.note.done .t{color:var(--tx2);text-decoration:line-through}
+.chk{flex-shrink:0;width:28px;height:28px;border-radius:50%;border:2px solid var(--tx2);background:none;display:flex;align-items:center;justify-content:center;color:#fff;position:relative;margin-top:2px}
+.chk::after{content:"";position:absolute;inset:-10px}
+.chk.on{background:var(--pri);border-color:var(--pri)}
+textarea.in{resize:vertical;min-height:110px;line-height:1.5;font:inherit}
+.seg.seg4 button{font-size:14px;padding-left:4px;padding-right:4px;letter-spacing:-.1px}
