@@ -23,6 +23,11 @@
     if (!D.set) D.set = {};
     if (!Array.isArray(D.set.catGone)) D.set.catGone = [];
     if (window.QB) QB.ensure(D);                                      // dữ liệu kinh doanh (mặc định TẮT khi nâng cấp)
+    D.trips.forEach(function (t) { (t.plans || []).forEach(function (x) {      // 2.9 → 2.9.1: 1 khoản dự kiến ↔ nhiều lần trả (liên kết nằm trên khoản chi)
+      if (!x.exp) return;
+      var e = QG.byId(D.exps, x.exp); if (e && !e.plan) { e.plan = x.id; x.done = true; }   // 2.9 đã coi là trả xong → giữ nguyên
+      delete x.exp;
+    }); });
     // dữ liệu cũ: bổ sung các loại mặc định mới (Mua sắm lớn) – không đổi mã loại đã có
     QG.DEF_CATS.forEach(function (c, i) {
       if (D.cats.some(function (x) { return x.g === c[0] && x.name === c[1]; })) return;
@@ -1189,7 +1194,7 @@
     var tot = tripTotal(t), st = tripState(t), n = tripExps(t).length, d = tripDays(t);
     var h = '<button class="tripc" data-a="openTrip" data-v="' + t.id + '"><div class="row" style="gap:12px;width:100%">' + tripTile(t) + '<div class="grow" style="min-width:0"><div class="t ell">' + esc(t.name) +
       '</div><div class="s">' + esc(tripKind(t)[0] + " · " + tripDates(t) + " · " + d + " ngày") + '</div></div>' + (st === "now" ? badge("green", "Đang diễn ra") : st === "soon" ? badge("amber", "Sắp tới") : "") + "</div>";
-    h += '<div class="row between" style="width:100%;align-items:flex-end"><div><div class="tiny muted">Tổng cả chuyến · ' + n + ' khoản</div><div class="tv">' + money(tot) + '</div></div><div class="tiny muted" style="text-align:right">TB/ngày<br><b style="color:var(--tx);font-size:14px">' + money(Math.round(tot / d)) + "</b></div></div>";
+    h += '<div class="row between" style="width:100%;align-items:flex-end"><div><div class="tiny muted">Tổng cả chuyến · ' + n + ' khoản</div><div class="tv">' + money(tot) + '</div></div><div class="tiny muted" style="text-align:right">TB/ngày<br><b style="color:var(--tx);font-size:14px">' + (d > 0 ? money(Math.round(tot / d)) : "—") + "</b></div></div>";
     if (+t.budget) {
       var bl = budgetLine(tot, +t.budget);
       h += '<div style="width:100%"><div class="bar' + (bl.lv === "green" ? "" : " " + bl.lv) + '"><i style="width:' + Math.min(100, bl.pc) + '%"></i></div><div class="tiny' + (bl.over ? "" : " muted") + '" style="margin-top:4px' + (bl.over ? ";color:var(--red);font-weight:600" : "") + '">' + bl.text + " · ngân sách " + money(+t.budget) + "</div></div>";
@@ -1315,8 +1320,10 @@
   PAGES.trip = function (p) {
     var t = QG.byId(D.trips || [], p.id);
     if (!t) return layer("Không tìm thấy", "", '<div class="empty">Chuyến / dự án đã bị xóa.</div>');
-    var es = tripExps(t).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (b.ts || 0) - (a.ts || 0); });
-    var tot = 0; es.forEach(function (e) { tot += +e.amt; });
+    var all = tripExps(t).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (b.ts || 0) - (a.ts || 0); });
+    // cùng nguồn số với thẻ chuyến, ngân sách và sổ tháng: khoản ghi ngày chưa tới KHÔNG phải tiền đã trả → Cần rà soát
+    var es = all.filter(function (e) { return !QG.isFuture(e); }), rev = all.filter(function (e) { return QG.isFuture(e); });
+    var tot = tripTotal(t);
     var d = tripDays(t), st = tripState(t), k = tripKind(t);
     var h = '<div class="row" style="gap:14px">' + tripTile(t, true) + '<div class="grow" style="min-width:0"><div style="font-size:22px;font-weight:700;line-height:1.25">' + esc(t.name) + '</div><div class="small muted">' + esc(k[0] + " · " + tripDates(t) + " · " + d + " ngày") + "</div></div></div>";
     if (st === "now" && t.from) h += '<div class="info">' + ico("pin", 16) + " Đang diễn ra – ngày " + (QG.daysBetween(QG.parseD(t.from), QG.today()) + 1) + (t.to ? "/" + d : "") + (t.auto !== false ? ". Khoản ghi hôm nay tự gắn vào chuyến này." : "") + "</div>";
@@ -1324,19 +1331,24 @@
     var pend = tripPending(t), pendV = pend.reduce(function (a, x) { return a + (+x.amt || 0); }, 0), bud = +t.budget || 0, left = bud - tot - pendV;
     h += '<div class="stats3 tsum">' + [["Đã trả", money(tot), ""], ["Dự kiến còn trả", money(pendV), pend.length ? pend.length + " khoản chờ" : "không có"], ["Ngân sách còn lại", bud ? (left < 0 ? "−" + money(-left) : money(left)) : "—", bud ? (left < 0 ? "vượt nếu trả hết dự kiến" : "sau khi trả hết dự kiến") : "chưa đặt ngân sách"]].map(function (x, i) {
       return '<div class="stat"><div class="tiny muted">' + x[0] + '</div><div class="sv fitw' + (i === 2 && bud && left < 0 ? " neg" : "") + '">' + x[1] + '</div><div class="tiny muted">' + esc(x[2]) + "</div></div>";
-    }).join("") + '</div><div class="tiny muted" style="padding:0 4px;margin-top:-6px">' + es.length + " khoản đã trả · trung bình " + money(Math.round(tot / d)) + " / ngày</div>";
+    }).join("") + '</div><div class="tiny muted" style="padding:0 4px;margin-top:-6px">' + es.length + " khoản đã trả" + (d > 0 ? " · trung bình " + money(Math.round(tot / d)) + " / ngày" : "") + (bud && pendV ? " · Ngân sách còn lại đã trừ cả " + money(pendV) + " dự kiến" : "") + "</div>";
+    if (rev.length) h += '<div class="warn">' + ico("info", 18) + " Cần rà soát: " + rev.length + " khoản ghi ngày chưa tới (" + money(rev.reduce(function (a, e) { return a + (+e.amt || 0); }, 0)) + ") – chưa tính là đã trả. " + rev.map(function (e) { return '<button class="link" data-a="editExp" data-v="' + e.id + '">' + esc(QG.catOf(D, e.cat).name) + " " + QG.dmy(e.date) + "</button>"; }).join(" · ") + "</div>";
     // khoản dự kiến: chờ trả → bấm Ghi đã trả để thành khoản chi thật (giữ ngày thực trả)
     var paidPl = (t.plans || []).filter(planPaid);
     h += '<div class="row between" style="padding:0 4px"><div class="cap" style="margin:0">Khoản dự kiến chờ trả</div><button class="link" data-a="planNew" data-v="' + t.id + '">+ Thêm</button></div>';
     h += pend.length ? '<div class="list">' + pend.map(function (x) {
       var dd = x.due ? QG.daysBetween(QG.today(), QG.parseD(x.due)) : null;
-      return '<div class="item pay"><button class="grow plain" data-a="planEdit" data-v="' + x.id + '">' + tile("clock", "#A05A00") + '<div class="grow"><div class="t">' + esc(x.name) + '</div><div class="s">Dự kiến ' + money(+x.amt || 0) + (x.due ? ' · <span class="lv-' + (dd < 0 ? "red" : dd <= 7 ? "amber" : "green") + '">' + (dd < 0 ? "quá hạn " + (-dd) + " ngày" : "hạn " + QG.dmy(x.due)) + "</span>" : "") + ' · <i>chưa tính vào đã trả</i></div></div></button><button class="btn sm" data-a="planPay" data-v="' + x.id + '">Ghi đã trả</button></div>';
+      var pdx = planPaidAmt(x);
+      return '<div class="item pay"><button class="grow plain" data-a="planEdit" data-v="' + x.id + '">' + tile("clock", "#A05A00") + '<div class="grow"><div class="t">' + esc(x.name) + '</div><div class="s">' + (pdx ? "Đã trả " + money(pdx) + " · <b>còn " + money(planLeft(x)) + "</b> / dự kiến " + money(+x.amt || 0) : "Dự kiến " + money(+x.amt || 0)) + (x.due ? ' · <span class="lv-' + (dd < 0 ? "red" : dd <= 7 ? "amber" : "green") + '">' + (dd < 0 ? "quá hạn " + (-dd) + " ngày" : "hạn " + QG.dmy(x.due)) + "</span>" : "") + ' · <i>chưa tính vào đã trả</i></div></div></button><button class="btn sm" data-a="planPay" data-v="' + x.id + '">Ghi đã trả</button></div>';
     }).join("") + "</div>" : '<div class="tiny muted" style="padding:0 4px">Chưa có khoản dự kiến. Thêm vé, phòng, tiền cọc… để biết còn phải trả bao nhiêu.</div>';
-    if (paidPl.length) h += '<div class="tiny muted" style="padding:0 4px">Đã trả theo dự kiến: ' + paidPl.map(function (x) { var e = QG.byId(D.exps, x.exp); return '<button class="link" data-a="editExp" data-v="' + x.exp + '">' + esc(x.name) + " " + QG.fmtShort(+e.amt) + " (" + QG.dm(e.date) + ")</button>"; }).join(" · ") + "</div>";
+    if (paidPl.length) h += '<div class="tiny muted" style="padding:0 4px">Đã trả xong: ' + paidPl.map(function (x) {
+      var pd = planPaidAmt(x);
+      return '<button class="link" data-a="planEdit" data-v="' + x.id + '">' + esc(x.name) + " " + QG.fmtShort(pd) + (pd < (+x.amt || 0) ? " (đủ theo số thực tế, dự kiến " + QG.fmtShort(+x.amt) + ")" : "") + "</button>";
+    }).join(" · ") + "</div>";
     if (+t.budget) {
       var bl = budgetLine(tot, +t.budget);
       h += '<div class="card" style="display:flex;flex-direction:column;gap:8px"><div class="row between"><b>Ngân sách ' + money(+t.budget) + "</b>" + badge(bl.lv, bl.over ? "Vượt" : bl.pc + "%") + '</div><div class="bar' + (bl.lv === "green" ? "" : " " + bl.lv) + '"><i style="width:' + Math.min(100, bl.pc) + '%"></i></div><div class="small' + (bl.over ? '" style="color:var(--red);font-weight:600' : " muted") + '">' +
-        bl.text + (st === "now" && t.to ? " · còn " + (QG.daysBetween(QG.today(), QG.parseD(t.to)) + 1) + " ngày" : "") + "</div></div>";
+        bl.text + " (chỉ tính tiền đã trả" + (pendV ? ", chưa trừ " + money(pendV) + " dự kiến" : "") + ")" + (st === "now" && t.to ? " · còn " + (QG.daysBetween(QG.today(), QG.parseD(t.to)) + 1) + " ngày" : "") + "</div></div>";
     }
     var tbs = (D.budgets || []).filter(function (b) { return b.trip === t.id; });
       h += '<div class="row between" style="padding:0 4px"><div class="cap" style="margin:0">Ngân sách theo loại</div><button class="link" data-a="newBud" data-v="trip" data-trip="' + t.id + '">+ Thêm</button></div>' + (tbs.length ? tbs.map(function (b) { return budRow(b); }).join("") : '<div class="tiny muted" style="padding:0 4px">Chưa có – ví dụ Ăn uống 5 triệu, Khách sạn 12 triệu cho cả chuyến.</div>');
@@ -1387,9 +1399,20 @@
     return layer(t.name, k[0], h, foot, '<button data-a="editTrip" data-v="' + t.id + '">Sửa</button>');
   };
   /* ---- Khoản dự kiến của chuyến / dự án: chưa phải tiền đã trả ---- */
-  function planPaid(x) { return !!(x.exp && QG.byId(D.exps, x.exp)); }          // khoản thực trả bị xóa → trở lại chờ trả
+  /* Số của khoản dự kiến luôn tính lại từ các khoản chi liên kết (e.plan) – sửa/xóa một lần trả là số tự đúng.
+     Khoản chi ghi ngày chưa tới KHÔNG tính là đã trả (giống sổ tháng). */
+  function planPays(x) { return D.exps.filter(function (e) { return e.plan === x.id; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }); }
+  function planPaidAmt(x) { return planPays(x).reduce(function (t, e) { return t + (QG.isFuture(e) ? 0 : +e.amt || 0); }, 0); }
+  function planLeft(x) { var pd = planPaidAmt(x); return x.done && pd > 0 ? 0 : Math.max(0, (+x.amt || 0) - pd); }
+  function planPaid(x) { return planLeft(x) === 0; }                              // đã khép: trả đủ, hoặc anh chọn "đủ theo số thực tế"
   function tripPending(t) { return (t.plans || []).filter(function (x) { return !planPaid(x); }).sort(function (a, b) { return (a.due || "9999") < (b.due || "9999") ? -1 : 1; }); }
   function planById(id) { var out = null; (D.trips || []).forEach(function (t) { (t.plans || []).forEach(function (x) { if (x.id === id) out = { t: t, x: x }; }); }); return out; }
+  function e0plan() { var t0 = top(), e = t0 && t0.p.id ? QG.byId(D.exps, t0.p.id) : null; return e && e.plan ? planById(e.plan) : null; }
+  A.planDupOpen = function (d) { closeSheet(); A.editExp({ v: d.v }); };
+  A.planDupSep = function () {
+    var p = top().p;
+    confirmBox("Ghi " + QG.fmt(p.f.amt) + "đ thành khoản chi RIÊNG (không gắn khoản dự kiến)?", "Ghi khoản riêng", function () { closeSheet(); p.planSep = true; saveExp(); });
+  };
   A.planNew = function (d) { push("plan", { trip: d.v, f: { name: "", amt: 0, due: "" } }); };
   A.planEdit = function (d) { var p = planById(d.v); if (p) push("plan", { trip: p.t.id, id: d.v, f: { name: p.x.name, amt: +p.x.amt || 0, due: p.x.due || "" } }); };
   PAGES.plan = function (p) {
@@ -1398,8 +1421,22 @@
     h += '<div class="money"><label class="lab" for="plamt">Số tiền dự kiến</label><div class="row"><input id="plamt" inputmode="numeric" data-money="amt" value="' + (f.amt ? QG.fmt(f.amt) : "") + '" placeholder="0"><span class="cur">đ</span></div></div>';
     h += '<div class="f"><label class="lab" for="pldue">Hạn trả (không bắt buộc)</label><input class="in" type="date" id="pldue" data-f="due" value="' + esc(f.due) + '"></div>';
     h += '<div class="info">Khoản dự kiến chỉ để biết còn phải trả bao nhiêu – không vào tiền đã chi. Khi trả thật, bấm “Ghi đã trả” để ghi khoản chi với ngày thực trả.</div>';
+    var px = p.id ? planById(p.id) : null;
+    if (px) {
+      var pays = planPays(px.x), pd = planPaidAmt(px.x);
+      h += '<div class="cap">Các lần trả · đã trả ' + money(pd) + " · còn " + money(planLeft(px.x)) + "</div>" + (pays.length ? '<div class="list">' + pays.map(function (e) {
+        return '<button class="item" data-a="editExp" data-v="' + e.id + '"><div class="grow"><div class="t">' + money(+e.amt) + '</div><div class="s">trả ngày ' + QG.dmy(e.date) + (QG.isFuture(e) ? " · ngày chưa tới – chưa tính" : "") + "</div></div>" + '<span class="chev">' + ico("chev", 18) + "</span></button>";
+      }).join("") + "</div>" : '<div class="tiny muted" style="padding:0 4px">Chưa trả lần nào.</div>');
+      if (pd > 0 && pd < (+px.x.amt || 0)) h += '<button class="item" data-a="planClose" data-v="' + (px.x.done ? "" : "1") + '">' + radio(!!px.x.done) + '<div class="grow"><div class="t">Đã thanh toán đủ theo số thực tế</div><div class="s">' + (px.x.done ? "Đã khép với " + money(pd) + " – chạm để mở lại chờ trả" : "Giá thực tế thấp hơn dự kiến? Chạm để khép, không còn chờ " + money(planLeft(px.x))) + "</div></div></button>";
+    }
     var foot = (p.id ? '<button class="btn danger" data-a="planDel" aria-label="Xóa">' + ico("trash") + "</button>" : '<button class="btn ghost" data-a="back">Hủy</button>') + '<button class="btn grow" data-a="planSave">Lưu khoản dự kiến</button>';
     return layer(p.id ? "Sửa khoản dự kiến" : "Thêm khoản dự kiến", t ? t.name : "", h, foot);
+  };
+  A.planClose = function (d) {
+    var p = top().p, px = planById(p.id); if (!px) return;
+    px.x.done = !!d.v;
+    if (!save()) return;
+    renderTop(false); toast(d.v ? "Đã khép “" + px.x.name + "” theo số thực tế " + QG.fmt(planPaidAmt(px.x)) + "đ" : "Mở lại: còn chờ trả " + QG.fmt(planLeft(px.x)) + "đ");
   };
   A.planSave = function () {
     var p = top().p, f = p.f, t = QG.byId(D.trips, p.trip); if (!t) return;
@@ -1416,6 +1453,7 @@
     var p = top().p;
     confirmBox("Xóa khoản dự kiến này? Khoản chi đã ghi (nếu có) vẫn giữ nguyên.", "Xóa", function () {
       var t = QG.byId(D.trips, p.trip); t.plans = (t.plans || []).filter(function (y) { return y.id !== p.id; });
+      D.exps.forEach(function (e) { if (e.plan === p.id) delete e.plan; });
       if (!save()) return; closeSheet(); pop(); toast("Đã xóa khoản dự kiến");
     });
   };
@@ -1423,7 +1461,7 @@
   A.planPay = function (d) {
     var pl = planById(d.v); if (!pl) return;
     var f = newExpDraft({ note: pl.x.name });
-    f.trip = pl.t.id; f.tripAuto = false; f.amt = +pl.x.amt || 0;
+    f.trip = pl.t.id; f.tripAuto = false; f.amt = planLeft(pl.x);
     fxDefaults(f, pl.t);
     push("exp", { f: f, planFor: pl.x.id });
   };
@@ -2387,7 +2425,15 @@
     // 6. việc đã làm nhờ khoản chi này (thay nhớt, đóng học phí…)
     // chuyến / dự án: tự gắn theo ngày (nếu anh chưa tự chọn), luôn hiện rõ để đổi
     if (f.tripAuto) { var at2 = autoTrip(f.date), was = f.trip; f.trip = at2 ? at2.id : ""; if (f.trip !== was) fxDefaults(f, at2); }
-    if (p.planFor && !editing) { var plq = planById(p.planFor); if (plq) h += '<div class="info">Ghi cho khoản dự kiến <b>“' + esc(plq.x.name) + "”</b> của " + esc(plq.t.name) + " (dự kiến " + money(+plq.x.amt || 0) + "). Ngày là ngày tiền thực trả – không phải ngày đi.</div>"; }
+    if (p.planFor && !editing && !p.planSep) {
+      var plq = planById(p.planFor);
+      if (plq) {
+        var lq = planLeft(plq.x), pdq = planPaidAmt(plq.x);
+        h += '<div class="info">Ghi cho khoản dự kiến <b>“' + esc(plq.x.name) + "”</b> của " + esc(plq.t.name) + ": dự kiến " + money(+plq.x.amt || 0) + (pdq ? " · đã trả " + money(pdq) : "") + " · <b>còn " + money(lq) + "</b>. Ngày là ngày tiền thực trả – không phải ngày đi.</div>";
+        if (lq > 0) h += '<button class="item" data-a="fset" data-k="planDone" data-v="' + (f.planDone ? "" : "1") + '">' + radio(!!f.planDone) + '<div class="grow"><div class="t">Đã thanh toán đủ theo số thực tế</div><div class="s">' + (f.planDone ? "Khép khoản dự kiến với số trả lần này – không còn chờ trả" : "Chỉ chọn khi giá thực tế thấp hơn dự kiến. Không chọn: trả thiếu thì phần còn lại vẫn chờ trả") + "</div></div></button>";
+      }
+    }
+    if (editing && e0plan()) h += '<div class="tiny muted" style="padding:0 4px">Thuộc khoản dự kiến “' + esc(e0plan().x.name) + "” – sửa / xóa khoản này thì số còn phải trả tự tính lại.</div>";
     if (f.trip || tOn) h += tripRow(f);                  // đang có chuyến trong ngày này → hiện ngay để thấy rõ
     h += buyRow2(f);
     // Form mở từ lịch vừa "Đã xong": chỉ gắn vào đúng lịch đó. Đổi nhà/xe/loại chi khác lịch → bỏ liên kết.
@@ -2554,6 +2600,17 @@
       if (!p.id && cur && f.odo < cur - 5000) return toast("Số km nhỏ hơn lần trước (" + QG.fmt(cur) + " km) – anh kiểm tra lại");
     }
     if (f.remOn && !/^\d{4}-\d{2}-\d{2}$/.test(f.remDate || defRemDate(f))) return toast("Anh chọn ngày nhắc");
+    if (p.planFor && !p.id && !p.planSep) {                     // đọc lại khoản dự kiến lúc lưu (nháp cũ / luồng khác có thể đã trả)
+      var plS = planById(p.planFor);
+      if (!plS) { p.planFor = null; return toast("Khoản dự kiến đã bị xóa – khoản chi này sẽ ghi riêng; bấm Lưu lần nữa nếu vẫn muốn ghi"); }
+      if (planPaid(plS.x)) {
+        var last = planPays(plS.x).slice(-1)[0];
+        return sheet("Khoản “" + plS.x.name + "” đã trả xong", '<div class="info">Đã ghi ' + money(planPaidAmt(plS.x)) + (last ? " (lần gần nhất " + QG.dmy(last.date) + ")" : "") + ". Lưu tiếp sẽ thành khoản chi thứ hai cho cùng việc.</div>" +
+          '<div class="list">' + (last ? '<button class="item" data-a="planDupOpen" data-v="' + last.id + '"><div class="grow"><div class="t">Mở giao dịch đã ghi</div><div class="s">Xem / sửa khoản ' + money(+last.amt) + " – không ghi thêm</div></div></button>" : "") +
+          '<button class="item" data-a="planDupSep"><div class="grow"><div class="t">Ghi khoản riêng</div><div class="s">Thêm khoản chi mới ' + money(f.amt) + ", không gắn vào khoản dự kiến</div></div></button>" +
+          'data-a="sheetClose"><div class="grow"><div class="t">Thôi/div><div class="s">Quay lại form, chưa ghi gì</div></div></button></div>');
+      }
+    }
 
     // ---- ghi vào dữ liệu (nếu lưu lỗi, save() tự trả dữ liệu về như cũ) ----
     var e = p.id ? QG.byId(D.exps, p.id) : null;
@@ -2616,7 +2673,15 @@
       }
     }
     if (p.moveFrom && p.moveFrom.t === "inc") D.incs = D.incs.filter(function (x) { return x.id !== p.moveFrom.id; });      // chuyển thu → chi: thay thế, không nhân đôi
-    if (p.planFor) { var pl = planById(p.planFor); if (pl && !planPaid(pl.x)) { pl.x.exp = e.id; msg.push("khoản dự kiến “" + pl.x.name + "” chuyển sang đã trả"); } }
+    if (p.planFor && !p.id && !p.planSep) {
+      var pl = planById(p.planFor);
+      if (pl) {
+        e.plan = pl.x.id;
+        if (f.planDone) pl.x.done = true;
+        var lf = planLeft(pl.x);
+        msg.push(lf ? "“" + pl.x.name + "” đã trả " + QG.fmt(planPaidAmt(pl.x)) + "đ · còn dự kiến " + QG.fmt(lf) + "đ" : "“" + pl.x.name + "” đã trả xong");
+      }
+    }
     p.saving = true;
     if (!save()) { p.saving = false; return; }                 // lỗi: giữ nguyên biểu mẫu để anh thử lại
     purgeFiles(p.removed);
