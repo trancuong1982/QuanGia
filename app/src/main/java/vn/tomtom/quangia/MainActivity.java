@@ -62,6 +62,7 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         Notify.channel(this);
         FrameLayout root = new FrameLayout(this);
+        try { WebView.enableSlowWholeDocumentDraw(); } catch (Throwable ignored) {}   // để chụp trọn bản đối soát thành ảnh
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -295,6 +296,73 @@ public class MainActivity extends Activity {
 
     void bkCb(String json) { js("window.onBackup && onBackup(" + json + ")"); }
 
+    /* ---------- in / xuất bản đối soát ---------- */
+    private WebView printView;     // giữ tham chiếu đến khi in xong
+    private WebView offView(String html, Runnable onReady) {
+        WebView w = new WebView(this);
+        w.getSettings().setJavaScriptEnabled(false);
+        w.getSettings().setAllowFileAccess(false);
+        w.setBackgroundColor(Color.WHITE);
+        w.setWebViewClient(new WebViewClient() {
+            boolean fired = false;
+            @Override public boolean shouldOverrideUrlLoading(WebView v, String url) { return true; }
+            @Override public void onPageFinished(WebView v, String url) { if (fired) return; fired = true; main.postDelayed(onReady, 250); }
+        });
+        w.loadDataWithBaseURL("about:blank", html, "text/html", "utf-8", null);
+        return w;
+    }
+    void printHtml(String html, String title) {
+        printView = offView(html, () -> {
+            try {
+                android.print.PrintManager pm = (android.print.PrintManager) getSystemService(PRINT_SERVICE);
+                String t = title == null || title.isEmpty() ? "QuanGia" : title;
+                ownIntent = true;
+                pm.print(t, printView.createPrintDocumentAdapter(t), new android.print.PrintAttributes.Builder().setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4).build());
+            } catch (Exception e) { Toast.makeText(this, "Máy không hỗ trợ in: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
+        });
+    }
+    void makePdf(String html, String name) {
+        final File out = Files.outFile(this, name);
+        if (out == null) { js("window.onPdf && onPdf(false," + JSONObject.quote(name) + ",'tên file')"); return; }
+        printView = offView(html, () -> {
+            android.print.PrintAttributes at = new android.print.PrintAttributes.Builder()
+                    .setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4)
+                    .setResolution(new android.print.PrintAttributes.Resolution("pdf", "pdf", 300, 300))
+                    .setMinMargins(new android.print.PrintAttributes.Margins(400, 400, 400, 400)).build();
+            android.print.PdfMaker.write(printView.createPrintDocumentAdapter(name), at, out, (ok, err) -> main.post(() ->
+                    js("window.onPdf && onPdf(" + ok + "," + JSONObject.quote(name) + "," + JSONObject.quote(err == null ? "" : err) + ")")));
+        });
+    }
+    /** Ảnh PNG cả bản đối soát (để gửi Zalo) – rộng 900px, tối đa 14000px cao */
+    void makePng(String html, String name) {
+        final File out = Files.outFile(this, name);
+        final int W = 900;
+        final WebView[] hold = new WebView[1];
+        hold[0] = offView(html, () -> {
+            WebView w = hold[0];
+            try {
+                w.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                w.layout(0, 0, W, w.getMeasuredHeight());
+                main.postDelayed(() -> {
+                    try {
+                        w.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                        int h = Math.min(14000, Math.max(200, w.getMeasuredHeight()));
+                        w.layout(0, 0, W, h);
+                        Bitmap bm = Bitmap.createBitmap(W, h, Bitmap.Config.ARGB_8888);
+                        android.graphics.Canvas cv = new android.graphics.Canvas(bm);
+                        cv.drawColor(Color.WHITE);
+                        w.draw(cv);
+                        try (OutputStream os = new FileOutputStream(out)) { bm.compress(Bitmap.CompressFormat.PNG, 100, os); }
+                        bm.recycle();
+                        js("window.onPng && onPng(true," + JSONObject.quote(name) + ",'')");
+                    } catch (Throwable e) { js("window.onPng && onPng(false," + JSONObject.quote(name) + "," + JSONObject.quote(String.valueOf(e.getMessage())) + ")"); }
+                    w.destroy();
+                }, 300);
+            } catch (Throwable e) { js("window.onPng && onPng(false," + JSONObject.quote(name) + "," + JSONObject.quote(String.valueOf(e.getMessage())) + ")"); }
+        });
+        if (out == null) js("window.onPng && onPng(false," + JSONObject.quote(name) + ",'tên file')");
+    }
+
     void fileCb(String id, JSONObject f, String e) {
         js("window.onFile && onFile(" + JSONObject.quote(id) + "," + (f == null ? "null" : f.toString()) + "," + JSONObject.quote(e) + ")");
     }
@@ -460,6 +528,42 @@ public class MainActivity extends Activity {
                 try { ownIntent = true; startActivity(Intent.createChooser(i, "Mở bằng")); } catch (Exception e) { toast("Máy không có app mở được file này"); }
             });
         }
+        /* ---------- Kinh doanh: in / PDF / ảnh / chia sẻ (anh bấm mới gửi, app không tự gửi) ---------- */
+        @JavascriptInterface public void printHtml(String html, String title) { main.post(() -> MainActivity.this.printHtml(html, title)); }
+        @JavascriptInterface public void makePdf(String html, String name) { main.post(() -> MainActivity.this.makePdf(html, name)); }
+        @JavascriptInterface public void makePng(String html, String name) { main.post(() -> MainActivity.this.makePng(html, name)); }
+        @JavascriptInterface public void shareFile(String name, String mime) {
+            main.post(() -> {
+                File f = Files.outFile(MainActivity.this, name);
+                if (f == null || !f.isFile()) { toast("Không tìm thấy file vừa tạo"); return; }
+                Intent i = new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, Files.outUri(MainActivity.this, name)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try { ownIntent = true; startActivity(Intent.createChooser(i, "Gửi cho khách qua")); } catch (Exception e) { toast("Máy không có app để chia sẻ"); }
+            });
+        }
+        /** Gửi các chứng từ anh đã chọn từng tệp */
+        @JavascriptInterface public void shareFiles(String json) {
+            main.post(() -> {
+                ArrayList<Uri> us = new ArrayList<>();
+                try { org.json.JSONArray a = new org.json.JSONArray(json); for (int k = 0; k < a.length(); k++) { String n = a.getString(k); File f = Store.doc(MainActivity.this, n); if (f != null && f.isFile()) us.add(Files.docUri(MainActivity.this, n)); } } catch (Exception ignored) {}
+                if (us.isEmpty()) { toast("Không tìm thấy tệp"); return; }
+                Intent i = new Intent(us.size() == 1 ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE).setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if (us.size() == 1) i.putExtra(Intent.EXTRA_STREAM, us.get(0)); else i.putParcelableArrayListExtra(Intent.EXTRA_STREAM, us);
+                try { ownIntent = true; startActivity(Intent.createChooser(i, "Gửi chứng từ qua")); } catch (Exception e) { toast("Máy không có app để chia sẻ"); }
+            });
+        }
+        @JavascriptInterface public void shareText(String text) {
+            main.post(() -> {
+                Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
+                try { ownIntent = true; startActivity(Intent.createChooser(i, "Gửi cho khách qua")); } catch (Exception e) { toast("Máy không có app để chia sẻ"); }
+            });
+        }
+        @JavascriptInterface public void copyText(String text) {
+            main.post(() -> {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Quản Gia", text));
+            });
+        }
+        @JavascriptInterface public long freeSpace() { try { return getFilesDir().getUsableSpace(); } catch (Exception e) { return Long.MAX_VALUE; } }
         @JavascriptInterface public void deleteFile(String name) {
             File f = Store.doc(MainActivity.this, name);
             if (f != null) f.delete();

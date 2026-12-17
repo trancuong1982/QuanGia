@@ -22,6 +22,7 @@
     ["assets", "cats", "exps", "rems", "docs", "trips", "incs", "incTpl", "buys", "budgets", "notes"].forEach(function (k) { if (!Array.isArray(D[k])) D[k] = []; });
     if (!D.set) D.set = {};
     if (!Array.isArray(D.set.catGone)) D.set.catGone = [];
+    if (window.QB) QB.ensure(D);                                      // dữ liệu kinh doanh (mặc định TẮT khi nâng cấp)
     // dữ liệu cũ: bổ sung các loại mặc định mới (Mua sắm lớn) – không đổi mã loại đã có
     QG.DEF_CATS.forEach(function (c, i) {
       if (D.cats.some(function (x) { return x.g === c[0] && x.name === c[1]; })) return;
@@ -2737,8 +2738,10 @@
   }
   function fileInUse(n) {
     var used = false;
-    D.docs.forEach(function (d) { (d.files || []).forEach(function (x) { if (x.file === n) used = true; }); });
-    D.exps.forEach(function (e) { (e.files || []).forEach(function (x) { if (x.file === n) used = true; }); });
+    // mọi nơi có tệp đính kèm – thiếu 1 nơi là dọn tệp sẽ xóa nhầm ảnh đang dùng
+    ["docs", "exps", "incs", "buys", "notes", "orders", "rcpts", "stockIns", "bizExps"].forEach(function (k) {
+      (D[k] || []).forEach(function (d) { (d.files || []).forEach(function (x) { if (x.file === n) used = true; }); });
+    });
     D.assets.forEach(function (a) { if (a.photo === n) used = true; });
     return used;
   }
@@ -2761,6 +2764,7 @@
     };
     var h = "";
     h += '<div class="f"><label class="lab" for="sname">Tên hiển thị ở trang Hôm nay</label><input class="in" id="sname" data-set="name" value="' + esc(D.set.name || "") + '" placeholder="Ví dụ: anh Cường"></div>';
+    h += '<div class="list">' + row("bizSet", tile("briefcase", "#0A84FF"), "Kinh doanh", D.biz && D.biz.on ? "Đang bật – bán hàng, khách, công nợ, đối soát" : "Đang tắt – bật khi cần ghi bán hàng, công nợ khách") + "</div>";
     var th = themeMode(), thName = { light: "Sáng", dark: "Tối", system: "Theo hệ thống" }[th];
     var lock = Q && Q.lockOn(), nok = Q ? Q.notifOk() : true, lb = Q ? Q.lastBackup() : 0, ver = Q ? Q.version() : "web";
     h += '<div class="cap">Hiển thị & bảo mật</div><div class="list">' +
@@ -3851,4 +3855,10 @@
     }
   } catch (e) {}
   window.__QG_D = function () { return D; };
+  // cho module Kinh doanh (biz.js) dùng chung khung giao diện
+  window.QGA = { tabHead: tabHead, D: function () { return D; }, A: A, PAGES: PAGES, TABS: TABS, S: S, push: push, pop: pop, top: top, layer: layer, sheet: sheet, closeSheet: closeSheet,
+    toast: toast, snack: snack, save: save, esc: esc, money: money, ico: ico, tile: tile, badge: badge, fd: fd, renderTop: renderTop, renderTab: renderTab, refresh: refresh,
+    confirmBox: confirmBox, moneyErr: moneyErr, promptBox: promptBox, setTab: setTab, thumb: thumb, fileUrl: fileUrl, undoTo: undoTo, lastGood: function () { return lastGood; },
+    purgeFiles: purgeFiles, catTile: catTile, flowCard: flowCard, attention: attention, recentTx: recentTx, n30Line: n30Line, draftLine: draftLine, tripLine: tripLine, isDirty: isDirty, schedule: schedule };
+  if (window.QBIZ && QBIZ.init) QBIZ.init();
 })();

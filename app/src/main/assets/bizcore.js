@@ -1,0 +1,394 @@
+/* Quản Gia – lõi KINH DOANH (không giao diện): khách, đơn, phiếu thu, phân bổ, công nợ, đối soát, VietQR, kho.
+   Nguyên tắc: không sai tiền · truy được từng lần trả · mỗi phiếu thu ghi dòng tiền đúng MỘT lần.
+   - Đơn (orders) tạo công nợ; Phiếu thu (rcpts) là tiền thực nhận; Phân bổ (allocs) nối phiếu ↔ đơn.
+   - Phân bổ có ngày hiệu lực eff và ngày kết thúc end → sửa phân bổ không đổi dòng tiền, giữ lịch sử,
+     số dư tại một ngày trong quá khứ luôn tính lại đúng như lúc đó. */
+(function (root) {
+  "use strict";
+  var QG = root.QG || (typeof require !== "undefined" ? require("./core.js") : null);
+
+  function ensure(D) {
+    if (!D.biz) D.biz = { on: false };
+    if (!D.biz.seq) D.biz.seq = {};
+    if (!Array.isArray(D.biz.accts)) D.biz.accts = [];
+    ["custs", "orders", "rcpts", "allocs", "rfOut", "stmts", "items", "stockIns", "xfers"].forEach(function (k) { if (!Array.isArray(D[k])) D[k] = []; });
+    return D;
+  }
+  var PFX = { kh: "KH", dh: "DH", pt: "PT", ds: "DS", hh: "HH", pn: "PN", tr: "TR" };
+  /** Mã tự cấp, không trùng mã đã có (kể cả mã nhập tay) */
+  function nextCode(D, k, list) {
+    ensure(D);
+    var n = +D.biz.seq[k] || 0, code, taken = {};
+    (list || []).forEach(function (x) { if (x.code) taken[String(x.code).toUpperCase()] = 1; });
+    do { n++; code = PFX[k] + ("000" + n).slice(-4); } while (taken[code]);
+    D.biz.seq[k] = n;
+    return code;
+  }
+  function byId(a, id) { for (var i = 0; i < (a || []).length; i++) if (a[i].id === id) return a[i]; return null; }
+  function today() { return QG.ymd(new Date()); }
+  function prevDay(d) { var x = QG.parseD(d); x.setDate(x.getDate() - 1); return QG.ymd(x); }
+  var r0 = function (v) { return Math.round(+v || 0); };
+
+  /* ---------------- đơn hàng ---------------- */
+  /** Giá trị gốc của đơn: theo dòng hàng (nếu có) hoặc tổng nhập nhanh; − giảm giá + phí giao */
+  function gross(o) {
+    var base = (o.items && o.items.length) ? o.items.reduce(function (t, l) { return t + r0((+l.qty || 0) * (+l.price || 0)); }, 0) : r0(o.total);
+    return Math.max(0, base - r0(o.disc) + r0(o.ship));
+  }
+  function adjSum(o, X) { return (o.adjs || []).reduce(function (t, a) { return t + (!X || a.date <= X ? r0(a.amt) : 0); }, 0); }
+  /** Giá trị sau điều chỉnh tại ngày X (đơn chưa phát sinh tại X → 0) */
+  function value(o, X) { X = X || "9999-12-31"; if (o.date > X) return 0; return Math.max(0, gross(o) - adjSum(o, X)); }
+  function rcptLive(r, X) { return r && !r.void && r.date <= (X || "9999-12-31"); }
+  function allocLive(D, a, X) {
+    X = X || "9999-12-31";
+    return a.eff <= X && (!a.end || a.end > X) && rcptLive(byId(D.rcpts, a.rcpt), X);
+  }
+  function paid(D, o, X) { return D.allocs.reduce(function (t, a) { return t + (a.order === o.id && allocLive(D, a, X) ? r0(a.amt) : 0); }, 0); }
+  /** Số dư đơn: dương = khách còn nợ; âm = đã thu dư (Cần hoàn) */
+  function bal(D, o, X) { return value(o, X) - paid(D, o, X); }
+  function cancelled(o, X) { return (o.adjs || []).some(function (a) { return a.kind === "cancel" && (!X || a.date <= X); }); }
+  function moneyStatus(D, o, X) {
+    var v = value(o, X), p = paid(D, o, X), b = v - p;
+    if (b < 0) return { k: "refund", t: "Cần hoàn " + QG.fmt(-b) + "đ" };
+    if (cancelled(o, X)) return { k: "cancel", t: "Đã hủy" };
+    if (v === 0 && p === 0 && !gross(o)) return { k: "paid", t: "Đã trả" };
+    if (b === 0) return { k: "paid", t: "Đã trả" };
+    if (p > 0) return { k: "part", t: "Trả một phần" };
+    return { k: "unpaid", t: "Chưa trả" };
+  }
+  function dueStatus(D, o, X) {
+    X = X || today();
+    if (bal(D, o, X) <= 0) return null;
+    if (!o.due) return { k: "none", t: "Chưa hẹn" };
+    var days = QG.daysBetween(QG.parseD(X), QG.parseD(o.due));
+    if (days < 0) return { k: "late", t: "Quá hạn " + (-days) + " ngày", days: days };
+    if (days <= 3) return { k: "soon", t: days === 0 ? "Đến hạn hôm nay" : "Sắp đến hạn (" + days + " ngày)", days: days };
+    return { k: "ok", t: "Hẹn " + QG.dmy(o.due), days: days };
+  }
+
+  /* ---------------- phiếu thu & phân bổ ---------------- */
+  function rcptAlloc(D, r, X, exceptOrder) { return D.allocs.reduce(function (t, a) { return t + (a.rcpt === r.id && a.order !== exceptOrder && allocLive(D, a, X) ? r0(a.amt) : 0); }, 0); }
+  function rcptRefunded(D, r, X) { return D.rfOut.reduce(function (t, f) { return t + (f.rcpt === r.id && f.date <= (X || "9999-12-31") ? r0(f.amt) : 0); }, 0); }
+  /** Tiền của phiếu chưa phân bổ (tiền trả trước) */
+  function rcptFree(D, r, X) { return rcptLive(r, X) ? r0(r.amt) - rcptAlloc(D, r, X) - rcptRefunded(D, r, X) : 0; }
+  function custOf(D, x) { return x.cust || ""; }
+  function credit(D, cust, X) { return D.rcpts.reduce(function (t, r) { return t + (r.cust === cust && cust ? rcptFree(D, r, X) : 0); }, 0); }
+  function openOrders(D, cust, X) {
+    return D.orders.filter(function (o) { return (o.cust || "") === (cust || "") && bal(D, o, X) > 0; })
+      .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.code < b.code ? -1 : 1); });
+  }
+  /** Gối đầu: ĐỀ XUẤT trả đơn cũ trước (ngày bán rồi mã đơn); người dùng xem trước và sửa được */
+  function suggestFIFO(D, cust, amt, X, prefer) {
+    var left = r0(amt), out = [], list = openOrders(D, cust, X);
+    if (prefer && prefer.length) list = list.filter(function (o) { return prefer.indexOf(o.id) >= 0; }).concat(list.filter(function (o) { return prefer.indexOf(o.id) < 0; }));
+    list.forEach(function (o) { if (left <= 0) return; var a = Math.min(left, bal(D, o, X)); if (a > 0) { out.push({ order: o.id, amt: a }); left -= a; } });
+    return { lines: out, free: left };
+  }
+  /** Kiểm tra trước khi phân bổ phiếu r: lines [{order, amt}] thay cho phân bổ hiện tại của phiếu (tại ngày eff) */
+  function checkAlloc(D, r, lines, eff) {
+    var errs = [], tot = 0, seen = {};
+    eff = eff || today();
+    if (!r || r.void) return ["Phiếu thu không còn hiệu lực"];
+    if (eff < r.date) errs.push("Ngày hiệu lực phải từ ngày nhận tiền " + QG.dmy(r.date) + " trở đi");
+    var lastEff = D.allocs.filter(function (a) { return a.rcpt === r.id && !a.end; }).reduce(function (m, a) { return a.eff > m ? a.eff : m; }, "");
+    if (lastEff && eff < lastEff) errs.push("Phân bổ hiện tại có hiệu lực từ " + QG.dmy(lastEff) + " – ngày hiệu lực mới không được sớm hơn");
+    lines.forEach(function (l) {
+      var a = r0(l.amt); if (!a) return;
+      if (a < 0) { errs.push("Số áp không được âm"); return; }
+      var o = byId(D.orders, l.order);
+      if (!o) { errs.push("Không tìm thấy đơn"); return; }
+      if (seen[o.id]) { errs.push("Đơn " + o.code + " bị chọn 2 lần"); return; }
+      seen[o.id] = 1;
+      if ((o.cust || "") !== (r.cust || "")) errs.push("Đơn " + o.code + " thuộc khách khác – không áp được");
+      if (cancelled(o)) errs.push("Đơn " + o.code + " đã hủy – không áp tiền vào");
+      if (o.date > eff) errs.push("Đơn " + o.code + " bán ngày " + QG.dmy(o.date) + " – sau ngày hiệu lực");
+      // dư của đơn khi bỏ phần phiếu này đang áp
+      var other = D.allocs.reduce(function (t, x) { return t + (x.order === o.id && x.rcpt !== r.id && allocLive(D, x) ? r0(x.amt) : 0); }, 0);
+      var room = value(o) - other;
+      if (a > room) errs.push("Đơn " + o.code + " chỉ còn nợ " + QG.fmt(Math.max(0, room)) + "đ – không áp quá");
+      tot += a;
+    });
+    var cap = r0(r.amt) - rcptRefunded(D, r);
+    if (tot > cap) errs.push("Tổng áp " + QG.fmt(tot) + "đ vượt số tiền phiếu " + QG.fmt(cap) + "đ");
+    return errs;
+  }
+  /** Ghi phân bổ mới cho phiếu (thay toàn bộ phân bổ hiện tại từ ngày eff). Không đổi số tiền phiếu. */
+  function setAlloc(D, r, lines, eff, note) {
+    eff = eff || today();
+    var errs = checkAlloc(D, r, lines, eff);
+    if (errs.length) return { ok: false, errs: errs };
+    var before = D.allocs.filter(function (a) { return a.rcpt === r.id && !a.end; }).map(function (a) { return { order: a.order, amt: a.amt }; });
+    D.allocs.forEach(function (a) {
+      if (a.rcpt !== r.id || a.end) return;
+      if (a.eff === eff) a._drop = true; else a.end = eff;                  // cùng ngày: thay thế; khác ngày: đóng bản cũ, giữ lịch sử
+    });
+    D.allocs = D.allocs.filter(function (a) { return !a._drop; });
+    lines.forEach(function (l) { var a = r0(l.amt); if (a > 0) D.allocs.push({ id: QG.uid("al"), rcpt: r.id, order: l.order, amt: a, eff: eff, ts: Date.now() }); });
+    var after = lines.filter(function (l) { return r0(l.amt) > 0; }).map(function (l) { return { order: l.order, amt: r0(l.amt) }; });
+    if (before.length) (r.log = r.log || []).push({ ts: Date.now(), kind: "realloc", eff: eff, before: before, after: after, note: note || "" });
+    return { ok: true };
+  }
+  /** Tạo phiếu thu mới (+ phân bổ). Chống ghi đôi theo khóa idem (bấm Lưu lặp / thử lại sau lỗi) */
+  function addRcpt(D, o) {
+    ensure(D);
+    if (o.idem) { var dupI = D.rcpts.filter(function (x) { return x.idem === o.idem; })[0]; if (dupI) return { ok: true, r: dupI, again: true }; }
+    if (!(r0(o.amt) > 0)) return { ok: false, errs: ["Số tiền nhận phải lớn hơn 0"] };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(o.date || "")) return { ok: false, errs: ["Chọn ngày thực nhận"] };
+    if (o.date > today()) return { ok: false, errs: ["Ngày nhận chưa tới – chỉ ghi tiền đã thực nhận"] };
+    var r = { id: QG.uid("pt"), code: nextCode(D, "pt", D.rcpts), cust: o.cust || "", date: o.date, amt: r0(o.amt), method: o.method || "bank", acct: o.acct || "", ref: String(o.ref || "").trim(), note: o.note || "", files: o.files || [], ts: Date.now(), idem: o.idem || "", log: [] };
+    var lines = o.lines || [], tot = lines.reduce(function (t, l) { return t + r0(l.amt); }, 0);
+    if (tot < r.amt && !o.keepFree) return { ok: false, errs: ["Còn " + QG.fmt(r.amt - tot) + "đ chưa phân bổ – xác nhận giữ làm tiền trả trước"], needFree: r.amt - tot };
+    if (!r.cust && tot < r.amt) return { ok: false, errs: ["Khách lẻ không giữ được tiền trả trước – chọn hoặc tạo hồ sơ khách"] };
+    D.rcpts.push(r);
+    var res = setAlloc(D, r, lines, r.date);
+    if (!res.ok) { D.rcpts.pop(); D.biz.seq.pt--; return res; }
+    return { ok: true, r: r };
+  }
+  /** Cảnh báo trùng: cùng mã tham chiếu, hoặc cùng khách + số tiền + ngày */
+  function dupRcpt(D, o, exceptId) {
+    return D.rcpts.filter(function (x) {
+      if (x.void || x.id === exceptId) return false;
+      if (o.ref && x.ref && String(o.ref).trim().toUpperCase() === x.ref.toUpperCase()) return true;
+      return (x.cust || "") === (o.cust || "") && r0(x.amt) === r0(o.amt) && x.date === o.date;
+    });
+  }
+  /** Hủy phiếu thu: giữ lịch sử, mọi phân bổ của phiếu không còn tính */
+  function voidRcpt(D, r, reason) {
+    if (D.rfOut.some(function (f) { return f.rcpt === r.id; })) return { ok: false, errs: ["Phiếu đã có khoản hoàn tiền ra – xử lý khoản hoàn trước"] };
+    var aff = D.allocs.filter(function (a) { return a.rcpt === r.id && allocLive(D, a); }).map(function (a) { return a.order; });
+    r.void = { date: today(), reason: reason || "", ts: Date.now() };
+    (r.log = r.log || []).push({ ts: Date.now(), kind: "void", reason: reason || "" });
+    return { ok: true, orders: aff };
+  }
+  /** Sửa số tiền / ngày phiếu: không cho thấp hơn tổng đã phân bổ, không cho ngày sau ngày hiệu lực phân bổ */
+  function editRcpt(D, r, ch) {
+    var errs = [], alloc = rcptAlloc(D, r) + rcptRefunded(D, r);
+    if (ch.amt != null && r0(ch.amt) < alloc) errs.push("Phiếu đã áp " + QG.fmt(alloc) + "đ vào đơn/hoàn – sửa phân bổ trước khi giảm số tiền");
+    if (ch.amt != null && !(r0(ch.amt) > 0)) errs.push("Số tiền phải lớn hơn 0");
+    var minEff = D.allocs.filter(function (a) { return a.rcpt === r.id; }).reduce(function (m, a) { return !m || a.eff < m ? a.eff : m; }, "");
+    if (ch.date && minEff && ch.date > minEff) errs.push("Phiếu đã phân bổ từ " + QG.dmy(minEff) + " – ngày nhận không được sau ngày đó");
+    if (ch.date && ch.date > today()) errs.push("Ngày nhận chưa tới");
+    if (errs.length) return { ok: false, errs: errs };
+    var b = { amt: r.amt, date: r.date };
+    if (ch.amt != null) r.amt = r0(ch.amt);
+    if (ch.date) r.date = ch.date;
+    (r.log = r.log || []).push({ ts: Date.now(), kind: "edit", before: b, after: { amt: r.amt, date: r.date }, reason: ch.reason || "" });
+    return { ok: true };
+  }
+  /** Dùng tiền trả trước của khách cấn vào đơn (không tạo phiếu thu mới) */
+  function applyCredit(D, cust, lines, eff) {
+    eff = eff || today();
+    var need = lines.reduce(function (t, l) { return t + r0(l.amt); }, 0);
+    if (need > credit(D, cust, eff)) return { ok: false, errs: ["Tiền trả trước chỉ còn " + QG.fmt(credit(D, cust, eff)) + "đ"] };
+    var rs = D.rcpts.filter(function (r) { return r.cust === cust && rcptFree(D, r, eff) > 0; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+    var queue = lines.map(function (l) { return { order: l.order, amt: r0(l.amt) }; }).filter(function (l) { return l.amt > 0; });
+    for (var i = 0; i < rs.length && queue.length; i++) {
+      var r = rs[i], free = rcptFree(D, r, eff), cur = D.allocs.filter(function (a) { return a.rcpt === r.id && allocLive(D, a, eff); }).map(function (a) { return { order: a.order, amt: a.amt }; });
+      while (free > 0 && queue.length) {
+        var q = queue[0], take = Math.min(free, q.amt), ex = cur.filter(function (c) { return c.order === q.order; })[0];
+        if (ex) ex.amt += take; else cur.push({ order: q.order, amt: take });
+        free -= take; q.amt -= take; if (!q.amt) queue.shift();
+      }
+      var res = setAlloc(D, r, cur, eff, "Cấn tiền trả trước");
+      if (!res.ok) return res;
+    }
+    return { ok: true };
+  }
+
+  /* ---------------- điều chỉnh: trả hàng / giảm giá / hủy ---------------- */
+  function addAdj(D, o, a) {
+    var v = value(o), amt = a.kind === "cancel" ? v : r0(a.amt);
+    if (cancelled(o)) return { ok: false, errs: ["Đơn đã hủy"] };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(a.date || "") || a.date < o.date) return { ok: false, errs: ["Ngày điều chỉnh không được trước ngày bán " + QG.dmy(o.date)] };
+    if (a.kind !== "cancel" && !(amt > 0)) return { ok: false, errs: ["Nhập số tiền giảm"] };
+    if (amt > v) return { ok: false, errs: ["Số giảm " + QG.fmt(amt) + "đ lớn hơn giá trị còn lại của đơn " + QG.fmt(v) + "đ"] };
+    var x = { id: QG.uid("dc"), kind: a.kind, date: a.date, amt: amt, note: a.note || "", lines: a.lines || [], ts: Date.now() };
+    (o.adjs = o.adjs || []).push(x);
+    (o.log = o.log || []).push({ ts: Date.now(), date: a.date, kind: "adj", text: ({ ret: "Trả hàng", disc: "Giảm giá", cancel: "Hủy đơn" }[a.kind] || "Điều chỉnh") + " −" + QG.fmt(amt) + "đ" });
+    return { ok: true, adj: x, over: Math.max(0, paid(D, o) - value(o)) };
+  }
+  /** Đơn đã thu dư sau điều chỉnh: chuyển thành tiền trả trước, hoặc ghi đã hoàn tiền (tiền ra thật) */
+  function resolveOver(D, o, mode, date, note) {
+    var over = paid(D, o) - value(o);
+    if (over <= 0) return { ok: false, errs: ["Đơn không có tiền thu dư"] };
+    if (mode === "credit" && !o.cust) return { ok: false, errs: ["Khách lẻ chưa có hồ sơ – chỉ ghi Đã hoàn tiền hoặc gắn hồ sơ khách trước"] };
+    date = date || today();
+    var left = over, used = [];
+    // giảm phân bổ của đơn, phiếu mới nhất trước
+    var as = D.allocs.filter(function (a) { return a.order === o.id && allocLive(D, a); }).sort(function (a, b) { var ra = byId(D.rcpts, a.rcpt), rb = byId(D.rcpts, b.rcpt); return ra.date < rb.date ? 1 : -1; });
+    for (var i = 0; i < as.length && left > 0; i++) {
+      var r = byId(D.rcpts, as[i].rcpt), cur = D.allocs.filter(function (a) { return a.rcpt === r.id && allocLive(D, a, date); }).map(function (a) { return { order: a.order, amt: a.amt }; });
+      var mine = cur.filter(function (c) { return c.order === o.id; })[0], cut = Math.min(left, mine.amt);
+      mine.amt -= cut; left -= cut; used.push({ rcpt: r.id, amt: cut });
+      var res = setAlloc(D, r, cur.filter(function (c) { return c.amt > 0; }), date < r.date ? r.date : date, mode === "credit" ? "Thu dư → tiền trả trước" : "Hoàn tiền thu dư");
+      if (!res.ok) return res;
+    }
+    if (mode === "refund") used.forEach(function (u) { D.rfOut.push({ id: QG.uid("ho"), cust: o.cust || "", order: o.id, rcpt: u.rcpt, amt: u.amt, date: date, note: note || "", ts: Date.now() }); });
+    (o.log = o.log || []).push({ ts: Date.now(), date: date, kind: "over", text: (mode === "credit" ? "Chuyển " + QG.fmt(over) + "đ thu dư thành tiền trả trước" : "Đã hoàn " + QG.fmt(over) + "đ cho khách") });
+    return { ok: true, amt: over };
+  }
+  /** Hoàn tiền trả trước (chưa phân bổ) cho khách – tiền ra thật */
+  function refundCredit(D, cust, amt, date, note) {
+    amt = r0(amt); date = date || today();
+    if (!(amt > 0) || amt > credit(D, cust, date)) return { ok: false, errs: ["Tiền trả trước chỉ còn " + QG.fmt(credit(D, cust, date)) + "đ"] };
+    var left = amt;
+    D.rcpts.filter(function (r) { return r.cust === cust && rcptFree(D, r, date) > 0; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).forEach(function (r) {
+      if (left <= 0) return; var t = Math.min(left, rcptFree(D, r, date)); left -= t;
+      D.rfOut.push({ id: QG.uid("ho"), cust: cust, rcpt: r.id, amt: t, date: date, note: note || "", ts: Date.now() });
+    });
+    return { ok: true };
+  }
+
+  /* ---------------- khách lẻ → hồ sơ khách ---------------- */
+  function attachWalkin(D, o, cust) {
+    if (o.cust) return { ok: false, errs: ["Đơn đã thuộc hồ sơ khách"] };
+    var rs = D.allocs.filter(function (a) { return a.order === o.id; }).map(function (a) { return a.rcpt; });
+    var bad = rs.filter(function (rid) { return D.allocs.some(function (a) { return a.rcpt === rid && a.order !== o.id; }); });
+    if (bad.length) return { ok: false, errs: ["Phiếu thu của đơn đang áp cho đơn khác"] };
+    o.cust = cust;
+    rs.forEach(function (rid) { var r = byId(D.rcpts, rid); if (r) r.cust = cust; });        // cùng phiếu, không tạo phiếu/doanh thu mới
+    (o.log = o.log || []).push({ ts: Date.now(), date: today(), kind: "attach", text: "Gắn vào hồ sơ khách" });
+    return { ok: true };
+  }
+
+  /* ---------------- tổng hợp ---------------- */
+  /** Doanh thu theo ngày bán (không gồm nợ đầu kỳ) − giảm trừ theo ngày điều chỉnh; tiền thực thu theo ngày nhận */
+  function period(D, from, to) {
+    var o = { sales: 0, adj: 0, cash: 0, refundOut: 0, n: 0 };
+    D.orders.forEach(function (x) {
+      if (x.opening) return;
+      if (x.date >= from && x.date <= to) { o.sales += gross(x); o.n++; }
+      (x.adjs || []).forEach(function (a) { if (a.date >= from && a.date <= to) o.adj += r0(a.amt); });
+    });
+    D.rcpts.forEach(function (r) { if (!r.void && r.date >= from && r.date <= to) o.cash += r0(r.amt); });
+    D.rfOut.forEach(function (f) { if (f.date >= from && f.date <= to) o.refundOut += r0(f.amt); });
+    o.revenue = o.sales - o.adj;
+    o.ar = ar(D, to).total;
+    return o;
+  }
+  /** Công nợ tại ngày X (dùng ngày hiệu lực – đúng số cuối tháng cũ) */
+  function ar(D, X) {
+    X = X || today();
+    var t = { total: 0, late: 0, soon: 0, credit: 0, refund: 0, byCust: {} };
+    D.orders.forEach(function (o) {
+      var b = bal(D, o, X), k = o.cust || "";
+      if (!t.byCust[k]) t.byCust[k] = { owe: 0, late: 0, soon: 0, refund: 0, n: 0, minDue: "" };
+      var c = t.byCust[k];
+      if (b > 0) {
+        t.total += b; c.owe += b; c.n++;
+        var ds = dueStatus(D, o, X);
+        if (ds && ds.k === "late") { t.late += b; c.late += b; }
+        if (ds && ds.k === "soon") { t.soon += b; c.soon += b; }
+        if (o.due && (!c.minDue || o.due < c.minDue)) c.minDue = o.due;
+      } else if (b < 0) { t.refund -= b; c.refund -= b; }
+    });
+    D.custs.forEach(function (c) { var cr = credit(D, c.id, X); if (cr) { t.credit += cr; (t.byCust[c.id] = t.byCust[c.id] || { owe: 0, late: 0, soon: 0, refund: 0, n: 0 }).credit = cr; } });
+    return t;
+  }
+  /** Bảng đối soát 1 khách. scope: open (đơn còn nợ) | sel (đơn chọn) | period (from–to). Số liệu khớp công thức. */
+  function statement(D, cust, opt) {
+    opt = opt || {};
+    var X = opt.to || today(), from = opt.scope === "period" ? opt.from : null;
+    var mine = D.orders.filter(function (o) { return (o.cust || "") === (cust || ""); });
+    var orders = opt.scope === "sel" ? mine.filter(function (o) { return (opt.ids || []).indexOf(o.id) >= 0; })
+      : opt.scope === "open" ? mine.filter(function (o) { return bal(D, o, X) > 0; })
+      : mine.filter(function (o) { return o.date <= X && (o.date >= from || bal(D, o, prevDay(from)) !== 0 || paid(D, o, X) !== paid(D, o, prevDay(from)) || (o.adjs || []).some(function (a) { return a.date >= from && a.date <= X; })); });
+    orders.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.code < b.code ? -1 : 1); });
+    var rows = orders.map(function (o) {
+      var ds = dueStatus(D, o, X), ms = moneyStatus(D, o, X);
+      return { id: o.id, code: o.code, date: o.date, desc: o.desc || (o.items && o.items.length ? o.items.map(function (l) { return l.name; }).join(", ") : ""), opening: !!o.opening,
+        value: value(o, X), paid: paid(D, o, X), bal: bal(D, o, X), due: o.due || "", dueT: ds ? ds.t : "", st: ms.t };
+    });
+    var t = { value: 0, paid: 0, bal: 0 };
+    rows.forEach(function (r) { t.value += r.value; t.paid += r.paid; t.bal += r.bal; });
+    var res = { cust: cust, scope: opt.scope || "open", from: from, to: X, rows: rows, tot: t, credit: cust ? credit(D, cust, X) : 0 };
+    if (opt.scope === "period") {
+      var P = prevDay(from), ids = {}; orders.forEach(function (o) { ids[o.id] = 1; });
+      var open = 0, sales = 0, opn = 0, adj = 0, alloc = 0;
+      mine.forEach(function (o) {
+        open += o.date <= P ? bal(D, o, P) : 0;
+        if (o.date >= from && o.date <= X) { if (o.opening) opn += gross(o); else sales += gross(o); }
+        (o.adjs || []).forEach(function (a) { if (a.date >= from && a.date <= X) adj += r0(a.amt); });
+        alloc += paid(D, o, X) - (o.date <= P ? paid(D, o, P) : paid(D, o, P));
+      });
+      var close = mine.reduce(function (s, o) { return s + bal(D, o, X); }, 0);
+      res.per = { open: open, sales: sales, openIn: opn, adj: adj, alloc: alloc, close: close, ok: open + sales + opn - adj - alloc === close };
+      res.rcpts = D.rcpts.filter(function (r) { return r.cust === cust && !r.void && r.date >= from && r.date <= X; }).map(function (r) {
+        return { code: r.code, date: r.date, amt: r0(r.amt), lines: D.allocs.filter(function (a) { return a.rcpt === r.id && allocLive(D, a, X); }).map(function (a) { var o = byId(D.orders, a.order); return { code: o ? o.code : "?", amt: r0(a.amt) }; }), free: rcptFree(D, r, X) };
+      });
+    }
+    return res;
+  }
+
+  /* ---------------- VietQR (chuẩn EMVCo của NAPAS) – tạo ngay trên máy, không gửi dữ liệu ra ngoài ---------------- */
+  function tlv(id, v) { v = String(v); return id + ("0" + v.length).slice(-2) + v; }
+  function crc16(s) {                                   // CRC-16/CCITT-FALSE: đa thức 0x1021, khởi tạo 0xFFFF
+    var c = 0xFFFF;
+    for (var i = 0; i < s.length; i++) {
+      c ^= s.charCodeAt(i) << 8;
+      for (var j = 0; j < 8; j++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF;
+    }
+    return ("000" + c.toString(16).toUpperCase()).slice(-4);
+  }
+  /** Nội dung chuyển khoản an toàn: chỉ chữ không dấu, số, khoảng trắng; tối đa 25 ký tự */
+  function qrPurpose(s) { return QG.norm(String(s || "")).toUpperCase().replace(/[^A-Z0-9 ]/g, "").replace(/\s+/g, " ").trim().slice(0, 25); }
+  function vietqr(o) {
+    var bin = String(o.bin || ""), acct = String(o.acct || "").replace(/\s/g, "");
+    if (!/^\d{6}$/.test(bin)) return { ok: false, err: "Mã ngân hàng (BIN) phải gồm 6 số" };
+    if (!/^[0-9A-Za-z]{4,19}$/.test(acct)) return { ok: false, err: "Số tài khoản chỉ gồm chữ/số, 4–19 ký tự" };
+    var amt = o.amount ? r0(o.amount) : 0;
+    if (amt < 0 || amt > 9999999999999) return { ok: false, err: "Số tiền không hợp lệ" };
+    var bene = tlv("00", bin) + tlv("01", acct);
+    var s = tlv("00", "01") + tlv("01", amt ? "12" : "11") + tlv("38", tlv("00", "A000000727") + tlv("01", bene) + tlv("02", "QRIBFTTA")) + tlv("53", "704") + (amt ? tlv("54", String(amt)) : "") + tlv("58", "VN");
+    var pur = qrPurpose(o.purpose);
+    if (pur) s += tlv("62", tlv("08", pur));
+    s += "6304";
+    return { ok: true, payload: s + crc16(s), amount: amt, purpose: pur };
+  }
+  /** Đọc lại payload để đối chiếu (dùng khi kiểm thử / kiểm tra ảnh QR) */
+  function parseTLV(s) {
+    var o = {}, i = 0;
+    while (i < s.length - 4) { var id = s.substr(i, 2), n = +s.substr(i + 2, 2); o[id] = s.substr(i + 4, n); i += 4 + n; }
+    return o;
+  }
+  /* Danh sách mã BIN theo Ngân hàng Nhà nước (sbv.gov.vn, cập nhật 31/12/2023); tên trong ngoặc là tên cũ/tên mới đã đổi */
+  var BANKS = [
+    ["970436", "Vietcombank"], ["970415", "VietinBank"], ["970418", "BIDV"], ["970405", "Agribank"], ["970407", "Techcombank"], ["970422", "MB Bank"],
+    ["970416", "ACB"], ["970432", "VPBank"], ["970423", "TPBank"], ["970403", "Sacombank"], ["970437", "HDBank"], ["970441", "VIB"], ["970443", "SHB"],
+    ["970431", "Eximbank"], ["970426", "MSB"], ["970448", "OCB"], ["970440", "SeABank"], ["970429", "SCB"], ["970454", "BVBank (Bản Việt)"],
+    ["970449", "LPBank (LienVietPostBank)"], ["970412", "PVcomBank"], ["970409", "Bac A Bank"], ["970400", "Saigonbank"], ["970425", "ABBANK"],
+    ["970427", "VietABank"], ["970428", "Nam A Bank"], ["970430", "PGBank"], ["970433", "VietBank"], ["970438", "BaoViet Bank"], ["970452", "KienlongBank"],
+    ["970419", "NCB"], ["970414", "MBV (OceanBank)"], ["970406", "Vikki Bank (DongA Bank)"], ["970444", "VCBNeo (CBBank)"], ["970408", "GPBank"],
+    ["970439", "Public Bank Việt Nam"], ["970434", "Indovina Bank"], ["970421", "VRB"], ["970424", "Shinhan Bank"], ["970442", "Hong Leong Bank"],
+    ["970455", "IBK"], ["970457", "Woori Bank"], ["970458", "UOB"], ["970410", "Standard Chartered"], ["970446", "Co-opBank"], ["970462", "Kookmin Bank (HN)"],
+    ["970463", "Kookmin Bank (HCM)"], ["970456", "IBK (HCM)"], ["970466", "KEB Hana (HCM)"], ["970467", "KEB Hana (HN)"], ["970465", "SinoPac"], ["970471", "MAFC"]
+  ];
+
+  /* ---------------- hàng hóa (tùy chọn) ---------------- */
+  /** Tồn kho tại ngày X: tồn đầu + nhập − bán theo món (đơn hủy trả lại hết) + hàng trả lại */
+  function stock(D, itemId, X) {
+    X = X || "9999-12-31";
+    var it = byId(D.items, itemId); if (!it) return 0;
+    var q = +it.open || 0;
+    D.stockIns.forEach(function (p) { if (p.cancel || p.date > X) return; (p.lines || []).forEach(function (l) { if (l.item === itemId) q += +l.qty || 0; }); });
+    D.orders.forEach(function (o) {
+      if (o.date > X) return;
+      var sold = (o.items || []).reduce(function (t, l) { return t + (l.item === itemId ? +l.qty || 0 : 0); }, 0);
+      if (!sold) return;
+      if (cancelled(o, X)) return;                       // hủy đơn: hàng về lại kho
+      q -= sold;
+      (o.adjs || []).forEach(function (a) { if (a.date <= X) (a.lines || []).forEach(function (l) { if (l.item === itemId) q += +l.qty || 0; }); });
+    });
+    return q;
+  }
+  function stockInTotal(p) { return (p.lines || []).reduce(function (t, l) { return t + r0((+l.qty || 0) * (+l.cost || 0)); }, 0); }
+  function payable(p) { return p.cancel ? 0 : Math.max(0, stockInTotal(p) - (p.pays || []).reduce(function (t, x) { return t + r0(x.amt); }, 0)); }
+
+  var QB = { ensure: ensure, nextCode: nextCode, gross: gross, value: value, paid: paid, bal: bal, cancelled: cancelled, moneyStatus: moneyStatus, dueStatus: dueStatus,
+    rcptAlloc: rcptAlloc, rcptFree: rcptFree, credit: credit, openOrders: openOrders, suggestFIFO: suggestFIFO, checkAlloc: checkAlloc, setAlloc: setAlloc,
+    addRcpt: addRcpt, dupRcpt: dupRcpt, voidRcpt: voidRcpt, editRcpt: editRcpt, applyCredit: applyCredit, addAdj: addAdj, resolveOver: resolveOver, refundCredit: refundCredit,
+    attachWalkin: attachWalkin, period: period, ar: ar, statement: statement, allocLive: allocLive, crc16: crc16, vietqr: vietqr, parseTLV: parseTLV, qrPurpose: qrPurpose, BANKS: BANKS,
+    stock: stock, stockInTotal: stockInTotal, payable: payable, prevDay: prevDay };
+  root.QB = QB;
+  if (typeof module !== "undefined") module.exports = QB;
+})(typeof window !== "undefined" ? window : globalThis);

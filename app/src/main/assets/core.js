@@ -120,6 +120,7 @@
   function isFuture(e) { return (e && e.date || "") > ymd(new Date()); }
   function amtIn(e, m, mode) {
     if (isFuture(e)) return 0;
+    if (e.book === "biz") return 0;                       // chi của sổ Kinh doanh không tính vào sổ Gia đình
     if (mode === "cash") return (e.date || "").slice(0, 7) === m ? (+e.amt || 0) : 0;
     var s = shares(e);
     for (var i = 0; i < s.length; i++) if (s[i].m === m) return s[i].amt;

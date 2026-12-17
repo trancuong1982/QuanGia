@@ -458,3 +458,25 @@ body.dark #micfab{background:#409CFF}
 .chk.on{background:var(--pri);border-color:var(--pri)}
 textarea.in{resize:vertical;min-height:110px;line-height:1.5;font:inherit}
 .seg.seg4 button{font-size:14px;padding-left:4px;padding-right:4px;letter-spacing:-.1px}
+/* ---- Kinh doanh ---- */
+.seg.homeseg{margin-top:4px}
+.card.ar4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
+.ar4 .bv{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.25;word-break:break-word}
+.ar4 .bv.red{color:var(--red)}.ar4 .bv.amb{color:var(--amb)}
+.card.kv{grid-template-columns:1fr;gap:6px}
+.card.kv .row{gap:12px;font-size:14.5px;line-height:1.4}.card.kv .row span:last-child{text-align:right;word-break:break-word}
+.oline{display:grid;grid-template-columns:minmax(0,1fr) 46px 92px 32px;gap:5px;align-items:center}
+.oline .round{width:32px;height:32px}
+.oline .chip{padding:6px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;justify-content:flex-start}
+.oline .in{min-height:40px;padding:6px 8px}
+.list .item .in{flex-shrink:0}
+.thumb.selthumb{border:0;background:var(--fill);font-size:11px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;overflow:hidden;color:inherit}
+.thumb.selthumb img{width:100%;height:60px;object-fit:cover}
+.thumb.selthumb.sel{box-shadow:inset 0 0 0 3px var(--pri)}
+.pvbox{background:#fff;color:#111;border-radius:12px;padding:12px;overflow:hidden;font-size:13px}
+.pvbox .stm{width:600px}.pvbox .sh{display:flex;justify-content:space-between;border-bottom:2px solid #111;padding-bottom:6px;margin-bottom:6px}
+.pvbox .sc{margin:4px 0;line-height:1.45}.pvbox .sct{font-weight:700;margin:10px 0 4px}
+.pvbox table.st{width:100%;border-collapse:collapse;margin:6px 0}.pvbox table.st td,.pvbox table.st th{border:1px solid #999;padding:3px 5px;text-align:left}
+.pvbox table.st td:nth-child(n+4),.pvbox table.st th:nth-child(n+4){text-align:right}.pvbox tr.tot td{font-weight:700;background:#f2f2f2}
+.pvbox .sq{display:flex;gap:12px;align-items:center;border:1px solid #999;padding:8px;margin-top:8px}.pvbox .tiny{font-size:11px;color:#444}.pvbox .sf{margin-top:10px;font-size:11px;color:#444}
+svg.qr{background:#fff;border-radius:6px;flex-shrink:0}
