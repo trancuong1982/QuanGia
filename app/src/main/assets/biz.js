@@ -224,7 +224,8 @@
   }
   function custsBody() {
     var d = ensure(), st = custStats(d), ar = st._ar, flt = S.cFlt || "all", sort = S.cSort || "owe";
-    var all = d.custs.filter(function (c) { return !c.archived; }), nOwe = all.filter(function (c) { return st[c.id].owe > 0; }).length;
+    var hasBal = function (c) { var x = st[c.id]; return x.owe > 0 || x.credit > 0 || x.refund > 0; };
+    var all = d.custs.filter(function (c) { return !c.archived || hasBal(c); }), nOwe = all.filter(function (c) { return st[c.id].owe > 0; }).length;
     var h = "";
     if (!d.custs.length) {
       return h + '<div class="card start"><b style="font-size:18px">Tạo danh sách khách hàng</b><div class="small muted" style="line-height:1.5">Thêm khách trước để lúc bán chỉ cần chọn tên. Có thể thêm từng người, dán cả danh sách (mỗi dòng: Tên, SĐT), hoặc tạo ngay khi ghi bán.</div>' +
@@ -239,7 +240,7 @@
     var F = [["all", "Tất cả"], ["owe", "Đang nợ"], ["late", "Quá hạn"], ["soon", "Sắp đến hạn"], ["credit", "Trả trước"], ["clear", "Hết nợ"], ["arch", "Lưu trữ"]];
     h += '<div class="chips scroll">' + F.map(function (x) { return '<button class="chip' + (flt === x[0] ? " sel" : "") + '" data-a="cFlt" data-v="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>";
     var rows = d.custs.filter(function (c) {
-      var x = st[c.id]; if (flt === "arch") return c.archived; if (c.archived) return false;
+      var x = st[c.id]; if (flt === "arch") return c.archived; if (c.archived && !hasBal(c)) return false;   // lưu trữ mà còn số dư vẫn hiện
       return flt === "owe" ? x.owe > 0 || x.refund > 0 : flt === "late" ? x.late > 0 : flt === "soon" ? x.soon > 0 : flt === "credit" ? x.credit > 0 : flt === "clear" ? !x.owe && !x.refund : true;
     });
     var SO = { owe: "Nợ nhiều nhất", late: "Quá hạn trước", recent: "Mua gần đây", name: "Tên A–Z", code: "Mã KH" };
@@ -275,13 +276,18 @@
       (x.bought ? '<div class="dbar" title="Đã trả ' + pct + '%"><i style="width:' + pct + '%"></i></div>' : "") + '</div><div class="cr">' + st + "</div></button>";
   }
   function custRow(c, x) { return custCard(c, x); }
+  /** Ba dòng khi khách vừa nợ theo đơn vừa có tiền trả trước chưa cấn */
+  function credit3(owe, cr) {
+    var net = owe - cr;
+    return '<div class="c3"><div><span>Nợ theo đơn</span><b>' + money(owe) + '</b></div><div><span>Trả trước chưa cấn</span><b>−' + money(cr) + '</b></div><div class="tot"><span>Sau khi cấn</span><b class="' + (net > 0 ? "amb" : "ok") + '">' + (net > 0 ? "còn nợ " + money(net) : net < 0 ? "dư " + money(-net) : "hết nợ") + "</b></div></div>";
+  }
   function orderRow(o) {
     var d = D(), ms = QB.moneyStatus(d, o), ds = QB.dueStatus(d, o), b = QB.bal(d, o);
     return '<button class="item" data-a="openOrder" data-v="' + o.id + '">' + tile(o.opening ? "history" : "receipt", ms.k === "paid" ? "#34C759" : ms.k === "cancel" ? "#8E8E93" : "#FF9500") + '<div class="grow"><div class="t">' + esc(o.code) + " · " + esc(custName(o)) + '</div><div class="s">' + fdt(o.date) + (o.desc ? " · " + esc(o.desc) : "") + (o.invNo ? " · HĐ " + esc(o.invNo) : "") + ((o.files || []).length ? " · " + o.files.length + " tệp" : "") + "</div><div class=\"s\">" + esc(ms.t) + (ds ? " · " + esc(ds.t) : "") + '</div></div><b class="amt">' + money(QB.value(o)) + (b > 0 && b !== QB.value(o) ? '<span class="tiny muted" style="display:block;font-weight:500">còn ' + vnd(b) + "</span>" : "") + "</b></button>";
   }
   function rcptRow(r) {
     var d = D(), c = r.cust ? cust(r.cust) : null, fr = QB.rcptFree(d, r);
-    return '<button class="item" data-a="openRcpt" data-v="' + r.id + '">' + tile("cash", r.void ? "#8E8E93" : "#34C759") + '<div class="grow"><div class="t' + (r.void ? " muted" : "") + '">' + esc(r.code) + " · " + esc(c ? c.name : "Khách lẻ") + (r.void ? " (hủy từ " + dmy(QB.voidEff(r)) + ")" : "") + '</div><div class="s">' + fdt(r.date) + " · " + esc(METHOD[r.method] || "") + (r.ref ? " · " + esc(r.ref) : "") + (fr > 0 ? " · chưa phân bổ " + vnd(fr) : "") + '</div></div><b class="amt">+' + money(r.amt) + "</b></button>";
+    return '<button class="item" data-a="openRcpt" data-v="' + r.id + '">' + tile("cash", r.void ? "#8E8E93" : "#34C759") + '<div class="grow"><div class="t' + (r.void ? " muted" : "") + '">' + esc(r.code) + " · " + esc(c ? c.name : "Khách lẻ") + (r.void ? " (hủy từ " + dmy(QB.voidEff(r)) + ")" : "") + '</div><div class="s">' + fdt(r.date) + " · " + esc(METHOD[r.method] || "") + (r.ref ? " · " + esc(r.ref) : "") + (fr > 0 ? " · chưa phân bổ " + vnd(fr) : "") + '</div></div><b class="amt">+' + money(QB.amtAt(r)) + "</b></button>";
   }
   function fdt(d) { return d === td() ? "Hôm nay" : G.fd(d); }
   function ordersBody() {
@@ -318,7 +324,9 @@
     var p = QB.period(d, from, to), rs = QB.restated(function () { return QB.period(d, from, to); });
     var h = bizMonthNav(m);
     var rows = [["Bán hàng (theo ngày bán)", p.sales], ["− Giảm trừ (trả hàng, giảm giá, hủy)", -p.adj], ["= Doanh thu", p.revenue, 1], ["Tiền thực thu (theo ngày nhận)", p.cash]];
-    if (p.voidOut) rows.push(["− Hủy phiếu thu (hiệu lực trong kỳ)", -p.voidOut], ["= Thực thu ròng", p.cashNet, 1]);
+    if (p.rcptAdj) rows.push(["± Điều chỉnh phiếu thu (hiệu lực trong kỳ)", p.rcptAdj]);
+    if (p.voidOut) rows.push(["− Hủy phiếu thu (hiệu lực trong kỳ)", -p.voidOut]);
+    if (p.voidOut || p.rcptAdj) rows.push(["= Thực thu ròng", p.cashNet, 1]);
     rows.push(["Tiền đã hoàn cho khách", -p.refundOut], ["Công nợ tại " + dmy(to), p.ar, 1]);
     h += '<div class="card"><div class="tiny muted" style="font-weight:600">THEO SỔ – GIỮ NGUYÊN SỐ ĐÃ CHỐT</div><div class="list plainl">' + rows.map(function (x) {
       return '<div class="row between" style="padding:6px 2px' + (x[2] ? ";font-weight:700" : "") + '"><span>' + x[0] + "</span><span>" + money(x[1]) + "</span></div>"; }).join("") + "</div>" +
@@ -336,7 +344,8 @@
     d.rcpts.forEach(function (r) {
       var nm = (r.cust && cust(r.cust)) ? cust(r.cust).name : "Khách lẻ";
       if (r.date.slice(0, 7) === m) rows.push({ d: r.date, v: r0(r.amt), t: "Thu " + r.code + " · " + nm + (r.void ? " (về sau đã hủy)" : ""), a: "openRcpt", id: r.id });
-      if (r.void && QB.voidEff(r).slice(0, 7) === m) rows.push({ d: QB.voidEff(r), v: -r0(r.amt), t: "Hủy phiếu " + r.code + " · " + nm, a: "openRcpt", id: r.id });
+      (r.adjs || []).forEach(function (j) { if (j.eff.slice(0, 7) === m) rows.push({ d: j.eff, v: r0(j.delta), t: "Điều chỉnh phiếu " + r.code + " · " + nm, a: "openRcpt", id: r.id }); });
+      if (r.void && QB.voidEff(r).slice(0, 7) === m) rows.push({ d: QB.voidEff(r), v: -QB.amtAt(r, QB.voidEff(r)), t: "Hủy phiếu " + r.code + " · " + nm, a: "openRcpt", id: r.id });
     });
     d.bizExps.forEach(function (e) { if (e.date.slice(0, 7) === m) rows.push({ d: e.date, v: -r0(e.amt), t: "Chi KD · " + e.cat + (e.note ? " · " + e.note : ""), a: "editBizExp", id: e.id }); });
     d.rfOut.forEach(function (f) { if (f.date.slice(0, 7) === m) rows.push({ d: f.date, v: -r0(f.amt), t: "Hoàn tiền khách" + (f.cust && cust(f.cust) ? " · " + cust(f.cust).name : ""), a: "", id: "" }); });
@@ -411,7 +420,9 @@
   function parseBulk(text, d) {
     var seen = {};
     return String(text || "").split(/\r?\n/).map(function (ln) { return ln.trim(); }).filter(Boolean).map(function (ln) {
-      var ph = (ln.match(/(\+?\d[\d .]{7,}\d)/) || [""])[0], name = ln.replace(ph, "").replace(/[,;\t|]+/g, " ").replace(/\s+-\s*$|^\s*-\s+/g, "").replace(/\s+-\s+/g, " ").replace(/\s+/g, " ").trim();
+      var ph = (ln.match(/(\+?\d[\d .\-()]{7,}\d)/) || [""])[0];
+      if (ph.replace(/\D/g, "").length < 9) ph = "";                     // ít hơn 9 số thì không phải SĐT – để nguyên trong tên
+      var name = ln.replace(ph, "").replace(/[,;\t|]+/g, " ").replace(/\s+-\s*$|^\s*-\s+/g, "").replace(/\s+-\s+/g, " ").replace(/\s+/g, " ").trim();
       var digits = ph.replace(/\D/g, ""), k = norm(name), why = "";
       if (!name) why = "Thiếu tên";
       else {
@@ -430,19 +441,27 @@
     h += '<button class="btn out" data-a="bulkCheck">Xem trước</button>';
     if (p.rows) {
       var okN = p.rows.filter(function (r) { return !r.why || (p.dupOk && r.why.indexOf("Trùng") === 0); }).length;
-      h += '<div class="cap">Xem trước · ' + p.rows.length + " dòng</div><div class=\"list\">" + p.rows.map(function (r) {
-        return '<div class="item">' + avatar({ id: r.name, name: r.name || "?" }) + '<div class="grow"><div class="t">' + esc(r.name || "—") + '</div><div class="s">' + esc(r.phone || "không có SĐT") + "</div>" + (r.why ? '<div class="s" style="color:var(--amb)">' + esc(r.why) + "</div>" : "") + "</div>" + (r.why && !(p.dupOk && r.why.indexOf("Trùng") === 0) ? '<span class="tiny muted">bỏ qua</span>' : ico("check", 18)) + "</div>"; }).join("") + "</div>";
+      h += '<div class="bulkpv"><div class="cap">Xem trước · ' + p.rows.length + " dòng</div><div class=\"list\">" + p.rows.map(function (r) {
+        return '<div class="item">' + avatar({ id: r.name, name: r.name || "?" }) + '<div class="grow"><div class="t">' + esc(r.name || "—") + '</div><div class="s">' + esc(r.phone || "không có SĐT") + "</div>" + (r.why ? '<div class="s" style="color:var(--amb)">' + esc(r.why) + "</div>" : "") + "</div>" + (r.why && !(p.dupOk && r.why.indexOf("Trùng") === 0) ? '<span class="tiny muted">bỏ qua</span>' : ico("check", 18)) + "</div>"; }).join("") + "</div></div>";
       if (p.rows.some(function (r) { return r.why.indexOf("Trùng") === 0; })) h += '<button class="item" data-a="bulkDup"><div class="grow"><div class="t">Vẫn tạo các dòng trùng tên / SĐT</div><div class="s">Chỉ bật khi chắc là người khác nhau – app không tự gộp</div></div><span class="switch' + (p.dupOk ? " on" : "") + '"><i></i></span></button>';
       p.okN = okN;
     }
     return layer("Thêm nhiều khách", "", h, '<button class="btn ghost" data-a="back">Hủy</button><button class="btn grow" data-a="bulkSave"' + (p.rows && p.okN ? "" : " disabled") + ">" + (p.rows ? "Lưu " + (p.okN || 0) + " khách" : "Lưu") + "</button>");
   };
-  A.bulkCheck = function () { var p = top().p; p.rows = parseBulk(p.f.text, ensure()); if (!p.rows.length) toast("Chưa có dòng nào"); G.renderTop(false); };
+  A.bulkCheck = function () { var p = top().p; p.rows = parseBulk(p.f.text, ensure()); p.rowsText = p.f.text; if (!p.rows.length) toast("Chưa có dòng nào"); G.renderTop(false); };
+  // sửa nội dung sau khi xem trước → khóa nút lưu, bắt xem trước lại (không vẽ lại để giữ con trỏ)
+  document.addEventListener("input", function (ev) {
+    if (!ev.target || ev.target.id !== "bulk") return;
+    var t = top(); if (!t || t.name !== "custBulk" || !t.p.rows) return;
+    var b = document.querySelector('.layer .foot [data-a="bulkSave"]');
+    if (t.p.f.text !== t.p.rowsText) { if (b) { b.disabled = true; b.textContent = "Xem trước lại để lưu"; } var cap = document.querySelector(".layer .bulkpv"); if (cap) cap.style.opacity = ".35"; }
+  });
   A.bulkDup = function () { var p = top().p; p.dupOk = !p.dupOk; G.renderTop(false); };
   A.bulkSave = function () {
     var t = top(); if (!t || t.name !== "custBulk" || t.p.saving) return;
     var p = t.p, d = ensure();
-    p.rows = parseBulk(p.f.text, d);                          // tính lại ngay lúc lưu (danh sách có thể vừa đổi)
+    if (!p.rows || p.rowsText !== p.f.text) { p.rows = null; G.renderTop(false); return toast("Danh sách đã sửa – bấm Xem trước lại"); }
+    p.rows = parseBulk(p.f.text, d);                          // dữ liệu khách có thể vừa đổi
     var go = p.rows.filter(function (r) { return r.name && (!r.why || (p.dupOk && r.why.indexOf("Trùng") === 0)); });
     if (!go.length) return toast("Không có khách nào để lưu");
     var added = go.map(function (r) { var c = { id: QG.uid("kh"), ts: Date.now(), code: QB.nextCode(d, "kh", d.custs), name: r.name, phone: r.phone, note: "", addrShip: "", addrBill: "" }; d.custs.push(c); return c; });
@@ -464,7 +483,8 @@
       if (r.cust !== cid) return;
       var on = d.allocs.filter(function (a) { return a.rcpt === r.id && QB.allocLive(d, a); }).map(function (a) { return (QG.byId(d.orders, a.order) || {}).code; }).filter(Boolean);
       ev.push({ d: r.date, ts: r.ts || 0, v: -r0(r.amt), k: "pay", t: "Trả tiền " + r.code, s: (METHOD[r.method] || "") + (on.length ? " · cho " + on.join(", ") : " · chưa phân bổ"), a: "openRcpt", id: r.id });
-      if (r.void) ev.push({ d: QB.voidEff(r), ts: r.void.ts || 0, v: r0(r.amt), k: "void", t: "Hủy phiếu " + r.code, s: r.void.reason || "", a: "openRcpt", id: r.id });
+      (r.adjs || []).forEach(function (j) { ev.push({ d: j.eff, ts: j.ts || 0, v: -r0(j.delta), k: "radj", t: "Điều chỉnh phiếu " + r.code, s: j.reason || "", a: "openRcpt", id: r.id }); });
+      if (r.void) ev.push({ d: QB.voidEff(r), ts: r.void.ts || 0, v: QB.amtAt(r, QB.voidEff(r)), k: "void", t: "Hủy phiếu " + r.code, s: r.void.reason || "", a: "openRcpt", id: r.id });
     });
     d.rfOut.forEach(function (f) { if (f.cust === cid) ev.push({ d: f.date, ts: f.ts || 0, v: r0(f.amt), k: "refund", t: "Shop hoàn tiền cho khách", s: f.note || "" }); });
     ev.sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : a.ts - b.ts; });
@@ -477,12 +497,13 @@
     // thẻ tổng quan
     h += '<div class="card chero"><div class="row" style="gap:12px">' + avatar(c, true) + '<div class="grow" style="min-width:0"><div class="t" style="font-size:19px;font-weight:700">' + esc(c.name) + '</div><div class="tiny muted">' + esc(c.code) + (c.archived ? " · đã lưu trữ" : "") + "</div>" +
       (c.phone ? '<button class="link" data-a="custCall" style="padding:2px 0">' + ico("phone", 16) + " " + esc(c.phone) + "</button>" : '<button class="link" data-a="editCust" style="padding:2px 0">+ Thêm SĐT</button>') + "</div></div>";
-    h += '<div class="chnum"><div class="big ' + (x.late ? "red" : x.owe ? "amb" : "ok") + '"><div class="k">' + (x.owe ? "Còn nợ" : "Công nợ") + '</div><div class="v">' + (x.owe ? money(x.owe) : "Hết nợ") + "</div>" + (x.late ? '<div class="s">Quá hạn ' + money(x.late) + "</div>" : x.minDue && x.owe ? '<div class="s">Hạn gần nhất ' + dmy(x.minDue) + "</div>" : "") + "</div>" +
+    h += '<div class="chnum"><div class="big ' + (x.late ? "red" : x.owe ? "amb" : "ok") + '"><div class="k">' + (x.owe ? (x.credit ? "Nợ theo đơn" : "Còn nợ") : "Công nợ") + '</div><div class="v">' + (x.owe ? money(x.owe) : "Hết nợ") + "</div>" + (x.late ? '<div class="s">Quá hạn ' + money(x.late) + "</div>" : x.minDue && x.owe ? '<div class="s">Hạn gần nhất ' + dmy(x.minDue) + "</div>" : "") + "</div>" +
       '<div><div class="k">Đã mua</div><div class="v2">' + money(x.bought) + '</div><div class="s">' + x.n + " đơn</div></div><div><div class=\"k\">Đã trả</div><div class=\"v2\">" + money(x.paid) + '</div><div class="s">' + (x.bought ? Math.round(x.paid * 100 / x.bought) + "%" : "") + "</div></div></div>";
     if (x.bought) h += '<div class="dbar big"><i style="width:' + Math.max(0, Math.min(100, Math.round(x.paid * 100 / x.bought))) + '%"></i></div>';
-    if (x.credit || x.refund) h += '<div class="row" style="gap:8px;flex-wrap:wrap">' + (x.credit ? badge("gray", "Trả trước chưa phân bổ " + vnd(x.credit)) : "") + (x.refund ? badge("red", "Cần hoàn " + vnd(x.refund)) : "") + "</div>";
+    if (x.credit && x.owe) h += credit3(x.owe, x.credit) + '<button class="btn sm out" data-a="useCredit" data-v="' + c.id + '" style="align-self:flex-start">Cấn tiền trả trước vào đơn</button>';
+    else if (x.credit || x.refund) h += '<div class="row" style="gap:8px;flex-wrap:wrap">' + (x.credit ? badge("gray", "Trả trước chưa cấn " + vnd(x.credit)) : "") + (x.refund ? badge("red", "Cần hoàn " + vnd(x.refund)) : "") + "</div>";
     h += "</div>";
-    h += '<div class="qa3"><button class="btn" data-a="newOrder" data-cust="' + c.id + '">' + ico("receipt", 20) + 'Ghi bán</button><button class="btn tint" data-a="newRcpt" data-cust="' + c.id + '">' + ico("cash", 20) + 'Nhận tiền</button><button class="btn out" data-a="newStmt" data-v="open" data-cust="' + c.id + '"' + (x.owe ? "" : " disabled") + ">" + ico("doc", 20) + "Nhắc nợ</button></div>";
+    h += '<div class="qa3"><button class="btn" data-a="newOrder" data-cust="' + c.id + '">' + ico("receipt", 20) + 'Ghi bán</button><button class="btn tint" data-a="newRcpt" data-cust="' + c.id + '">' + ico("cash", 20) + 'Nhận tiền</button><button class="btn out" data-a="remind" data-v="' + c.id + '"' + (x.owe ? "" : " disabled") + ">" + ico("doc", 20) + "Nhắc nợ</button></div>";
     var tab = p.tab || "ledger";
     h += '<div class="seg"><button class="' + (tab === "ledger" ? "on" : "") + '" data-a="custTab" data-v="ledger">Sổ nợ</button><button class="' + (tab === "orders" ? "on" : "") + '" data-a="custTab" data-v="orders">Đơn</button><button class="' + (tab === "pays" ? "on" : "") + '" data-a="custTab" data-v="pays">Thu</button><button class="' + (tab === "stmt" ? "on" : "") + '" data-a="custTab" data-v="stmt">Đối soát</button></div>';
     if (tab === "ledger") {
@@ -490,9 +511,10 @@
       if (!L.length) h += '<div class="empty"><b>Chưa có giao dịch</b>Ghi bán cho khách này để bắt đầu theo dõi công nợ.</div><button class="dashed" data-a="newOpening" data-v="' + c.id + '">+ Nhập nợ cũ (trước khi dùng app)</button>';
       else {
         var last = L[L.length - 1].bal;
-        h += '<div class="tiny muted" style="padding:0 4px;line-height:1.45">Mỗi dòng là một lần mua / trả / điều chỉnh; cột phải là <b>dư nợ sau dòng đó</b>. Mới nhất ở trên. Dư hiện tại: <b>' + (last >= 0 ? money(last) : "khách trả trước " + money(-last)) + "</b>.</div>";
+        h += '<div class="tiny muted" style="padding:0 4px;line-height:1.45">Mỗi dòng là một lần mua / trả / điều chỉnh; cột phải là <b>dư sau dòng đó, đã tính cả tiền trả trước</b> (như khi cấn hết). Mới nhất ở trên. Dư hiện tại: <b>' + (last > 0 ? "còn nợ " + money(last) : last < 0 ? "khách dư " + money(-last) : "hết nợ") + "</b>" +
+          (x.credit && x.owe ? " = nợ theo đơn " + money(x.owe) + " − trả trước chưa cấn " + money(x.credit) : "") + ".</div>";
         h += '<div class="list ledger">' + L.slice().reverse().map(function (e) {
-          var up = e.v > 0, ic = { sale: ["receipt", "#FF9500"], open: ["history", "#8E8E93"], adj: ["refund", "#AF52DE"], pay: ["cash", "#34C759"], void: ["x", "#FF3B30"], refund: ["refund", "#FF3B30"] }[e.k];
+          var up = e.v > 0, ic = { sale: ["receipt", "#FF9500"], open: ["history", "#8E8E93"], adj: ["refund", "#AF52DE"], pay: ["cash", "#34C759"], void: ["x", "#FF3B30"], refund: ["refund", "#FF3B30"], radj: ["edit", "#5856D6"] }[e.k];
           return '<button class="item"' + (e.a ? ' data-a="' + e.a + '" data-v="' + e.id + '"' : "") + ">" + tile(ic[0], ic[1]) + '<div class="grow"><div class="t">' + esc(e.t) + '</div><div class="s">' + dmy(e.d) + (e.s ? " · " + esc(shortTxt(e.s, 40)) : "") + '</div></div><div class="lr"><b class="' + (up ? "up" : "down") + '">' + (up ? "+" : "−") + fmt(Math.abs(e.v)) + '</b><span class="lb">' + (e.bal >= 0 ? "nợ " + vnd(e.bal) : "dư trước " + vnd(-e.bal)) + "</span></div></button>";
         }).join("") + "</div>";
       }
@@ -512,13 +534,25 @@
     }
     return layer(c.name, c.code, h, '<button class="btn ghost" data-a="custMore">Khác…</button><button class="btn grow" data-a="editCust">Sửa hồ sơ</button>');
   };
+  /** Nhắc nợ: nếu khách còn tiền trả trước chưa cấn thì cho cấn trước, không đòi thêm */
+  A.remind = function (dd) {
+    var d = ensure(), id = dd.v || top().p.id, x = custStats(d)[id];
+    if (!x.credit) return A.newStmt({ v: "open", cust: id });
+    var net = x.owe - x.credit, hs = { cr: function () { closeSheet(); A.useCredit({ v: id }); }, go: function () { closeSheet(); A.newStmt({ v: "open", cust: id }); } };
+    sheet("Khách còn tiền trả trước", credit3(x.owe, x.credit) + '<div class="list"><button class="item" data-a="sheetFn" data-v="cr"><div class="grow"><div class="t">Cấn tiền trả trước vào đơn (nên làm)</div><div class="s">Không tạo phiếu thu mới</div></div></button>' +
+      (net > 0 ? '<button class="item" data-a="sheetFn" data-v="go"><div class="grow"><div class="t">Nhắc phần còn thiếu ' + money(net) + '</div><div class="s">QR chỉ đòi ' + money(net) + "</div></div></button>"
+        : '<div class="tiny muted" style="padding:8px 4px">Sau khi cấn khách ' + (net < 0 ? "còn dư " + money(-net) : "hết nợ") + " – không cần nhắc nợ.</div>") + "</div>", hs);
+  };
   A.custCall = function () { var c = cust(top().p.id); if (c && c.phone && window.Q && Q.dial) Q.dial(c.phone); };
   A.custTab = function (dd) { top().p.tab = dd.v; G.renderTop(false); };
   A.custMore = function () {
     var d = ensure(), c = cust(top().p.id), has = d.orders.some(function (o) { return o.cust === c.id; }) || d.rcpts.some(function (r) { return r.cust === c.id; });
-    sheet(c.name, '<div class="list">' + (has ? '<button class="item" data-a="sheetFn" data-v="arch"><div class="grow"><div class="t">' + (c.archived ? "Bỏ lưu trữ" : "Lưu trữ / ẩn khách") + '</div><div class="s">Có giao dịch nên không xóa – giữ toàn bộ đơn và phiếu thu</div></div></button>'
+    var x = custStats(d)[c.id], bal = x.owe > 0 || x.credit > 0 || x.refund > 0;
+    var why = [x.owe ? "còn nợ " + money(x.owe) : "", x.credit ? "dư trả trước " + money(x.credit) : "", x.refund ? "cần hoàn " + money(x.refund) : ""].filter(Boolean).join(", ");
+    sheet(c.name, '<div class="list">' + (has ? (bal && !c.archived ? '<div class="item"><div class="grow"><div class="t muted">Lưu trữ / ẩn khách</div><div class="s">Chưa lưu trữ được: khách ' + esc(why) + ". Xử lý hết số dư trước.</div></div></div>"
+      : '<button class="item" data-a="sheetFn" data-v="arch"><div class="grow"><div class="t">' + (c.archived ? "Bỏ lưu trữ" : "Lưu trữ / ẩn khách") + '</div><div class="s">Có giao dịch nên không xóa – giữ toàn bộ đơn và phiếu thu</div></div></button>')
       : '<button class="item" data-a="sheetFn" data-v="del"><div class="grow"><div class="t">Xóa khách</div><div class="s">Chưa có giao dịch nào</div></div></button>') + "</div>", {
-      arch: function () { c.archived = !c.archived; if (!save()) return; closeSheet(); G.renderTop(false); },
+      arch: function () { if (!c.archived && bal) { closeSheet(); return toast("Khách " + why + " – chưa lưu trữ được"); } c.archived = !c.archived; if (!save()) return; closeSheet(); G.renderTop(false); },
       del: function () { closeSheet(); G.confirmBox("Xóa khách " + c.name + "?", "Xóa", function () { d.custs = d.custs.filter(function (x) { return x !== c; }); if (!save()) return; closeSheet(); pop(); }, true); }
     });
   };
@@ -608,7 +642,7 @@
   // tổng / đã nhận đổi → vẽ lại "còn lại"
   document.addEventListener("change", function (ev) {
     var k = ev.target.getAttribute && ev.target.getAttribute("data-money"), t = top();
-    if (!k || !t || (t.name !== "orderForm" && t.name !== "rcptForm" && t.name !== "realloc")) return;
+    if (!k || !t || (t.name !== "orderForm" && t.name !== "rcptForm" && t.name !== "realloc" && t.name !== "stmtForm" && t.name !== "rcptEdit")) return;
     setTimeout(function () { if (top() === t) G.renderTop(false); }, 0);
   });
   A.pickCust = function () {
@@ -871,20 +905,20 @@
     var d = ensure(), r = QG.byId(d.rcpts, p.id); if (!r) return layer("Không tìm thấy", "", "");
     var c = r.cust ? cust(r.cust) : null, h = "";
     if (r.void) h += '<div class="mhint bad">Phiếu đã hủy, hiệu lực từ ' + dmy(QB.voidEff(r)) + (r.void.reason ? " · " + esc(r.void.reason) : "") + " (thao tác ngày " + dmy(r.void.date) + "). Từ ngày đó không còn tính vào tiền thu và công nợ; các kỳ trước giữ nguyên.</div>";
-    h += '<div class="card kv">' + [["Khách", c ? c.code + " · " + c.name : "Khách lẻ"], ["Ngày thực nhận", dmy(r.date)], ["Số tiền", money(r.amt)], ["Phương thức", METHOD[r.method] || ""], ["Mã tham chiếu", r.ref], ["Ghi chú", r.note]].filter(function (x) { return x[1]; }).map(function (x) { return '<div class="row between"><span class="muted">' + x[0] + "</span><span>" + esc(x[1]) + "</span></div>"; }).join("") + "</div>";
+    h += '<div class="card kv">' + [["Khách", c ? c.code + " · " + c.name : "Khách lẻ"], ["Ngày thực nhận", dmy(r.date)], ["Số tiền", money(QB.amtAt(r)) + ((r.adjs || []).length ? " (gốc " + money(r.amt) + ")" : "")], ["Phương thức", METHOD[r.method] || ""], ["Mã tham chiếu", r.ref], ["Ghi chú", r.note]].filter(function (x) { return x[1]; }).map(function (x) { return '<div class="row between"><span class="muted">' + x[0] + "</span><span>" + esc(x[1]) + "</span></div>"; }).join("") + "</div>";
     var al = d.allocs.filter(function (a) { return a.rcpt === r.id && QB.allocLive(d, a); });
     h += '<div class="cap">Đã áp vào</div>' + (al.length ? '<div class="list">' + al.map(function (a) { var o = QG.byId(d.orders, a.order); return '<button class="item" data-a="openOrder" data-v="' + a.order + '"><div class="grow"><div class="t">' + esc(o ? o.code : "?") + '</div><div class="s">từ ' + dmy(a.eff) + "</div></div><b class=\"amt\">" + money(a.amt) + "</b></button>"; }).join("") + "</div>" : '<div class="tiny muted">Chưa áp vào đơn nào</div>');
     var fr = QB.rcptFree(d, r); if (fr > 0) h += '<div class="info">Chưa phân bổ (tiền trả trước): ' + money(fr) + "</div>";
-    (r.log || []).forEach(function (l) { h += '<div class="tiny muted" style="padding:0 4px">' + new Date(l.ts).toLocaleString("vi-VN") + " · " + (l.kind === "realloc" ? "Đổi phân bổ từ " + dmy(l.eff) + ": " + l.before.map(function (x) { return (QG.byId(d.orders, x.order) || {}).code + " " + fmt(x.amt); }).join(", ") + " → " + l.after.map(function (x) { return (QG.byId(d.orders, x.order) || {}).code + " " + fmt(x.amt); }).join(", ") : l.kind === "edit" ? "Sửa phiếu: " + fmt(l.before.amt) + "đ " + dmy(l.before.date) + " → " + fmt(l.after.amt) + "đ " + dmy(l.after.date) + (l.reason ? " · " + esc(l.reason) : "") : l.kind === "void" ? "Hủy phiếu" + (l.reason ? " · " + esc(l.reason) : "") : "") + "</div>"; });
+    (r.log || []).forEach(function (l) { h += '<div class="tiny muted" style="padding:0 4px">' + new Date(l.ts).toLocaleString("vi-VN") + " · " + (l.kind === "realloc" ? "Đổi phân bổ từ " + dmy(l.eff) + ": " + l.before.map(function (x) { return (QG.byId(d.orders, x.order) || {}).code + " " + fmt(x.amt); }).join(", ") + " → " + l.after.map(function (x) { return (QG.byId(d.orders, x.order) || {}).code + " " + fmt(x.amt); }).join(", ") : l.kind === "edit" ? "Sửa phiếu: " + fmt(l.before.amt) + "đ " + dmy(l.before.date) + " → " + fmt(l.after.amt) + "đ " + dmy(l.after.date) + (l.reason ? " · " + esc(l.reason) : "") : l.kind === "void" ? "Hủy phiếu" + (l.reason ? " · " + esc(l.reason) : "") : l.kind === "adj" ? "Điều chỉnh từ " + dmy(l.eff) + ": " + fmt(l.before) + "đ → " + fmt(l.after) + "đ" + (l.reason ? " · " + esc(l.reason) : "") : "") + "</div>"; });
     h += '<div class="cap">Ảnh chuyển khoản · ' + (r.files || []).length + '</div><div class="thumbs">' + (r.files || []).map(function (x, i) { return G.thumb(x, i, "rFileRm"); }).join("") + (r.void ? "" : '<button class="thumb" data-a="rFileAdd" aria-label="Thêm ảnh">' + ico("camera", 24) + "</button>") + "</div>";
-    return layer(r.code, "+" + money(r.amt), h, r.void ? "" : '<button class="btn ghost" data-a="rcptMore">Sửa / hủy…</button><button class="btn grow" data-a="realloc">Sửa phân bổ</button>');
+    return layer(r.code, "+" + money(QB.amtAt(r)), h, r.void ? "" : '<button class="btn ghost" data-a="rcptMore">Sửa / hủy…</button><button class="btn grow" data-a="realloc">Sửa phân bổ</button>');
   };
   A.rFileAdd = function () { var t = top(); t.p.liveFiles = true; A.addFile({ v: "biz" }); };
   A.rFileRm = function (dd) { var d = ensure(), r = QG.byId(d.rcpts, top().p.id), x = r.files[+dd.v]; G.confirmBox("Gỡ ảnh này? Phiếu thu và công nợ không đổi.", "Gỡ", function () { r.files.splice(+dd.v, 1); if (!save()) return; G.purgeFiles([x.file]); closeSheet(); G.renderTop(false); }); };
   A.rcptMore = function () {
     var d = ensure(), r = QG.byId(d.rcpts, top().p.id);
     sheet(r.code, '<div class="list"><button class="item" data-a="sheetFn" data-v="edit"><div class="grow"><div class="t">Sửa số tiền / ngày nhận</div><div class="s">Cần xác nhận, lưu lịch sử</div></div></button><button class="item" data-a="sheetFn" data-v="void"><div class="grow"><div class="t" style="color:var(--red)">Hủy phiếu thu</div><div class="s">Ghi nhầm – các đơn liên quan tăng nợ lại, giữ lịch sử</div></div></button></div>', {
-      edit: function () { closeSheet(); push("rcptEdit", { id: r.id, f: { amt: r.amt, date: r.date, reason: "" } }); },
+      edit: function () { closeSheet(); var cut = QB.closedAt(d, r); push("rcptEdit", { id: r.id, adj: !!(cut || (r.adjs || []).length), cut: cut, f: { amt: QB.amtAt(r), date: r.date, eff: td(), reason: "" } }); },
       "void": function () { closeSheet(); push("rcptVoid", { id: r.id, f: { reason: "", eff: td() } }); }
     });
   };
@@ -906,7 +940,19 @@
     }, true);
   };
   PAGES.rcptEdit = function (p) {
-    var f = p.f, h = '<div class="money"><label class="lab" for="amt">Số tiền</label><div class="row"><input id="amt" inputmode="numeric" data-money="amt" value="' + fmt(f.amt) + '"><b class="muted" style="font-size:22px">đ</b></div></div>' +
+    var f = p.f, r = QG.byId(ensure().rcpts, p.id);
+    if (p.adj) {
+      var minE = p.cut && p.cut >= r.date ? QG.ymd(new Date(QG.parseD(p.cut).getTime() + 86400000)) : r.date;
+      var h2 = '<div class="info">' + (p.cut ? "Kỳ đến <b>" + dmy(p.cut) + "</b> đã chốt (tháng đã qua hoặc đã xuất đối soát)" : "Phiếu đã có điều chỉnh") + ". Không sửa ngược số cũ – ghi <b>phiếu điều chỉnh</b>: số tiền mới có hiệu lực từ ngày chọn, các kỳ trước giữ nguyên, kỳ có ngày hiệu lực ghi khoản chênh lệch.</div>";
+      h2 += '<div class="card kv"><div class="row between"><span class="muted">Ngày nhận (không đổi)</span><span>' + dmy(r.date) + '</span></div><div class="row between"><span class="muted">Số tiền hiện tại</span><span>' + money(QB.amtAt(r)) + "</span></div></div>";
+      h2 += '<div class="money"><label class="lab" for="amt">Số tiền đúng</label><div class="row"><input id="amt" inputmode="numeric" data-money="amt" value="' + fmt(f.amt) + '"><b class="muted" style="font-size:22px">đ</b></div></div>';
+      var pl = r0(f.amt) > 0 && r0(f.amt) < QB.amtAt(r) ? QB.adjPlan(ensure(), r, f.amt) : null;
+      if (pl && pl.take.length) h2 += '<div class="mhint warnh">Phiếu đã áp vào đơn – giảm số tiền sẽ rút phần áp ở đơn gần nhất từ ngày hiệu lực: ' + pl.take.map(function (t) { return esc((QG.byId(ensure().orders, t.order) || {}).code) + " tăng nợ lại " + money(t.amt); }).join(", ") + ".</div>";
+      if (pl && pl.short > 0) h2 += '<div class="mhint bad">Phiếu đã hoàn cho khách ' + money(pl.refunded) + " – không giảm dưới số đó.</div>";
+      h2 += '<div class="f"><label class="lab" for="aeff">Ngày hiệu lực điều chỉnh</label><input class="in" type="date" id="aeff" data-f="eff" min="' + minE + '" max="' + td() + '" value="' + esc(f.eff) + '"></div><div class="f"><label class="lab" for="erea">Lý do</label><input class="in" id="erea" data-f="reason" value="' + esc(f.reason) + '"></div>';
+      return layer("Phiếu điều chỉnh", r.code, h2, '<button class="btn ghost" data-a="back">Hủy</button><button class="btn grow" data-a="saveRcptEdit">Ghi điều chỉnh</button>');
+    }
+    var h = '<div class="money"><label class="lab" for="amt">Số tiền</label><div class="row"><input id="amt" inputmode="numeric" data-money="amt" value="' + fmt(f.amt) + '"><b class="muted" style="font-size:22px">đ</b></div></div>' +
       '<div class="f"><label class="lab" for="edate">Ngày thực nhận</label><input class="in" type="date" id="edate" data-f="date" data-r="1" max="' + td() + '" value="' + esc(f.date) + '"></div><div class="f"><label class="lab" for="erea">Lý do sửa</label><input class="in" id="erea" data-f="reason" value="' + esc(f.reason) + '"></div>';
     return layer("Sửa phiếu thu", "", h, '<button class="btn ghost" data-a="back">Hủy</button><button class="btn grow" data-a="saveRcptEdit">Lưu</button>');
   };
@@ -914,8 +960,16 @@
     if (!top() || top().name !== "rcptEdit") return;            // bấm 2 lần: trang đã đóng
     var p = top().p, f = p.f, d = ensure(), r = QG.byId(d.rcpts, p.id);
     if (!String(f.reason || "").trim()) return toast("Nhập lý do sửa");
+    if (p.adj) {
+      var now = QB.amtAt(r);
+      return G.confirmBox("Điều chỉnh phiếu " + r.code + ": " + money(now) + " → " + money(f.amt) + " từ ngày " + dmy(f.eff) + "?\nCác kỳ trước giữ nguyên.", "Ghi điều chỉnh", function () {
+        var y = QB.adjRcpt(d, r, { amt: f.amt, eff: f.eff, reason: f.reason }); if (!y.ok) { closeSheet(); return toast(y.errs[0]); }
+        if (!save()) return; closeSheet(); pop(); G.renderTop(false); toast("Đã ghi điều chỉnh " + (y.delta > 0 ? "+" : "−") + money(Math.abs(y.delta)) + " từ " + dmy(f.eff) + (y.take.length ? " · " + y.take.length + " đơn tăng nợ lại" : ""));
+      });
+    }
+    if (f.date < td().slice(0, 8) + "01") return toast("Không chuyển phiếu về tháng đã qua – kỳ đó đã chốt");
     G.confirmBox("Sửa phiếu " + r.code + ": " + money(r.amt) + " ngày " + dmy(r.date) + " → " + money(f.amt) + " ngày " + dmy(f.date) + "?", "Lưu", function () {
-      var x = QB.editRcpt(d, r, { amt: f.amt, date: f.date, reason: f.reason }); if (!x.ok) { closeSheet(); return toast(x.errs[0]); }
+      var x = QB.editRcpt(d, r, { amt: f.amt, date: f.date, reason: f.reason }); if (!x.ok) { closeSheet(); return toast(x.errs[0]); }   // lõi tự chặn kỳ đã chốt
       if (!save()) return; closeSheet(); pop(); G.renderTop(false); toast("Đã sửa phiếu – lịch sử được lưu");
     });
   };
@@ -976,12 +1030,13 @@
     var d = ensure(), c = cust(p.cust), f = p.f, h = "", s = stmtData(c.id, f);
     if (f.scope === "period") h += '<div class="grid2"><div class="f"><label class="lab" for="sfrom">Từ ngày</label><input class="in" type="date" id="sfrom" data-f="from" data-r="1" max="' + td() + '" value="' + esc(f.from) + '"></div><div class="f"><label class="lab" for="sto">Đến ngày (chốt)</label><input class="in" type="date" id="sto" data-f="to" data-r="1" max="' + td() + '" value="' + esc(f.to) + '"></div></div>';
     if (f.scope === "sel") h += '<div class="f"><div class="lab">Đơn đưa vào bản nhắc</div><div class="list">' + QB.openOrders(d, c.id).map(function (o) { var sel = f.ids.indexOf(o.id) >= 0; return '<button class="item" data-a="sTog" data-v="' + o.id + '"><span class="chk' + (sel ? " on" : "") + '">' + (sel ? ico("check", 16) : "") + '</span><div class="grow"><div class="t">' + esc(o.code) + " · " + dmy(o.date) + '</div><div class="s">còn ' + money(QB.bal(d, o)) + "</div></div></button>"; }).join("") + "</div></div>";
-    var owe = curOwe(c.id, f.scope, f.ids);
+    var owe = curOwe(c.id, f.scope, f.ids), cr = QB.credit(d, c.id), cap = qrCap(c.id, f.scope, f.ids);
     var hist = f.scope === "period" && f.to < td();
+    if (cr > 0 && owe > 0) h += '<div class="mhint warnh" style="display:flex;flex-direction:column;gap:8px;align-items:flex-start"><div>' + credit3(owe, cr) + "</div>QR chỉ đòi phần còn thiếu sau khi trừ tiền trả trước." + '<button class="btn sm" data-a="useCredit" data-v="' + c.id + '">Cấn tiền trả trước vào đơn trước</button></div>';
     if (f.scope === "period" && s.per && owe !== Math.max(0, s.per.close)) h += '<div class="mhint warnh" style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">Số nợ hiện tại ' + money(owe) + " khác dư cuối kỳ " + money(s.per.close) + " (đã có thanh toán / điều chỉnh sau ngày " + dmy(f.to) + "). Bảng đối soát giữ số của kỳ; QR nếu có chỉ theo số nợ hiện tại." + '<button class="btn sm" data-a="stmtFresh">Tạo nhắc nợ mới theo số nợ hiện tại</button></div>';
-    h += '<div class="f"><div class="lab">QR chuyển khoản</div><div class="chips">' + [["full", (f.scope === "period" ? "Nợ hiện tại " : "Trả toàn bộ ") + money(Math.max(0, owe))], ["part", "Trả một phần"], ["none", "Không điền số tiền"], ["off", "Không gắn QR"]].map(function (x) { return '<button class="chip' + (f.qr === x[0] ? " sel" : "") + '" data-a="fset" data-k="qr" data-v="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
+    h += '<div class="f"><div class="lab">QR chuyển khoản</div><div class="chips">' + [["full", (f.scope === "period" ? "Cần trả hiện tại " : "Trả toàn bộ ") + money(cap)], ["part", "Trả một phần"], ["none", "Không điền số tiền"], ["off", "Không gắn QR"]].map(function (x) { return '<button class="chip' + (f.qr === x[0] ? " sel" : "") + '" data-a="fset" data-k="qr" data-v="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
       (f.scope === "period" ? '<div class="tiny muted">Đối soát theo kỳ' + (hist ? " cũ" : "") + ": mặc định không gắn QR đòi tiền. Muốn đòi tiền, dùng “Nhắc nợ” – số được tính lại ngay lúc xuất.</div>" : "") + "</div>";
-    if (f.qr === "part") h += '<div class="f"><label class="lab" for="spart">Số yêu cầu trả (≤ ' + fmt(Math.max(0, owe)) + 'đ)</label><input class="in" id="spart" inputmode="numeric" data-money="part" value="' + (f.part ? fmt(f.part) : "") + '"></div>';
+    if (f.qr === "part") h += '<div class="f"><label class="lab" for="spart">Số yêu cầu trả (tối đa ' + fmt(cap) + 'đ – số cần trả hiện tại)</label><input class="in" id="spart" inputmode="numeric" data-money="part" value="' + (f.part ? fmt(f.part) : "") + '"></div>' + (r0(f.part) > cap ? '<div class="mhint bad">' + esc(partErr(f, cap)) + "</div>" : "");
     if (f.qr !== "off") h += d.biz.accts.length ? '<div class="chips">' + d.biz.accts.map(function (a) { return '<button class="chip' + (f.acct === a.id ? " sel" : "") + '" data-a="fset" data-k="acct" data-v="' + a.id + '">' + esc(a.bank + " · " + a.no) + "</button>"; }).join("") + "</div>" : '<div class="mhint warnh">Chưa có tài khoản nhận tiền của shop – <button class="link" data-a="acctNew">thêm tài khoản</button></div>';
     h += '<div class="cap">Xem trước – đúng khách, đúng kỳ, đúng tổng</div><div class="pvbox">' + stmtHtml(c, f, s, null, true) + "</div>";
     fitPv();
@@ -994,11 +1049,22 @@
     var d = ensure();
     return Math.max(0, QB.statement(d, cid, scope === "sel" ? { scope: "sel", ids: ids || [] } : { scope: "open" }).tot.bal);
   }
-  /** QR cho bản gửi: tính lại số còn nợ ngay lúc xuất; hết nợ thì bỏ QR nhắc trả */
+  /** MỐC DUY NHẤT để đòi tiền (kiểm tra, xem trước, chốt đều dùng): nợ hiện tại − tiền trả trước chưa cấn của khách.
+   *  Không bao giờ đòi khoản khách đã trả trước. */
+  function qrCap(cid, scope, ids) { return Math.max(0, curOwe(cid, scope, ids) - QB.credit(ensure(), cid)); }
+  /** Lỗi số trả một phần (dùng chung cho xem trước và lúc chốt) */
+  function partErr(f, cap) {
+    if (f.qr !== "part") return "";
+    if (!(r0(f.part) > 0)) return "Nhập số yêu cầu trả";
+    if (r0(f.part) > cap) return "Số yêu cầu " + money(r0(f.part)) + " vượt số khách cần trả hiện tại " + money(cap) + " – sửa lại số, app không tự đổi";
+    return "";
+  }
+  /** QR cho bản gửi: tính theo số cần trả hiện tại; hết nợ thì bỏ QR; trả một phần vượt mốc → không tạo QR, báo lỗi */
   function stmtQR(f, s) {
-    var d = ensure(), owe = curOwe(s.cust, s.scope, f.ids), acc = QG.byId(d.biz.accts, f.acct);
+    var d = ensure(), cap = qrCap(s.cust, s.scope, f.ids), acc = QG.byId(d.biz.accts, f.acct);
     if (f.qr === "off" || !acc) return null;
-    var amt = f.qr === "full" ? owe : f.qr === "part" ? Math.min(r0(f.part), owe) : 0;
+    if (f.qr === "part" && partErr(f, cap)) return { err: partErr(f, cap), acc: acc, amt: 0 };
+    var amt = f.qr === "full" ? cap : f.qr === "part" ? r0(f.part) : 0;
     if ((f.qr === "full" || f.qr === "part") && !(amt > 0)) return { none: true, acc: acc };
     var q = QB.vietqr({ bin: acc.bin, acct: acc.no, amount: amt, purpose: f._purpose || "" });
     return q.ok ? { acc: acc, amt: amt, payload: q.payload, purpose: q.purpose } : { err: q.err, acc: acc, amt: amt };
@@ -1022,7 +1088,7 @@
       else {
         h += '<div class="sq">' + (qr.payload ? '<div class="qrw">' + qrSvg(qr.payload, preview ? 150 : 170) + "</div>" : "") + "<div>" +
           "<div><b>Chuyển khoản</b></div><div>Ngân hàng: " + esc(qr.acc.bank) + "</div><div>Số TK: <b>" + esc(qr.acc.no) + "</b></div><div>Chủ TK: " + esc(qr.acc.name) + "</div>" +
-          (qr.amt ? "<div>Số tiền: <b>" + fmt(qr.amt) + " đ</b></div>" : "<div>Số tiền: theo thỏa thuận (QR không điền sẵn số tiền)</div>") + (qr.purpose ? "<div>Nội dung: <b>" + esc(qr.purpose) + "</b></div>" : "") +
+          (qr.amt ? "<div>Số tiền: <b>" + fmt(qr.amt) + " đ</b>" + (s.credit ? " (đã trừ tiền quý khách trả trước)" : "") + "</div>" : "<div>Số tiền: theo thỏa thuận (QR không điền sẵn số tiền)</div>") + (qr.purpose ? "<div>Nội dung: <b>" + esc(qr.purpose) + "</b></div>" : "") +
           '<div class="tiny">Khi quét, vui lòng kiểm tra tên người nhận trong app ngân hàng trước khi xác nhận.</div>' + (qr.err ? '<div class="tiny">' + esc(qr.err) + "</div>" : "") + "</div></div>";
       }
     }
@@ -1051,12 +1117,12 @@
     var t = top(), p = t.p, f = p.f, d = ensure(), c = cust(p.cust);
     if (f.scope === "sel" && !f.ids.length) return toast("Chọn ít nhất 1 đơn");
     if (f.scope === "period" && (!f.from || !f.to || f.from > f.to)) return toast("Kỳ đối soát không hợp lệ");
-    if (f.qr === "part" && !(r0(f.part) > 0)) return toast("Nhập số yêu cầu trả");
+    var pe = partErr(f, qrCap(c.id, f.scope, f.ids)); if (pe) return toast(pe);
     // tính lại ngay trước khi chốt; lưu ảnh chụp số liệu – bản đã xuất không bị sửa âm thầm
     var s = stmtData(c.id, f), code = QB.nextCode(d, "ds", d.stmts), at = Date.now();
     f._purpose = qrPurposeOf(c, code);
     var qr = stmtQR(f, s);
-    if (f.qr === "part" && r0(f.part) > Math.max(0, s.tot.bal)) return toast("Số trả một phần không được vượt số còn nợ " + money(s.tot.bal));
+    if (qr && qr.err) return toast(qr.err);
     var snap = { id: QG.uid("ds"), code: code, cust: c.id, at: at, scope: f.scope, from: s.from, to: s.to, title: { open: "Nhắc nợ", sel: "Nhắc nợ (đơn chọn)", period: "Đối soát " + dmy(s.from) + "–" + dmy(s.to) }[f.scope], total: s.tot.bal, data: s, qr: qr };
     d.stmts.push(snap);
     if (!save()) { d.stmts.pop(); return; }
@@ -1076,7 +1142,7 @@
       '<div class="tiny muted" style="padding:0 4px">Bản gửi không kèm ảnh, chứng từ, ghi chú nội bộ, SĐT/địa chỉ hay dữ liệu khách khác. Tạo PDF hay khách quét QR không làm giảm nợ – khi tiền thực về, bấm “Nhận tiền khách”.</div>';
     return layer(s.code + " · " + s.title, c.code + " · " + c.name, h);
   };
-  function snapOwe(s) { return curOwe(s.cust, s.scope, s.scope === "sel" ? (s.data.rows || []).map(function (r) { return r.id; }) : null); }
+  function snapOwe(s) { return qrCap(s.cust, s.scope, s.scope === "sel" ? (s.data.rows || []).map(function (r) { return r.id; }) : null); }
   /** bản cũ có QR đòi nhiều hơn số đang nợ → cảnh báo trước khi gửi */
   function stale(s) { return !!(s.qr && s.qr.amt > 0 && s.qr.amt > snapOwe(s)); }
   function guardSend(fn) {
