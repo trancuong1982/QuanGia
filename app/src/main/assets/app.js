@@ -357,7 +357,7 @@
   // trang tài sản đã có nút "Ghi chi phí cho …" ở chân trang nên không cần nút nổi
   var FAB_PAGES = { expList: 1, cats: 1 };
   /** Số tiền không bao giờ bị cắt: thu nhỏ chữ dần (tối đa còn 62%), vẫn không vừa thì cho xuống dòng */
-  var FIT_SEL = "h1.lt,.kv2 b,.flow3 .v,.arbig .v,.arside .v,.chnum .v,.chnum .v2,.ar4 .bv,.cn,.item .amt,.ledger .lr b,.hero .big,.hero .v,.n30 .v,.stat .sv,.sv,.f3 .v,.c3 b,.money .row input";
+  var FIT_SEL = "h1.lt,.kv2 b,.cpay b,.flow3 .v,.arbig .v,.arside .v,.chnum .v,.chnum .v2,.ar4 .bv,.cn,.item .amt,.ledger .lr b,.hero .big,.hero .v,.n30 .v,.stat .sv,.sv,.f3 .v,.c3 b,.money .row input";
   function fitNums(root) {
     if (!root) return;
     // ô ngày hẹp (chữ to): bỏ biểu tượng lịch trước, rồi mới thu chữ
@@ -809,22 +809,34 @@
     hs.clr = function () { A.eFiltClr(); closeSheet(); };
     sheet("Bộ lọc", h + '<button class="btn ghost" data-a="sheetFn" data-v="clr">Xóa tất cả lọc</button>', hs);
   };
-  function expsBody() {
-    var m = S.month, f = S.eFilter, sc = (D.trips || []).length ? (S.scope || "all") : "all", ea = S.eAsset && QG.byId(D.assets, S.eAsset) ? S.eAsset : (S.eAsset = "");
+  /** Bộ lọc khoản chi đang bật (nhóm · chuyến/dự án · tài sản); null = không lọc. Chỉ áp cho khoản CHI. */
+  function expFilter() {
+    var f = S.eFilter || "all", sc = (D.trips || []).length ? (S.scope || "all") : "all", ea = S.eAsset && QG.byId(D.assets, S.eAsset) ? S.eAsset : (S.eAsset = "");
     if (sc.indexOf("t:") === 0 && !QG.byId(D.trips, sc.slice(2))) sc = S.scope = "all";
-    var inScope0 = function (e) { var tr = e.trip && QG.byId(D.trips, e.trip); return sc === "all" || (sc.indexOf("t:") === 0 ? !!tr && tr.id === sc.slice(2) : sc === "trip" ? !!tr : !tr); };
-    var inScope = function (e) { return inScope0(e) && (!ea || e.asset === ea); };
-    var inMonth = D.exps.filter(function (e) { return (e.date || "").slice(0, 7) === m && (f === "all" || QG.catOf(D, e.cat).g === f) && inScope(e); });
+    var fn = f === "all" && sc === "all" && !ea ? null : function (e) {
+      var tr = e.trip && QG.byId(D.trips, e.trip);
+      var okS = sc === "all" || (sc.indexOf("t:") === 0 ? !!tr && tr.id === sc.slice(2) : sc === "trip" ? !!tr : !tr);
+      return (f === "all" || QG.catOf(D, e.cat).g === f) && okS && (!ea || e.asset === ea);
+    };
+    return { f: f, sc: sc, ea: ea, fn: fn };
+  }
+  function expText(e) { return [expTitle(e), e.note, tripName(e.trip), String(e.amt), QG.fmt(e.amt), e.fx ? e.fx.cur : ""].join(" "); }
+  function expsBody(q) {
+    var m = S.month, X = expFilter(), f = X.f, sc = X.sc, ea = X.ea;
+    var match = function (e) { return !q || QG.norm(expText(e)).indexOf(q) >= 0; };
+    var flt = !X.fn && !q ? null : function (e) { return (!X.fn || X.fn(e)) && match(e); };
+    var inMonth = D.exps.filter(function (e) { return (e.date || "").slice(0, 7) === m && (!flt || flt(e)); });
     inMonth.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (b.ts || 0) - (a.ts || 0); });
-    var flt = f === "all" && sc === "all" && !ea ? null : function (e) { return (f === "all" || QG.catOf(D, e.cat).g === f) && inScope(e); };
     var cash = QG.monthTotal(D, m, "cash", flt), alloc = QG.monthTotal(D, m, "alloc", flt);
     var bm = S.bookMode || "paid";
-    var h = '<div class="card grid2 pickcard"><button class="' + (bm === "paid" ? "on" : "") + '" data-a="bookMode" data-v="paid"><div class="tiny muted">Đã trả trong tháng</div><div style="font-size:22px;font-weight:700">' + money(cash) +
+    var h = flt ? '<div class="tiny muted totlab">Tổng theo kết quả ' + (q && X.fn ? "tìm + lọc" : q ? "tìm" : "lọc") + "</div>" : '<div class="tiny muted totlab">Tổng cả tháng</div>';
+    h += '<div class="card grid2 pickcard"><button class="' + (bm === "paid" ? "on" : "") + '" data-a="bookMode" data-v="paid"><div class="tiny muted">Đã trả trong tháng</div><div style="font-size:22px;font-weight:700">' + money(cash) +
       '</div></button><button class="' + (bm === "alloc" ? "on" : "") + '" data-a="bookMode" data-v="alloc"><div class="tiny muted">Chi phí tính cho tháng</div><div style="font-size:22px;font-weight:700">' + money(alloc) + "</div></button></div>";
-    h += filterBar(f, sc, ea);
+    if (flt) h += '<div class="tiny muted" style="padding:0 4px;margin-top:-6px">Cả tháng: đã trả ' + money(QG.monthTotal(D, m, "cash", null)) + " · chi phí tính cho tháng " + money(QG.monthTotal(D, m, "alloc", null)) + "</div>";
     if (bm === "alloc") return h + allocList(m, flt);
     var hasAlloc = D.exps.some(function (e) { return (e.date || "").slice(0, 7) !== m && QG.amtIn(e, m, "alloc") > 0 && (!flt || flt(e)); });
-    if (!inMonth.length) h += hasAlloc ? '<div class="empty"><b>Chưa trả khoản nào trong tháng</b>Chi phí của tháng này đến từ các khoản trả ở tháng khác (xem bên dưới).</div>'
+    if (!inMonth.length && flt) h += '<div class="empty"><b>Không có khoản chi nào khớp</b>' + (q ? "Thử từ khóa khác hoặc " : "") + "bỏ bớt bộ lọc.</div>";
+    else if (!inMonth.length) h += hasAlloc ? '<div class="empty"><b>Chưa trả khoản nào trong tháng</b>Chi phí của tháng này đến từ các khoản trả ở tháng khác (xem bên dưới).</div>'
       : '<div class="empty"><b>Chưa có khoản chi nào trong tháng</b>Bấm + hoặc nút micro để ghi nhanh.</div>';
     var day = "";
     inMonth.forEach(function (e) {
@@ -1756,21 +1768,27 @@
       return '<button class="chip' + (fl === x[0] ? " on" : "") + '" data-a="flowF" data-v="' + x[0] + '">' + x[1] + "</button>";
     }).join("") + '</div><button class="chip' + (yr ? " on" : "") + '" data-a="perT">' + (yr ? "Năm" : "Tháng") + '</button><button class="round" data-a="qT" aria-label="Tìm kiếm">' + ico("search", 18) + "</button></div>";
     if (S.qOn) h += '<input class="in" id="bq" data-q="1" value="' + esc(S.q || "") + '" placeholder="Tìm: tên loại, ghi chú, nguồn thu, số tiền…" autocomplete="off">';
-    var q = S.qOn ? QG.norm(S.q || "").trim() : "";
-    if (fl === "chi" && !yr && !q) return h + tplBar(per) + expsBody();
-    if (fl !== "chi") h += tplBar(per) + flowCard(per);
+    var q = S.qOn ? QG.norm(S.q || "").trim() : "", X = expFilter();
+    h += filterBar(X.f, X.sc, X.ea);
+    if (X.fn && fl === "thu") h += '<div class="mhint warnh">Bộ lọc nhóm chi / tài sản / chuyến chỉ dành cho khoản chi – đang xem Thu nên không áp. <button class="link" data-a="eFiltClr">Bỏ lọc</button></div>';
+    if (X.fn && fl === "all") h += '<div class="mhint warnh">Đang lọc khoản chi – khoản thu không có nhóm chi / tài sản nên đang ẩn. <button class="link" data-a="eFiltClr">Bỏ lọc</button></div>';
+    if (fl === "chi" && !yr) return h + tplBar(per) + expsBody(q);
+    if (fl !== "chi" && !q && !X.fn) h += tplBar(per) + flowCard(per);
     var match = function (txt) { return !q || QG.norm(txt).indexOf(q) >= 0; };
     var rows = [];
     if (fl !== "thu") D.exps.forEach(function (e) {
-      if (!inPer(e.date, per) || hiddenByBig(e)) return;
-      if (match([expTitle(e), e.note, tripName(e.trip), String(e.amt), QG.fmt(e.amt), e.fx ? e.fx.cur : ""].join(" "))) rows.push({ d: e.date, ts: e.ts || 0, h: expItem(e, false), v: -e.amt });
+      if (!inPer(e.date, per) || hiddenByBig(e) || (X.fn && !X.fn(e))) return;
+      if (match(expText(e))) rows.push({ d: e.date, ts: e.ts || 0, h: expItem(e, false), v: -e.amt, k: "chi" });
     });
-    if (fl !== "chi") (D.incs || []).forEach(function (x) {
+    if (fl === "thu" || (fl === "all" && !X.fn)) (D.incs || []).forEach(function (x) {
       if (!inPer(x.date, per) || hiddenByBig(x, true)) return;
-      if (match([incTitle(x), x.note, x.src, String(x.amt), QG.fmt(x.amt)].join(" "))) rows.push({ d: x.date, ts: x.ts || 0, h: incItem(x, false), v: x.kind === "income" ? x.amt : 0 });
+      if (match([incTitle(x), x.note, x.src, String(x.amt), QG.fmt(x.amt)].join(" "))) rows.push({ d: x.date, ts: x.ts || 0, h: incItem(x, false), v: x.kind === "income" ? x.amt : 0, k: "thu" });
     });
     rows.sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : b.ts - a.ts; });
-    if (q) h += '<div class="tiny muted" style="padding:0 4px">' + rows.length + " kết quả trong " + perLabel(per) + "</div>";
+    if (q || (X.fn && fl !== "thu")) {
+      var sc0 = 0, si = 0; rows.forEach(function (r) { if (r.k === "chi") sc0 -= r.v; else si += r.v; });
+      h += '<div class="tiny muted" style="padding:0 4px;line-height:1.5">' + rows.length + " kết quả trong " + perLabel(per) + " · <b>Tổng theo kết quả" + (q && X.fn ? " tìm + lọc" : q ? " tìm" : " lọc") + "</b>: " + (fl !== "thu" ? "đã trả " + money(sc0) : "") + (fl !== "chi" && !(fl === "all" && X.fn) ? (fl !== "thu" ? " · " : "") + "thu " + money(si) : "") + "</div>";
+    }
     if (S.hideBig) h += '<div class="tiny muted" style="padding:0 4px">Đang ẩn mua sắm lớn và khoản hoàn của chúng – <button class="link" data-a="hideBig">Hiện lại</button></div>';
     if (!rows.length) return h + '<div class="empty">' + (q ? "Không tìm thấy khoản nào." : "Chưa có khoản nào trong " + perLabel(per) + ".") + "</div>";
     var key = "", gk = function (d) { return yr ? d.slice(0, 7) : d; };
@@ -3816,7 +3834,7 @@
     if (!S.stack.length) renderTab(); else renderTop(false);
   };
   /** Đang có form chi phí nhập dở (đã gõ số tiền, ghi chú, ảnh… hoặc đã sửa khoản cũ)? */
-  var DRAFTABLE = { exp: 1, inc: 1, buyForm: 1, note: 1 };
+  var DRAFTABLE = { exp: 1, inc: 1, buyForm: 1, note: 1, orderForm: 1, rcptForm: 1, adjForm: 1 };
   function isDirty(t) { return !!(t && DRAFTABLE[t.name] && t.p.f0 && JSON.stringify(cleanF(t.p.f)) !== t.p.f0); }
   function draftOpen() {
     for (var i = S.stack.length - 1; i >= 0; i--) if (isDirty(S.stack[i])) return S.stack[i];
@@ -3826,10 +3844,12 @@
   /* ---- bản nháp: giữ khoản đang nhập dở khi mở bất kỳ lối tắt / thông báo / widget nào ---- */
   var DEST = { newExp: "ghi khoản mới", voice: "nói để ghi khoản mới", newRem: "thêm nhắc việc", stats: "Phân tích chi phí", due: "danh sách nhắc việc",
     today: "Tổng quan", update: "Cài đặt – cập nhật" };
-  var DRAFT_KIND = { exp: "Khoản chi", inc: "Khoản thu", buyForm: "Hồ sơ mua", note: "Ghi chú" };
+  var DRAFT_KIND = { exp: "Khoản chi", inc: "Khoản thu", buyForm: "Hồ sơ mua", note: "Ghi chú", orderForm: "Đơn bán", rcptForm: "Phiếu thu khách", adjForm: "Điều chỉnh đơn" };
+  var BIZ_DRAFT = { orderForm: 1, rcptForm: 1, adjForm: 1 };
   function draftName(x) { return x && DRAFTABLE[x.name] ? x.name : "exp"; }
   function draftLabel(p, name) {
     var f = p.f;
+    if (BIZ_DRAFT[name]) return window.QBIZ && QBIZ.draftLabel ? QBIZ.draftLabel(name, p) : (f.amt || f.total ? QG.fmt(f.amt || f.total) + "đ" : "chưa có số tiền");
     if (name === "note") return (f.text ? "“" + String(f.text).slice(0, 40) + (String(f.text).length > 40 ? "…" : "") + "”" : "chưa có nội dung");
     if (name === "buyForm") return (f.name ? f.name : "chưa đặt tên") + " · " + (f.price ? "giá " + QG.fmt(f.price) + "đ" : "chưa có giá") + ((f.files || []).length ? " · " + f.files.length + " ảnh" : "");
     if (name === "inc") return (f.amt ? "+" + QG.fmt(f.amt) + "đ" : "chưa có số tiền") + " · " + (f.kind === "income" ? incG(f.g)[1] : INC_KIND[f.kind]) + ((f.files || []).length ? " · " + f.files.length + " ảnh" : "");
@@ -3838,7 +3858,7 @@
   function draftTitle(x) { var n = draftName(x); return DRAFT_KIND[n] + (x.p.id ? " đang sửa dở" : " đang nhập dở"); }
   /** Ảnh thêm trong lúc nhập (chưa thuộc bản ghi đã lưu) – bỏ nháp thì xóa */
   function draftNewFiles(name, p) {
-    var src = p.id ? (name === "note" ? QG.byId(D.notes, p.id) : name === "inc" ? QG.byId(D.incs, p.id) : name === "buyForm" ? QG.byId(D.buys, p.id) : QG.byId(D.exps, p.id)) : null, keep = {};
+    var src = p.id && !BIZ_DRAFT[name] ? (name === "note" ? QG.byId(D.notes, p.id) : name === "inc" ? QG.byId(D.incs, p.id) : name === "buyForm" ? QG.byId(D.buys, p.id) : QG.byId(D.exps, p.id)) : null, keep = {};
     ((src && src.files) || []).forEach(function (x) { keep[x.file] = 1; });
     return (p.f.files || []).map(function (x) { return x.file; }).filter(function (fn) { return fn && !keep[fn]; });
   }
@@ -3861,6 +3881,7 @@
   }
   /** Cất bản nháp sang một bên (hiện nút "Tiếp tục" trên Tổng quan) */
   function stashDraft(t) {
+    t.p.saving = false;
     S.drafts = (S.drafts || []).filter(function (x) { return x.p.did !== t.p.did; });
     S.drafts.push({ name: t.name, p: t.p, at: Date.now() }); saveDraftStore(t);
   }
@@ -3889,7 +3910,9 @@
     if (!x) return;
     var p = x.p, nm = draftName(x);
     S.drafts = S.drafts.filter(function (y) { return y !== x; });
-    var gone = p.id && !QG.byId(nm === "note" ? D.notes : nm === "inc" ? D.incs : nm === "buyForm" ? D.buys : D.exps, p.id);
+    var gone = p.id && !QG.byId(nm === "note" ? D.notes : nm === "inc" ? D.incs : nm === "buyForm" ? D.buys : nm === "adjForm" ? (D.orders || []) : D.exps, p.id);
+    if (!gone && window.QBIZ && QBIZ.draftGone) gone = QBIZ.draftGone(nm, p);       // khách / đơn của nháp đã bị xóa
+    p.saving = false;
     if (gone) { forgetDraft(p.did); renderTab(); return toast(DRAFT_KIND[nm] + " này đã bị xóa"); }
     closeSheet(); S.stack = []; push(nm, p);
   };

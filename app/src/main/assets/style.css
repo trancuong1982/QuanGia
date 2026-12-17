@@ -568,3 +568,10 @@ body.dark .btag.biz{color:#FFB340}
 .chnum .big{grid-column:1 / -1}
 .chnum .big .v{font-size:24px}
 .fitw{word-break:normal !important;overflow-wrap:normal !important}
+.cpay{display:flex;flex-direction:column;gap:4px;border:2px solid var(--pri)}
+.cpay .ph,.cpay .pa{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.cpay .ph span{font-weight:700}.cpay .ph b{font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cpay .pa b{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--amb)}.cpay .ps{font-size:13px;color:var(--tx2);line-height:1.4}
+.pvbox .spay{border:2px solid #111;border-radius:6px;padding:6px 8px;margin:6px 0}.pvbox .spay .ph,.pvbox .spay .pa{display:flex;justify-content:space-between}.pvbox .spay .ps{font-size:11px;color:#444}
+
+/* 2.8.1: màn hẹp / phóng to hiển thị – 4 nút Sổ/Phân tích/Chuyến/Ngân sách không bị cắt chữ */
+@media (max-width: 320px) { .seg.seg4 button { font-size: 11.5px; padding-left: 1px; padding-right: 1px; letter-spacing: -0.3px; } }

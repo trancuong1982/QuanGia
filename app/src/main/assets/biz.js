@@ -167,6 +167,7 @@
       h += at.length ? '<div class="list">' + at.slice(0, 3).map(function (x) { return x.h; }).join("") + "</div>" : '<div class="calm">' + ico("check", 18) + "Không có khoản nợ đến hạn / quá hạn</div>";
       if (!d.orders.length) h += '<div class="card start"><b style="font-size:18px">Ghi đơn bán đầu tiên</b><div class="small muted" style="line-height:1.5">Ghi nhanh tổng tiền, đã nhận, còn lại. Không cần nhập kho hay từng món.</div><button class="btn" data-a="newOrder">' + ico("receipt", 20) + "Ghi bán</button></div>";
     } else if (at.length) h += '<div class="list">' + at.slice(0, 2).map(function (x) { return x.h; }).join("") + "</div>";
+    if (full) h += G.draftLine();
     if (full) h += '<div class="bshort">' + [["custs", "member", "#0A84FF", "Khách hàng", "bizView"], ["", "receipt", "#FF9500", "Ghi bán", "newOrder"], ["", "cash", "#34C759", "Nhận tiền", "newRcpt"], ["", "plus", "#5856D6", "Thêm khách", "newCust"]].map(function (x) {
       return '<button data-a="' + x[4] + '"' + (x[0] ? ' data-v="' + x[0] + '"' : "") + ">" + tile(x[1], x[2]) + "<span>" + x[3] + "</span></button>"; }).join("") + "</div>";
     var p = QB.period(d, m + "-01", X);
@@ -332,7 +333,7 @@
   /** Ba dòng khi khách vừa nợ theo đơn vừa có tiền trả trước chưa cấn */
   function credit3(owe, cr) {
     var net = owe - cr;
-    return '<div class="c3"><div><span>Nợ theo đơn</span><b>' + money(owe) + '</b></div><div><span>Trả trước chưa cấn</span><b>−' + money(cr) + '</b></div><div class="tot"><span>Sau khi cấn</span><b class="' + (net > 0 ? "amb" : "ok") + '">' + (net > 0 ? "còn nợ " + money(net) : net < 0 ? "dư " + money(-net) : "hết nợ") + "</b></div></div>";
+    return '<div class="c3"><div><span>Nợ theo đơn</span><b>' + money(owe) + '</b></div><div><span>Trả trước chưa cấn</span><b>−' + money(cr) + '</b></div><div class="tot"><span>' + (net > 0 ? "Cần chuyển thêm" : "Không cần chuyển thêm") + '</span><b class="' + (net > 0 ? "amb" : "ok") + '">' + (net > 0 ? money(net) : net < 0 ? "dư " + money(-net) : "0 đ") + "</b></div></div>";
   }
   function orderRow(o) {
     var d = D(), ms = QB.moneyStatus(d, o), ds = QB.dueStatus(d, o), b = QB.bal(d, o);
@@ -1152,11 +1153,38 @@
   function stmtQR(f, s) {
     var d = ensure(), cap = qrCap(s.cust, s.scope, f.ids), acc = QG.byId(d.biz.accts, f.acct);
     if (f.qr === "off" || !acc) return null;
+    if (cap === 0) return { none: true, acc: acc };              // trả trước đủ bù / hết nợ: bỏ mọi QR thanh toán
     if (f.qr === "part" && partErr(f, cap)) return { err: partErr(f, cap), acc: acc, amt: 0 };
     var amt = f.qr === "full" ? cap : f.qr === "part" ? r0(f.part) : 0;
     if ((f.qr === "full" || f.qr === "part") && !(amt > 0)) return { none: true, acc: acc };
     var q = QB.vietqr({ bin: acc.bin, acct: acc.no, amount: amt, purpose: f._purpose || "" });
     return q.ok ? { acc: acc, amt: amt, payload: q.payload, purpose: q.purpose } : { err: q.err, acc: acc, amt: amt };
+  }
+  /** MỘT cách tính dùng chung cho bản thẻ, chữ sao chép / Zalo, PDF, ảnh và QR:
+   *  cần chuyển thêm = nợ theo đơn − trả trước chưa cấn; số đề nghị lần này = số trên QR (có thể là một phần). */
+  function stmtPay(s, qr) {
+    var owe = Math.max(0, r0(s.tot.bal)), cr = Math.max(0, r0(s.credit)), need = Math.max(0, owe - cr);
+    var ask = qr && !qr.none && qr.payload && qr.amt > 0 ? r0(qr.amt) : 0, per = s.scope === "period";
+    var oweL = s.scope === "sel" ? "Nợ các đơn được chọn" : "Nợ theo đơn";
+    var L = [];                                                    // [nhãn, giá trị, kiểu]
+    if (per) {
+      if (ask) L.push(["head", "Số tiền đề nghị chuyển lần này", money(ask)], ["sub", "Tính theo số nợ hiện tại (sau ngày chốt kỳ có thể đã thay đổi)", ""]);
+    } else if (need > 0) {
+      L.push(["head", "Cần chuyển thêm", money(need)]);
+      if (cr > 0) L.push(["sub", oweL + " " + money(owe) + " − Trả trước chưa cấn " + money(cr), ""]);
+      if (ask && ask < need) L.push(["ask", "Số tiền đề nghị chuyển lần này", money(ask)], ["sub", "Chưa phải toàn bộ số cần chuyển (" + money(need) + ")", ""]);
+    } else {
+      L.push(["head", "Không cần chuyển thêm", ""]);
+      if (owe > 0 && cr > 0) L.push(["sub", oweL + " " + money(owe) + " − Trả trước chưa cấn " + money(cr) + (cr > owe ? " → quý khách còn dư " + money(cr - owe) : ""), ""]);
+      else L.push(["sub", "Các đơn đã thanh toán đủ. Cảm ơn quý khách!", ""]);
+    }
+    return { owe: owe, cr: cr, need: need, ask: ask, per: per, lines: L };
+  }
+  function payHtml(P, cls) {
+    if (!P.lines.length) return "";
+    return '<div class="' + cls + '">' + P.lines.map(function (l) {
+      return l[0] === "head" ? '<div class="ph"><span>' + l[1] + "</span><b>" + l[2] + "</b></div>" : l[0] === "ask" ? '<div class="pa"><span>' + l[1] + "</span><b>" + l[2] + "</b></div>" : '<div class="ps">' + esc(l[1]) + "</div>";
+    }).join("") + "</div>";
   }
   function pvToggle(p) { return '<button class="link" data-a="pvPdf">' + (S.pvPdf ? "Xem dạng thẻ" : "Xem bảng như PDF") + "</button>"; }
   A.pvPdf = function () { S.pvPdf = !S.pvPdf; G.renderTop(false); };      // nhớ cách xem anh chọn
@@ -1169,17 +1197,18 @@
     var kv = function (k, v, cls) { return '<div class="row between"><span class="muted">' + k + '</span><span class="' + (cls || "") + '">' + v + "</span></div>"; };
     var h = '<div class="stcards"><div class="card kv"><div class="row between"><b>' + esc(b.shop || "Cửa hàng") + '</b><span class="tiny muted">' + esc(code) + "</span></div>" +
       kv("Khách", esc(c.code + " · " + c.name)) + kv("Phạm vi", esc(scopeT)) + kv("Chốt lúc", at.toLocaleString("vi-VN")) + "</div>";
+    var P = stmtPay(s, qr);
+    h += payHtml(P, "card cpay");
     if (s.per) h += '<div class="card kv">' + kv("Dư đầu kỳ", money(s.per.open)) + kv("+ Bán phát sinh", money(s.per.sales + (s.per.openIn || 0))) + kv("− Giảm trừ", money(s.per.adj)) + kv("− Tiền đã phân bổ", money(s.per.alloc)) + kv("<b>= Dư cuối kỳ</b>", "<b>" + money(s.per.close) + "</b>") + "</div>";
     h += s.rows.map(function (r) {
       return '<div class="card kv stc"><div class="row between"><b>' + esc(r.code) + '</b><span class="tiny muted">' + dmy(r.date) + "</span></div>" + (r.desc || r.opening ? '<div class="small muted">' + esc((r.opening ? "Nợ đầu kỳ " : "") + shortTxt(r.desc, 60)) + "</div>" : "") +
         kv("Giá trị", money(r.value)) + kv("Đã trả", money(r.paid)) + kv("<b>Còn nợ</b>", "<b>" + money(r.bal) + "</b>", r.bal > 0 ? "amb" : "") + (r.due ? kv("Hạn trả", dmy(r.due)) : "") + "</div>";
     }).join("");
-    h += '<div class="card kv sttot">' + kv(s.scope === "sel" ? "Tổng các đơn được chọn" : "Tổng giá trị", money(s.tot.value)) + kv("Đã trả", money(s.tot.paid)) + kv("<b>Còn nợ</b>", "<b>" + money(s.tot.bal) + "</b>") + "</div>";
+    h += '<div class="card kv sttot">' + kv(s.scope === "sel" ? "Tổng các đơn được chọn" : "Tổng giá trị", money(s.tot.value)) + kv("Đã trả", money(s.tot.paid)) + kv("<b>" + (s.scope === "sel" ? "Nợ các đơn được chọn" : "Nợ theo đơn") + "</b>", "<b>" + money(s.tot.bal) + "</b>") + (s.credit ? kv("Trả trước chưa cấn", "−" + money(s.credit)) : "") + "</div>";
     if (s.rcpts && s.rcpts.length) h += '<div class="cap">Tiền đã nhận trong kỳ</div>' + s.rcpts.map(function (r) { return '<div class="card kv">' + kv("<b>" + esc(r.code) + "</b> · " + dmy(r.date), money(r.amt)) + '<div class="small muted">' + (r.lines.map(function (l) { return esc(l.code) + " " + vnd(l.amt); }).join(", ") || "") + (r.free ? " · chưa phân bổ " + vnd(r.free) : "") + "</div></div>"; }).join("");
-    if (s.credit) h += '<div class="info">Tiền đã nhận chưa phân bổ (trả trước): ' + money(s.credit) + " – không trừ vào số còn nợ ở trên.</div>";
-    if (qr && qr.none) h += '<div class="info">Đã thanh toán đủ – không cần chuyển khoản.</div>';
+    if (qr && qr.none) { /* không cần chuyển thêm: không QR */ }
     else if (qr && qr.acc) h += '<div class="card" style="display:flex;flex-direction:column;align-items:center;gap:6px">' + (qr.payload ? qrSvg(qr.payload, 200) : "") +
-      '<div class="small" style="text-align:center;line-height:1.5">' + esc(qr.acc.bank) + " · <b>" + esc(qr.acc.no) + "</b><br>" + esc(qr.acc.name) + (qr.amt ? "<br>Số tiền: <b>" + money(qr.amt) + "</b>" : "<br>QR không điền sẵn số tiền") + (qr.purpose ? "<br>Nội dung: <b>" + esc(qr.purpose) + "</b>" : "") + "</div>" +
+      '<div class="small" style="text-align:center;line-height:1.5">' + esc(qr.acc.bank) + " · <b>" + esc(qr.acc.no) + "</b><br>" + esc(qr.acc.name) + (qr.amt ? "<br>Số tiền đề nghị chuyển: <b>" + money(qr.amt) + "</b>" + (P.ask && P.ask < P.need ? " (một phần)" : "") : "<br>QR không điền sẵn số tiền") + (qr.purpose ? "<br>Nội dung: <b>" + esc(qr.purpose) + "</b>" : "") + "</div>" +
       (qr.err ? '<div class="mhint bad">' + esc(qr.err) + "</div>" : "") + "</div>";
     return h + "</div>";
   }
@@ -1191,18 +1220,20 @@
     var scopeT = s.scope === "period" ? "Đối soát từ " + dmy(s.from) + " đến " + dmy(s.to) : s.scope === "sel" ? "Tổng các đơn được chọn (không phải toàn bộ công nợ)" : "Toàn bộ đơn còn nợ";
     var h = '<div class="stm"><div class="sh"><div><b style="font-size:17px">' + esc(b.shop || "Cửa hàng") + "</b>" + (b.phone ? "<div>ĐT: " + esc(b.phone) + "</div>" : "") + '</div><div style="text-align:right"><b>' + (s.scope === "period" ? "BẢNG ĐỐI SOÁT CÔNG NỢ" : "THÔNG BÁO CÔNG NỢ") + "</b><div>Mã: " + esc(code) + "</div></div></div>";
     h += '<div class="sc"><div>Khách: <b>' + esc(c.code) + " · " + esc(c.name) + "</b></div><div>" + esc(scopeT) + "</div><div>Số liệu chốt lúc " + at.toLocaleString("vi-VN") + " · lập ngày " + dmy(QG.ymd(at)) + "</div></div>";
+    var P = stmtPay(s, qr);
+    h += payHtml(P, "spay");
     if (s.per) h += '<table class="st"><tr><td>Dư đầu kỳ</td><td>' + fmt(s.per.open) + "</td></tr><tr><td>+ Bán phát sinh</td><td>" + fmt(s.per.sales) + "</td></tr>" + (s.per.openIn ? "<tr><td>+ Nợ cũ nhập sổ</td><td>" + fmt(s.per.openIn) + "</td></tr>" : "") + "<tr><td>− Giảm trừ</td><td>" + fmt(s.per.adj) + "</td></tr><tr><td>− Tiền đã phân bổ</td><td>" + fmt(s.per.alloc) + '</td></tr><tr class="tot"><td>= Dư cuối kỳ</td><td>' + fmt(s.per.close) + "</td></tr></table>";
     h += '<table class="st"><thead><tr><th>Đơn</th><th>Ngày</th><th>Nội dung</th><th>Giá trị</th><th>Đã trả</th><th>Còn nợ</th><th>Hạn</th></tr></thead><tbody>' + s.rows.map(function (r) {
       return "<tr><td>" + esc(r.code) + "</td><td>" + dmy(r.date) + "</td><td>" + esc((r.opening ? "Nợ đầu kỳ " : "") + shortTxt(r.desc, 48)) + "</td><td>" + fmt(r.value) + "</td><td>" + fmt(r.paid) + "</td><td><b>" + fmt(r.bal) + "</b></td><td>" + (r.due ? dmy(r.due) : "") + "</td></tr>"; }).join("") +
       '<tr class="tot"><td colspan="3">' + (s.scope === "sel" ? "Tổng các đơn được chọn" : "Tổng") + "</td><td>" + fmt(s.tot.value) + "</td><td>" + fmt(s.tot.paid) + "</td><td>" + fmt(s.tot.bal) + "</td><td></td></tr></tbody></table>";
     if (s.rcpts && s.rcpts.length) h += '<div class="sct">Tiền đã nhận trong kỳ</div><table class="st"><thead><tr><th>Phiếu</th><th>Ngày</th><th>Số tiền</th><th>Áp vào</th></tr></thead><tbody>' + s.rcpts.map(function (r) { return "<tr><td>" + esc(r.code) + "</td><td>" + dmy(r.date) + "</td><td>" + fmt(r.amt) + "</td><td>" + r.lines.map(function (l) { return esc(l.code) + " " + fmt(l.amt); }).join(", ") + (r.free ? " · chưa phân bổ " + fmt(r.free) : "") + "</td></tr>"; }).join("") + "</tbody></table>";
-    if (s.credit) h += '<div class="sc">Tiền đã nhận chưa phân bổ (trả trước): <b>' + fmt(s.credit) + " đ</b> – không trừ vào số còn nợ ở trên.</div>";
+    if (s.credit) h += '<div class="sc">Tiền quý khách đã trả trước, chưa cấn vào đơn: <b>' + fmt(s.credit) + " đ</b>" + (P.per ? "" : " – đã trừ ở mục Cần chuyển thêm phía trên.") + "</div>";
     if (qr) {
-      if (qr.none) h += '<div class="sq"><div>Đã thanh toán đủ – không cần chuyển khoản. Cảm ơn quý khách!</div></div>';
+      if (qr.none) { /* không cần chuyển thêm: không có QR / thông tin chuyển khoản */ }
       else {
         h += '<div class="sq">' + (qr.payload ? '<div class="qrw">' + qrSvg(qr.payload, preview ? 150 : 170) + "</div>" : "") + "<div>" +
           "<div><b>Chuyển khoản</b></div><div>Ngân hàng: " + esc(qr.acc.bank) + "</div><div>Số TK: <b>" + esc(qr.acc.no) + "</b></div><div>Chủ TK: " + esc(qr.acc.name) + "</div>" +
-          (qr.amt ? "<div>Số tiền: <b>" + fmt(qr.amt) + " đ</b>" + (s.credit ? " (đã trừ tiền quý khách trả trước)" : "") + "</div>" : "<div>Số tiền: theo thỏa thuận (QR không điền sẵn số tiền)</div>") + (qr.purpose ? "<div>Nội dung: <b>" + esc(qr.purpose) + "</b></div>" : "") +
+          (qr.amt ? "<div>Số tiền đề nghị chuyển: <b>" + fmt(qr.amt) + " đ</b>" + (P.ask && P.ask < P.need ? " (một phần)" : "") + "</div>" : "<div>Số tiền: theo thỏa thuận (QR không điền sẵn số tiền)</div>") + (qr.purpose ? "<div>Nội dung: <b>" + esc(qr.purpose) + "</b></div>" : "") +
           '<div class="tiny">Khi quét, vui lòng kiểm tra tên người nhận trong app ngân hàng trước khi xác nhận.</div>' + (qr.err ? '<div class="tiny">' + esc(qr.err) + "</div>" : "") + "</div></div>";
       }
     }
@@ -1213,16 +1244,19 @@
   function qrPurposeOf(c, code) { return QB.qrPurpose("QG " + c.code + (code && code.indexOf("(") < 0 ? " " + code : "")); }
   var STM_CSS = "body{font-family:-apple-system,Roboto,'Segoe UI',sans-serif;color:#111;margin:0;padding:18px;font-size:12.5px}.stm{max-width:760px;margin:auto}.sh{display:flex;justify-content:space-between;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:8px}.sc{margin:6px 0;line-height:1.5}.sct{font-weight:700;margin:12px 0 4px}" +
     "table.st{width:100%;border-collapse:collapse;margin:8px 0}table.st td,table.st th{border:1px solid #999;padding:4px 6px;text-align:left;vertical-align:top}table.st td:nth-child(n+4),table.st th:nth-child(n+4){text-align:right}table.st tr{page-break-inside:avoid;break-inside:avoid}thead{display:table-header-group}tr.tot td{font-weight:700;background:#f2f2f2}" +
+    ".spay{border:2px solid #111;border-radius:6px;padding:8px 10px;margin:8px 0;page-break-inside:avoid}.spay .ph,.spay .pa{display:flex;justify-content:space-between;gap:10px;font-size:15px}.spay .ph b{font-size:17px}.spay .ps{font-size:11.5px;color:#444;margin-top:2px}.spay .pa{margin-top:6px;font-size:13.5px}" +
     ".sq{display:flex;gap:14px;align-items:center;border:1px solid #999;padding:10px;margin-top:10px;page-break-inside:avoid;break-inside:avoid}.qrw svg{display:block}.tiny{font-size:11px;color:#444}.sf{margin-top:12px;font-size:11px;color:#444}";
   function stmtText(c, s, qr, code, at) {
     var L = [], b = ensure().biz;
     L.push((b.shop || "Cửa hàng") + " – " + (s.scope === "period" ? "Đối soát công nợ" : "Thông báo công nợ") + " " + code);
     L.push("Khách: " + c.code + " · " + c.name);
     L.push(s.scope === "period" ? "Kỳ " + dmy(s.from) + " – " + dmy(s.to) : s.scope === "sel" ? "Các đơn được chọn" : "Các đơn còn nợ");
+    var P = stmtPay(s, qr);
+    P.lines.forEach(function (l) { L.push(l[0] === "sub" ? "   " + l[1] : (l[0] === "head" ? "▶ " : "• ") + l[1] + (l[2] ? ": " + l[2] : "")); });
     if (s.per) L.push("Dư đầu " + fmt(s.per.open) + " + bán " + fmt(s.per.sales + s.per.openIn) + " − giảm trừ " + fmt(s.per.adj) + " − đã trả " + fmt(s.per.alloc) + " = dư cuối " + fmt(s.per.close) + "đ");
     s.rows.forEach(function (r) { if (r.bal) L.push("• " + r.code + " (" + dmy(r.date) + "): còn " + fmt(r.bal) + "đ" + (r.due ? ", hạn " + dmy(r.due) : "")); });
-    L.push((s.scope === "sel" ? "Tổng các đơn được chọn: " : "Tổng còn nợ: ") + fmt(s.tot.bal) + "đ");
-    if (qr && !qr.none && qr.acc) L.push("Chuyển khoản: " + qr.acc.bank + " · " + qr.acc.no + " · " + qr.acc.name + (qr.amt ? " · " + fmt(qr.amt) + "đ" : "") + (qr.purpose ? " · ND: " + qr.purpose : ""));
+    L.push((s.scope === "sel" ? "Nợ các đơn được chọn: " : "Nợ theo đơn: ") + fmt(s.tot.bal) + "đ" + (s.credit ? " · Trả trước chưa cấn: " + fmt(s.credit) + "đ" : ""));
+    if (qr && !qr.none && qr.acc) L.push("Chuyển khoản: " + qr.acc.bank + " · " + qr.acc.no + " · " + qr.acc.name + (qr.amt ? " · Số tiền đề nghị chuyển: " + fmt(qr.amt) + "đ" : "") + (qr.purpose ? " · ND: " + qr.purpose : ""));
     L.push("Số liệu chốt lúc " + new Date(at).toLocaleString("vi-VN") + ". Nếu đã thanh toán sau thời điểm này, xin bỏ qua.");
     return L.join("\n");
   }
@@ -1432,6 +1466,15 @@
   };
 
   /* ======================= nháp cho form kinh doanh ======================= */
+  /** Nháp đơn / phiếu thu / điều chỉnh: mô tả ngắn để anh nhận ra (nháp chỉ nằm trong máy, không vào sổ) */
+  QBIZ.draftLabel = function (name, p) {
+    var d = ensure(), f = p.f, c = f.cust ? cust(f.cust) : null, who = c ? c.name : (f.walkName ? f.walkName + " (khách lẻ)" : "chưa chọn khách");
+    if (name === "orderForm") { var t = orderGrossF(f); return (p.opening ? "Nợ cũ · " : "") + who + " · " + (t ? money(t) : "chưa có số tiền") + (r0(f.got) ? " · đã nhận " + money(f.got) : "") + ((f.files || []).length ? " · " + f.files.length + " tệp" : ""); }
+    if (name === "rcptForm") return who + " · " + (r0(f.amt) ? money(f.amt) : "chưa có số tiền") + (f.ref ? " · " + f.ref : "");
+    if (name === "adjForm") { var o = QG.byId(d.orders, p.id); return (o ? o.code + " · " : "") + ({ ret: "Trả hàng", disc: "Giảm giá", cancel: "Hủy đơn" }[f.kind] || "") + (r0(f.amt) ? " " + money(f.amt) : ""); }
+    return "";
+  };
+  QBIZ.draftGone = function (name, p) { var f = p.f || {}; return !!(f.cust && !cust(f.cust)); };
   QBIZ.init = function () {}; QBIZ.stmtDoc = stmtDoc; QBIZ.stmtText = stmtText;
   G.renderTab(); G.schedule();
 })();
