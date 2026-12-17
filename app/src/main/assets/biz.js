@@ -946,8 +946,19 @@
       var h2 = '<div class="info">' + (p.cut ? "Kỳ đến <b>" + dmy(p.cut) + "</b> đã chốt (tháng đã qua hoặc đã xuất đối soát)" : "Phiếu đã có điều chỉnh") + ". Không sửa ngược số cũ – ghi <b>phiếu điều chỉnh</b>: số tiền mới có hiệu lực từ ngày chọn, các kỳ trước giữ nguyên, kỳ có ngày hiệu lực ghi khoản chênh lệch.</div>";
       h2 += '<div class="card kv"><div class="row between"><span class="muted">Ngày nhận (không đổi)</span><span>' + dmy(r.date) + '</span></div><div class="row between"><span class="muted">Số tiền hiện tại</span><span>' + money(QB.amtAt(r)) + "</span></div></div>";
       h2 += '<div class="money"><label class="lab" for="amt">Số tiền đúng</label><div class="row"><input id="amt" inputmode="numeric" data-money="amt" value="' + fmt(f.amt) + '"><b class="muted" style="font-size:22px">đ</b></div></div>';
-      var pl = r0(f.amt) > 0 && r0(f.amt) < QB.amtAt(r) ? QB.adjPlan(ensure(), r, f.amt) : null;
-      if (pl && pl.take.length) h2 += '<div class="mhint warnh">Phiếu đã áp vào đơn – giảm số tiền sẽ rút phần áp ở đơn gần nhất từ ngày hiệu lực: ' + pl.take.map(function (t) { return esc((QG.byId(ensure().orders, t.order) || {}).code) + " tăng nợ lại " + money(t.amt); }).join(", ") + ".</div>";
+      var d0 = ensure(), pl = r0(f.amt) > 0 && r0(f.amt) < QB.amtAt(r) ? QB.adjPlan(d0, r, f.amt) : null;
+      if (pl && pl.take.length) {
+        var need = pl.take.reduce(function (t, x) { return t + x.amt; }, 0);
+        if (p.needFor !== need) { p.needFor = need; Object.keys(f).forEach(function (k) { if (k.indexOf("cut_") === 0) delete f[k]; }); pl.take.forEach(function (x) { f["cut_" + x.order] = x.amt; }); }   // gợi ý: đơn gần nhất trước
+        var live = {}; d0.allocs.forEach(function (a) { if (a.rcpt === r.id && QB.allocLive(d0, a)) live[a.order] = (live[a.order] || 0) + a.amt; });
+        var sel = Object.keys(f).filter(function (k) { return k.indexOf("cut_") === 0; }).reduce(function (t, k) { return t + r0(f[k]); }, 0);
+        h2 += '<div class="cap">Chọn đơn bị rút tiền – cần rút ' + money(need) + "</div>" + '<div class="list">' + Object.keys(live).map(function (id) {
+          var o = QG.byId(d0.orders, id);
+          return '<div class="item"><div class="grow"><div class="t">' + esc(o ? o.code : "?") + " · " + (o ? dmy(o.date) : "") + '</div><div class="s">đang nhận ' + money(live[id]) + " từ phiếu này – phần rút sẽ thành nợ lại</div></div>" +
+            '<input class="in" style="width:120px;text-align:right" inputmode="numeric" data-money="cut_' + id + '" value="' + (f["cut_" + id] ? fmt(f["cut_" + id]) : "") + '" placeholder="0" aria-label="Rút khỏi ' + esc(o ? o.code : "") + '"></div>';
+        }).join("") + "</div>";
+        h2 += '<div class="mhint ' + (sel === need ? "warnh" : "bad") + '">Đã chọn rút ' + money(sel) + " / cần " + money(need) + (sel === need ? " – từ ngày hiệu lực các đơn trên tăng nợ lại đúng số rút." : " – chỉnh lại cho khớp.") + "</div>";
+      }
       if (pl && pl.short > 0) h2 += '<div class="mhint bad">Phiếu đã hoàn cho khách ' + money(pl.refunded) + " – không giảm dưới số đó.</div>";
       h2 += '<div class="f"><label class="lab" for="aeff">Ngày hiệu lực điều chỉnh</label><input class="in" type="date" id="aeff" data-f="eff" min="' + minE + '" max="' + td() + '" value="' + esc(f.eff) + '"></div><div class="f"><label class="lab" for="erea">Lý do</label><input class="in" id="erea" data-f="reason" value="' + esc(f.reason) + '"></div>';
       return layer("Phiếu điều chỉnh", r.code, h2, '<button class="btn ghost" data-a="back">Hủy</button><button class="btn grow" data-a="saveRcptEdit">Ghi điều chỉnh</button>');
@@ -963,7 +974,8 @@
     if (p.adj) {
       var now = QB.amtAt(r);
       return G.confirmBox("Điều chỉnh phiếu " + r.code + ": " + money(now) + " → " + money(f.amt) + " từ ngày " + dmy(f.eff) + "?\nCác kỳ trước giữ nguyên.", "Ghi điều chỉnh", function () {
-        var y = QB.adjRcpt(d, r, { amt: f.amt, eff: f.eff, reason: f.reason }); if (!y.ok) { closeSheet(); return toast(y.errs[0]); }
+        var take = Object.keys(f).filter(function (k) { return k.indexOf("cut_") === 0; }).map(function (k) { return { order: k.slice(4), amt: r0(f[k]) }; });
+        var y = QB.adjRcpt(d, r, { amt: f.amt, eff: f.eff, reason: f.reason, take: take.length ? take : null }); if (!y.ok) { closeSheet(); return toast(y.errs[0]); }
         if (!save()) return; closeSheet(); pop(); G.renderTop(false); toast("Đã ghi điều chỉnh " + (y.delta > 0 ? "+" : "−") + money(Math.abs(y.delta)) + " từ " + dmy(f.eff) + (y.take.length ? " · " + y.take.length + " đơn tăng nợ lại" : ""));
       });
     }

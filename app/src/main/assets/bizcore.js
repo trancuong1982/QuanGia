@@ -207,6 +207,20 @@
     if (eff > today()) errs.push("Ngày hiệu lực chưa tới");
     var plan = delta < 0 ? adjPlan(D, r, to) : { lines: null };
     if (plan.lines && plan.short > 0) errs.push("Phiếu đã hoàn cho khách " + QG.fmt(plan.refunded) + "đ – không giảm dưới số đó");
+    else if (plan.lines && ch.take) {                          // anh tự chọn đơn bị rút
+      var need = plan.take.reduce(function (t, x) { return t + x.amt; }, 0), got = 0, live = {}, lines = [];
+      D.allocs.forEach(function (a) { if (a.rcpt === r.id && allocLive(D, a)) live[a.order] = (live[a.order] || 0) + r0(a.amt); });
+      var tk = {}; ch.take.forEach(function (x) { if (r0(x.amt) > 0) tk[x.order] = (tk[x.order] || 0) + r0(x.amt); });
+      Object.keys(tk).forEach(function (id) {
+        var o = byId(D.orders, id);
+        if (!live[id]) errs.push("Đơn " + (o ? o.code : "?") + " không có tiền của phiếu này");
+        else if (tk[id] > live[id]) errs.push("Đơn " + o.code + " chỉ nhận " + QG.fmt(live[id]) + "đ từ phiếu này – không rút quá");
+        got += tk[id];
+      });
+      if (got !== need) errs.push("Cần rút đúng " + QG.fmt(need) + "đ khỏi các đơn (đang chọn " + QG.fmt(got) + "đ)");
+      Object.keys(live).forEach(function (id) { var left = live[id] - (tk[id] || 0); if (left > 0) lines.push({ order: id, amt: left }); });
+      plan = { lines: lines, take: Object.keys(tk).map(function (id) { return { order: id, amt: tk[id] }; }) };
+    }
     if (errs.length) return { ok: false, errs: errs };
     if (plan.lines) {                                          // rút phần áp ở đơn gần nhất, cùng ngày hiệu lực
       var sa = setAlloc(D, r, plan.lines, eff, "Điều chỉnh phiếu " + QG.fmt(now) + "đ → " + QG.fmt(to) + "đ");
