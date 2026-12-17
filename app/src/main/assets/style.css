@@ -637,3 +637,30 @@ iframe.pvf{border:0;display:block;transform-origin:0 0;background:#fff;height:60
 .pvseg{display:inline-flex;background:var(--fill);border-radius:10px;padding:2px;gap:2px}
 .pvseg button{border:0;background:none;color:var(--tx2);font-size:13px;font-weight:600;padding:5px 9px;border-radius:8px}
 .pvseg button.on{background:var(--surf);color:var(--pri);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+/* 2.9.3: sổ nợ khách – nhóm theo ngày, mỗi dòng cùng một khuôn */
+.lsum{background:var(--surf);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:3px}
+.lsum>div:first-child{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.lsum>div:first-child span{font-weight:600;color:var(--tx2)}
+.lsum b{font-size:20px;white-space:nowrap}.lsum b.amb{color:#C76A00}.lsum b.ok{color:var(--pri)}
+body.dark .lsum b.amb{color:#FFB340}
+.ledger2{display:flex;flex-direction:column;gap:6px}
+.ledger2 .lday{font-size:12.5px;font-weight:700;color:var(--tx2);padding:8px 4px 0;text-transform:uppercase;letter-spacing:.3px}
+.ledger2 .lrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:12px}
+.ledger2 .lmid{min-width:0}
+.ledger2 .lmid .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.ledger2 .lmid .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ledger2 .lr{display:flex;flex-direction:column;align-items:flex-end;gap:2px;white-space:nowrap;text-align:right}
+.ledger2 .lr b{font-size:16px;font-variant-numeric:tabular-nums}
+.ledger2 .lr b.up{color:#C76A00}.ledger2 .lr b.down{color:var(--pri)}
+body.dark .ledger2 .lr b.up{color:#FFB340}
+.ledger2 .lr .lb{font-size:12.5px;color:var(--tx2);font-variant-numeric:tabular-nums}
+/* danh sách đơn của khách: nút ⋯ trên từng dòng */
+.olist .orow{display:flex;align-items:stretch}
+.olist .orow>.item{flex:1;min-width:0}
+.olist .omore{flex:0 0 48px;border:0;background:none;color:var(--tx2);display:flex;align-items:center;justify-content:center;border-left:1px solid var(--line, rgba(0,0,0,.08))}
+/* báo cáo theo sổ: nhãn co giãn, số không xuống dòng */
+.rrow{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:7px 2px}
+.rrow>span:first-child{min-width:0;flex:1}
+.rrow>span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
+.rrow.b{font-weight:700}
+.ledger2 .lmid .t,.ledger2 .lmid .s{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
