@@ -3622,7 +3622,8 @@
     } else if (r.stage === "badpw") { toast("Sai mật khẩu"); }
     else if (r.stage === "restored") {
       load(); S.stack = []; renderTop(); setTab("home");
-      toast("Đã khôi phục dữ liệu");
+      var mt = r.meta || {};
+      toast("Đã khôi phục dữ liệu" + (mt.got != null ? " + " + mt.got + " ảnh/chứng từ" : "") + (mt.missing ? " · " + mt.missing + " tệp đã thiếu từ máy cũ" : ""));
     }
   };
   A.updCheck = function () {

@@ -92,7 +92,10 @@ public final class Backup {
                 body = new CipherOutputStream(new MacOut(raw, mac), ci);
             }
             ZipOutputStream zip = new ZipOutputStream(body);
+            int nd = 0; long nb = 0;
+            if (docs != null) for (File f : docs) if (f.isFile() && Store.safeName(f.getName())) { nd++; nb += f.length(); }
             JSONObject meta = new JSONObject().put("app", "QuanGia").put("v", 1).put("ts", System.currentTimeMillis())
+                    .put("docs", nd).put("docBytes", nb)
                     .put("ver", Updater.curName(c)).put("device", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL);
             zip.putNextEntry(new ZipEntry("meta.json"));
             zip.write(meta.toString().getBytes(StandardCharsets.UTF_8));
@@ -185,38 +188,92 @@ public final class Backup {
         } else {
             body = in;
         }
-        File stageDir = new File(c.getCacheDir(), "restore");
-        deleteTree(stageDir);
-        File sDocs = new File(stageDir, "docs");
-        sDocs.mkdirs();
+        // 1. Giải nén ra thư mục tạm (cùng ổ với dữ liệu thật) – chưa đụng tới dữ liệu đang dùng
+        File base = c.getFilesDir();
+        File stage = new File(base, "restore_docs");
+        deleteTree(stage);
+        if (!stage.mkdirs()) throw new Exception("Không tạo được thư mục tạm");
         String data = null, meta = "{}";
-        try (ZipInputStream zip = new ZipInputStream(body)) {
-            ZipEntry e;
-            byte[] buf = new byte[65536];
-            while ((e = zip.getNextEntry()) != null) {
-                String name = e.getName();
-                if ("data.json".equals(name)) data = Store.readAll(zip, 50_000_000);
-                else if ("meta.json".equals(name)) meta = Store.readAll(zip, 100_000);
-                else if (name.startsWith("docs/") && Store.safeName(name.substring(5))) {
-                    try (OutputStream o = new FileOutputStream(new File(sDocs, name.substring(5)))) {
-                        int r;
-                        while ((r = zip.read(buf)) > 0) o.write(buf, 0, r);
+        int got = 0; long gotBytes = 0;
+        try {
+            try (ZipInputStream zip = new ZipInputStream(body)) {
+                ZipEntry e;
+                byte[] buf = new byte[65536];
+                while ((e = zip.getNextEntry()) != null) {
+                    String name = e.getName();
+                    if ("data.json".equals(name)) data = Store.readAll(zip, 50_000_000);
+                    else if ("meta.json".equals(name)) meta = Store.readAll(zip, 100_000);
+                    else if (name.startsWith("docs/") && Store.safeName(name.substring(5))) {
+                        File f = new File(stage, name.substring(5));
+                        long w = 0;
+                        try (FileOutputStream o = new FileOutputStream(f)) {
+                            int r;
+                            while ((r = zip.read(buf)) > 0) { o.write(buf, 0, r); w += r; }   // ZipInputStream tự kiểm CRC từng tệp
+                            o.getFD().sync();
+                        }
+                        got++; gotBytes += w;
                     }
                 }
             }
+            // 2. Kiểm tra đủ sổ + đủ tệp trước khi thay
+            if (data == null || !data.startsWith("{")) throw new Exception("Bản sao lưu không có dữ liệu");
+            new JSONObject(data);   // phải đọc được
+            JSONObject m = new JSONObject(meta);
+            if (m.has("docs") && (m.optInt("docs") != got || m.optLong("docBytes") != gotBytes))
+                throw new Exception("Bản sao lưu thiếu ảnh/chứng từ (" + got + "/" + m.optInt("docs") + " tệp)");
+        } catch (Exception ex) {
+            deleteTree(stage);
+            String why = ex instanceof IOException || ex.getMessage() == null ? "File sao lưu bị hỏng hoặc chưa chép đủ" : ex.getMessage();
+            throw new Exception(why + " – dữ liệu hiện tại giữ nguyên");
         }
-        if (data == null || !data.startsWith("{")) throw new Exception("Bản sao lưu không có dữ liệu");
-        new JSONObject(data);   // phải đọc được
-        // Thay dữ liệu
-        File docs = Store.docsDir(c);
-        File[] olds = docs.listFiles();
-        if (olds != null) for (File f : olds) f.delete();
-        File[] news = sDocs.listFiles();
-        if (news != null) for (File f : news) f.renameTo(new File(docs, f.getName()));
-        if (!Store.save(c, data)) throw new Exception("Không ghi được dữ liệu");
-        deleteTree(stageDir);
+        // tệp mà sổ có nhắc tới nhưng bản sao lưu không có (vd. đã thiếu từ máy cũ) – báo cho anh biết, không chặn
+        int missing = 0;
+        java.util.regex.Matcher mm = java.util.regex.Pattern.compile("\"(?:file|photo)\":\"([A-Za-z0-9_-]{1,64}\\.[a-z0-9]{1,5})\"").matcher(data);
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        while (mm.find()) if (seen.add(mm.group(1)) && !new File(stage, mm.group(1)).isFile()) missing++;
+        // 3. Thay: đổi tên cả thư mục (nhanh, nguyên khối); lỗi ở bước nào cũng trả lại bộ cũ
+        commit(c, stage, data);
         t.delete();
-        return new JSONObject(meta);
+        return new JSONObject(meta).put("got", got).put("missing", missing);
+    }
+
+    static File docsDirRaw(Context c) { return new File(c.getFilesDir(), "docs"); }
+    static File oldDir(Context c) { return new File(c.getFilesDir(), "docs_old"); }
+    static File marker(Context c) { return new File(c.getFilesDir(), "restore.pending"); }
+
+    static void commit(Context c, File stage, String data) throws Exception {
+        File docs = docsDirRaw(c), old = oldDir(c), mk = marker(c);
+        deleteTree(old);
+        try (FileOutputStream o = new FileOutputStream(mk)) { o.write(sha(data).getBytes(StandardCharsets.UTF_8)); o.getFD().sync(); }
+        if (docs.exists() && !docs.renameTo(old)) { mk.delete(); deleteTree(stage); throw new Exception("Không thay được thư mục hồ sơ – dữ liệu hiện tại giữ nguyên"); }
+        if (!stage.renameTo(docs)) { old.renameTo(docs); mk.delete(); deleteTree(stage); throw new Exception("Không thay được thư mục hồ sơ – dữ liệu hiện tại giữ nguyên"); }
+        if (!Store.save(c, data)) {
+            deleteTree(docs); old.renameTo(docs); mk.delete();
+            throw new Exception("Không ghi được dữ liệu – dữ liệu hiện tại giữ nguyên");
+        }
+        mk.delete();          // mốc hoàn tất
+        deleteTree(old);
+    }
+
+    /** Gọi khi mở app: nếu lần khôi phục trước bị tắt ngang, đưa về trạng thái nhất quán (sổ và tệp cùng một bộ). */
+    static void recover(Context c) {
+        try {
+            deleteTree(new File(c.getFilesDir(), "restore_docs"));
+            File mk = marker(c);
+            if (!mk.isFile()) return;
+            String want = Store.readFile(mk).trim(), cur = Store.load(c);
+            File docs = docsDirRaw(c), old = oldDir(c);
+            if (!cur.isEmpty() && sha(cur).equals(want)) deleteTree(old);          // sổ mới đã ghi xong → giữ bộ mới
+            else if (old.isDirectory()) { deleteTree(docs); old.renameTo(docs); }  // chưa ghi xong → trả bộ cũ
+            mk.delete();
+        } catch (Exception ignored) {}
+    }
+
+    static String sha(String s) throws Exception {
+        byte[] h = MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8));
+        StringBuilder b = new StringBuilder();
+        for (byte x : h) b.append(String.format("%02x", x));
+        return b.toString();
     }
 
     static void deleteTree(File f) {

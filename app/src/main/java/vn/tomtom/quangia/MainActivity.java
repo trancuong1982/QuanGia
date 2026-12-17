@@ -61,6 +61,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         Notify.channel(this);
+        Backup.recover(this);      // lần khôi phục trước bị tắt ngang → đưa sổ và tệp về cùng một bộ
         FrameLayout root = new FrameLayout(this);
         try { WebView.enableSlowWholeDocumentDraw(); } catch (Throwable ignored) {}   // để chụp trọn bản đối soát thành ảnh
         web = new WebView(this);
