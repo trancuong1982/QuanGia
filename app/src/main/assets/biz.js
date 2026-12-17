@@ -1140,7 +1140,7 @@
     if (f.qr === "part") h += '<div class="f"><label class="lab" for="spart">Số yêu cầu trả (tối đa ' + fmt(cap) + 'đ – số cần trả hiện tại)</label><input class="in" id="spart" inputmode="numeric" data-money="part" value="' + (f.part ? fmt(f.part) : "") + '"></div>' + (r0(f.part) > cap ? '<div class="mhint bad">' + esc(partErr(f, cap)) + "</div>" : "");
     if (f.qr !== "off") h += d.biz.accts.length ? '<div class="chips">' + d.biz.accts.map(function (a) { return '<button class="chip' + (f.acct === a.id ? " sel" : "") + '" data-a="fset" data-k="acct" data-v="' + a.id + '">' + esc(a.bank + " · " + a.no) + "</button>"; }).join("") + "</div>" : '<div class="mhint warnh">Chưa có tài khoản nhận tiền của shop – <button class="link" data-a="acctNew">thêm tài khoản</button></div>';
     h += '<div class="row between" style="padding:0 4px"><div class="cap" style="margin:0;padding:0">Xem trước – đúng khách, đúng kỳ, đúng tổng</div>' + pvToggle(p) + "</div>";
-    h += S.pvPdf ? '<div class="pvbox">' + stmtHtml(c, f, s, null, true) + "</div>" : stmtCards(c, f, s, null);
+    h += pvMode() !== "card" ? pvFrame(stmtHtml(c, f, s, null, true)) : stmtCards(c, f, s, null);
     fitPv();
     return layer({ open: "Nhắc nợ", sel: "Nhắc nợ – đơn chọn", period: "Đối soát chi tiết" }[f.scope], c.code + " · " + c.name, h, '<button class="btn ghost" data-a="back">Hủy</button><button class="btn grow" data-a="stmtExport">Chốt & xuất…</button>');
   };
@@ -1198,8 +1198,22 @@
       return l[0] === "head" ? '<div class="ph"><span>' + l[1] + "</span><b>" + l[2] + "</b></div>" : l[0] === "ask" ? '<div class="pa"><span>' + l[1] + "</span><b>" + l[2] + "</b></div>" : '<div class="ps">' + esc(l[1]) + "</div>";
     }).join("") + "</div>";
   }
-  function pvToggle(p) { return '<button class="link" data-a="pvPdf">' + (S.pvPdf ? "Xem dạng thẻ" : "Xem bảng như PDF") + "</button>"; }
-  A.pvPdf = function () { S.pvPdf = !S.pvPdf; G.renderTop(false); };      // nhớ cách xem anh chọn
+  /** Cách xem trước: thẻ (trong app) · ảnh gửi Zalo · PDF – 2 kiểu sau là ĐÚNG tài liệu sẽ xuất */
+  function pvMode() { return S.pvMode || (S.pvPdf ? "pdf" : "card"); }
+  function pvToggle(p) {
+    var m = pvMode();
+    return '<span class="pvseg">' + [["card", "Thẻ"], ["png", "Ảnh Zalo"], ["pdf", "PDF"]].map(function (x) { return '<button class="' + (m === x[0] ? "on" : "") + '" data-a="pvSet" data-v="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</span>";
+  }
+  A.pvSet = function (d) { S.pvMode = d.v; S.pvPdf = d.v === "pdf"; G.renderTop(false); };
+  A.pvPdf = function () { A.pvSet({ v: pvMode() === "pdf" ? "card" : "pdf" }); };      // nhớ cách xem anh chọn
+  /** Khung xem trước: tài liệu thật (cùng CSS với bản xuất) dựng ở khổ thật, thu nhỏ vừa màn hình */
+  function pvFrame(body) {
+    var w = pvMode() === "png" ? PNG_W : 720;
+    setTimeout(fitPv, 0);
+    return '<div class="pvbox" data-w="' + w + '"><iframe class="pvf" title="Bản xem trước" scrolling="no" srcdoc="' + esc(docOf(body)) + '"></iframe></div>';
+  }
+  var PNG_W = 440;                                   // khổ ảnh gửi Zalo (px CSS) – Android dựng đúng khổ này
+  function docOf(body) { return "<!DOCTYPE html><html lang=\"vi\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><style>" + STM_CSS + "</style></head><body>" + body + "</body></html>"; }
   /** Bản xem trên điện thoại: mỗi đơn một thẻ, chữ cỡ thường (bảng đầy đủ dành cho PDF) */
   function stmtCards(c, f, s, snap) {
     var d = ensure(), b = d.biz, code = snap ? snap.code : "(cấp khi chốt)", at = snap ? new Date(snap.at) : new Date();
@@ -1213,7 +1227,7 @@
     h += payHtml(P, "card cpay");
     if (s.per) h += '<div class="card kv">' + kv("Dư đầu kỳ", money(s.per.open)) + kv("+ Bán phát sinh", money(s.per.sales + (s.per.openIn || 0))) + kv("− Giảm trừ", money(s.per.adj)) + kv("− Tiền đã phân bổ", money(s.per.alloc)) + kv("<b>= Dư cuối kỳ</b>", "<b>" + money(s.per.close) + "</b>") + "</div>";
     h += s.rows.map(function (r) {
-      return '<div class="card kv stc"><div class="row between"><b>' + esc(r.code) + '</b><span class="tiny muted">' + dmy(r.date) + "</span></div>" + (r.desc || r.opening ? '<div class="small muted">' + esc((r.opening ? "Nợ đầu kỳ " : "") + shortTxt(r.desc, 60)) + "</div>" : "") +
+      return '<div class="card kv stc"><div class="row between"><b>' + esc(r.code) + '</b><span class="tiny muted">' + dmy(r.date) + "</span></div>" + (r.desc || r.opening ? '<div class="small muted">' + esc(rowDesc(r, 60)) + "</div>" : "") +
         kv("Giá trị", money(r.value)) + kv("Đã trả", money(r.paid)) + kv("<b>Còn nợ</b>", "<b>" + money(r.bal) + "</b>", r.bal > 0 ? "amb" : "") + (r.due ? kv("Hạn trả", dmy(r.due)) : "") + "</div>";
     }).join("");
     h += '<div class="card kv sttot">' + kv(s.scope === "sel" ? "Tổng các đơn được chọn" : "Tổng giá trị", money(s.tot.value)) + kv("Đã trả", money(s.tot.paid)) + kv("<b>" + (s.scope === "sel" ? "Nợ các đơn được chọn" : "Nợ theo đơn") + "</b>", "<b>" + money(s.tot.bal) + "</b>") + (s.credit ? kv("Trả trước chưa cấn", "−" + money(s.credit)) : "") + "</div>";
@@ -1224,40 +1238,64 @@
       (qr.err ? '<div class="mhint bad">' + esc(qr.err) + "</div>" : "") + "</div>";
     return h + "</div>";
   }
+  /** Nội dung đơn trên bản gửi khách: không lặp "Nợ đầu kỳ" khi ghi chú đã ghi sẵn */
+  function rowDesc(r, n) {
+    var d = shortTxt(r.desc, n);
+    if (!r.opening) return d;
+    return /^no dau k/.test(QG.norm(d)) ? d : "Nợ đầu kỳ" + (d ? " · " + d : "");
+  }
+  /** Bản gửi khách (PDF / in / ảnh). Một bố cục tự co giãn:
+   *  rộng ≥ 560px (A4, máy in) → bảng đầy đủ; hẹp (ảnh gửi Zalo, xem trên điện thoại) → mỗi đơn một thẻ.
+   *  Số liệu lấy từ stmtPay() – cùng nguồn với thẻ, chữ Zalo và QR. */
   function stmtHtml(c, f, s, snap, preview) {
     var d = ensure(), b = d.biz, code = snap ? snap.code : "(cấp khi chốt)", at = snap ? new Date(snap.at) : new Date();
     var purpose = qrPurposeOf(c, code);
     f._purpose = snap ? "" : purpose;
     var qr = snap ? snap.qr : stmtQR(f, s);
-    var scopeT = s.scope === "period" ? "Đối soát từ " + dmy(s.from) + " đến " + dmy(s.to) : s.scope === "sel" ? "Tổng các đơn được chọn (không phải toàn bộ công nợ)" : "Toàn bộ đơn còn nợ";
-    var h = '<div class="stm"><div class="sh"><div><b style="font-size:17px">' + esc(b.shop || "Cửa hàng") + "</b>" + (b.phone ? "<div>ĐT: " + esc(b.phone) + "</div>" : "") + '</div><div style="text-align:right"><b>' + (s.scope === "period" ? "BẢNG ĐỐI SOÁT CÔNG NỢ" : "THÔNG BÁO CÔNG NỢ") + "</b><div>Mã: " + esc(code) + "</div></div></div>";
-    h += '<div class="sc"><div>Khách: <b>' + esc(c.code) + " · " + esc(c.name) + "</b></div><div>" + esc(scopeT) + "</div><div>Số liệu chốt lúc " + at.toLocaleString("vi-VN") + " · lập ngày " + dmy(QG.ymd(at)) + "</div></div>";
+    var per = s.scope === "period", sel = s.scope === "sel";
+    var scopeT = per ? "Đối soát từ " + dmy(s.from) + " đến " + dmy(s.to) : sel ? "Các đơn được chọn (không phải toàn bộ công nợ)" : "Toàn bộ đơn còn nợ";
+    var hasDue = s.rows.some(function (r) { return r.due; });
+    var h = '<div class="stm"><div class="sh"><div class="shop"><b>' + esc(b.shop || "Cửa hàng") + "</b>" + (b.phone ? "<span>ĐT: " + esc(b.phone) + "</span>" : "") + '</div><div class="ttl"><b>' + (per ? "BẢNG ĐỐI SOÁT CÔNG NỢ" : "THÔNG BÁO CÔNG NỢ") + "</b><span>Mã: " + esc(code) + "</span></div></div>";
+    h += '<div class="sc kvs"><div><span>Khách</span><b>' + esc(c.code) + " · " + esc(c.name) + "</b></div><div><span>Phạm vi</span><span>" + esc(scopeT) + "</span></div><div><span>Chốt lúc</span><span>" + at.toLocaleString("vi-VN") + "</span></div></div>";
     var P = stmtPay(s, qr);
-    h += payHtml(P, "spay");
-    if (s.per) h += '<table class="st"><tr><td>Dư đầu kỳ</td><td>' + fmt(s.per.open) + "</td></tr><tr><td>+ Bán phát sinh</td><td>" + fmt(s.per.sales) + "</td></tr>" + (s.per.openIn ? "<tr><td>+ Nợ cũ nhập sổ</td><td>" + fmt(s.per.openIn) + "</td></tr>" : "") + "<tr><td>− Giảm trừ</td><td>" + fmt(s.per.adj) + "</td></tr><tr><td>− Tiền đã phân bổ</td><td>" + fmt(s.per.alloc) + '</td></tr><tr class="tot"><td>= Dư cuối kỳ</td><td>' + fmt(s.per.close) + "</td></tr></table>";
-    h += '<table class="st"><thead><tr><th>Đơn</th><th>Ngày</th><th>Nội dung</th><th>Giá trị</th><th>Đã trả</th><th>Còn nợ</th><th>Hạn</th></tr></thead><tbody>' + s.rows.map(function (r) {
-      return "<tr><td>" + esc(r.code) + "</td><td>" + dmy(r.date) + "</td><td>" + esc((r.opening ? "Nợ đầu kỳ " : "") + shortTxt(r.desc, 48)) + "</td><td>" + fmt(r.value) + "</td><td>" + fmt(r.paid) + "</td><td><b>" + fmt(r.bal) + "</b></td><td>" + (r.due ? dmy(r.due) : "") + "</td></tr>"; }).join("") +
-      '<tr class="tot"><td colspan="3">' + (s.scope === "sel" ? "Tổng các đơn được chọn" : "Tổng") + "</td><td>" + fmt(s.tot.value) + "</td><td>" + fmt(s.tot.paid) + "</td><td>" + fmt(s.tot.bal) + "</td><td></td></tr></tbody></table>";
-    if (s.rcpts && s.rcpts.length) h += '<div class="sct">Tiền đã nhận trong kỳ</div><table class="st"><thead><tr><th>Phiếu</th><th>Ngày</th><th>Số tiền</th><th>Áp vào</th></tr></thead><tbody>' + s.rcpts.map(function (r) { return "<tr><td>" + esc(r.code) + "</td><td>" + dmy(r.date) + "</td><td>" + fmt(r.amt) + "</td><td>" + r.lines.map(function (l) { return esc(l.code) + " " + fmt(l.amt); }).join(", ") + (r.free ? " · chưa phân bổ " + fmt(r.free) : "") + "</td></tr>"; }).join("") + "</tbody></table>";
-    if (s.credit) h += '<div class="sc">Tiền quý khách đã trả trước, chưa cấn vào đơn: <b>' + fmt(s.credit) + " đ</b>" + (P.per ? "" : " – đã trừ ở mục Cần chuyển thêm phía trên.") + "</div>";
-    if (qr) {
-      if (qr.none) { /* không cần chuyển thêm: không có QR / thông tin chuyển khoản */ }
-      else {
-        h += '<div class="sq">' + (qr.payload ? '<div class="qrw">' + qrSvg(qr.payload, preview ? 150 : 170) + "</div>" : "") + "<div>" +
-          "<div><b>Chuyển khoản</b></div><div>Ngân hàng: " + esc(qr.acc.bank) + "</div><div>Số TK: <b>" + esc(qr.acc.no) + "</b></div><div>Chủ TK: " + esc(qr.acc.name) + "</div>" +
-          (qr.amt ? "<div>Số tiền đề nghị chuyển: <b>" + fmt(qr.amt) + " đ</b>" + (P.ask && P.ask < P.need ? " (một phần)" : "") + "</div>" : "<div>Số tiền: theo thỏa thuận (QR không điền sẵn số tiền)</div>") + (qr.purpose ? "<div>Nội dung: <b>" + esc(qr.purpose) + "</b></div>" : "") +
-          '<div class="tiny">Khi quét, vui lòng kiểm tra tên người nhận trong app ngân hàng trước khi xác nhận.</div>' + (qr.err ? '<div class="tiny">' + esc(qr.err) + "</div>" : "") + "</div></div>";
-      }
+    h += payHtml(P, "spay" + (P.need > 0 || P.ask ? "" : " ok"));
+    if (s.per) h += '<div class="sct">Đối soát kỳ</div><table class="st sum"><tr><td>Dư đầu kỳ</td><td>' + fmt(s.per.open) + " đ</td></tr><tr><td>+ Bán phát sinh</td><td>" + fmt(s.per.sales) + " đ</td></tr>" + (s.per.openIn ? "<tr><td>+ Nợ cũ nhập sổ</td><td>" + fmt(s.per.openIn) + " đ</td></tr>" : "") + "<tr><td>− Giảm trừ</td><td>" + fmt(s.per.adj) + " đ</td></tr><tr><td>− Tiền đã phân bổ</td><td>" + fmt(s.per.alloc) + ' đ</td></tr><tr class="tot"><td>= Dư cuối kỳ</td><td>' + fmt(s.per.close) + " đ</td></tr></table>";
+    // danh sách đơn: mỗi ô có nhãn (data-l) để khổ hẹp hiện dạng thẻ
+    h += '<div class="sct">' + (sel ? "Các đơn được chọn" : "Chi tiết đơn") + " (" + s.rows.length + ")</div>";
+    h += '<table class="st rows"><thead><tr><th>Đơn</th><th>Ngày</th><th>Nội dung</th><th class="n">Giá trị</th><th class="n">Đã trả</th><th class="n">Còn nợ</th>' + (hasDue ? "<th>Hạn</th>" : "") + "</tr></thead><tbody>" + s.rows.map(function (r) {
+      return '<tr><td class="c1" data-l="Đơn"><b>' + esc(r.code) + '</b></td><td data-l="Ngày">' + dmy(r.date) + '</td><td class="ds" data-l="Nội dung">' + esc(rowDesc(r, 48)) + '</td><td class="n" data-l="Giá trị">' + fmt(r.value) + '</td><td class="n" data-l="Đã trả">' + fmt(r.paid) + '</td><td class="n bal" data-l="Còn nợ"><b>' + fmt(r.bal) + "</b></td>" + (hasDue ? '<td data-l="Hạn trả">' + (r.due ? dmy(r.due) : "") + "</td>" : "") + "</tr>";
+    }).join("") + "</tbody></table>";
+    // tổng: cùng chuỗi tính với ô Cần chuyển thêm ở trên
+    h += '<table class="st sum"><tr><td>' + (sel ? "Tổng giá trị các đơn được chọn" : "Tổng giá trị") + "</td><td>" + fmt(s.tot.value) + " đ</td></tr><tr><td>Đã trả</td><td>" + fmt(s.tot.paid) + ' đ</td></tr><tr class="tot"><td>' + (sel ? "Nợ các đơn được chọn" : "Nợ theo đơn") + "</td><td>" + fmt(s.tot.bal) + " đ</td></tr>" +
+      (s.credit ? "<tr><td>Trả trước chưa cấn" + (P.per ? "" : " (đã trừ ở trên)") + "</td><td>−" + fmt(s.credit) + " đ</td></tr>" : "") + (!P.per ? '<tr class="tot hi"><td>' + (P.need > 0 ? "Cần chuyển thêm" : "Không cần chuyển thêm") + "</td><td>" + fmt(P.need) + " đ</td></tr>" : "") + "</table>";
+    if (s.rcpts && s.rcpts.length) h += '<div class="sct">Tiền đã nhận trong kỳ</div><table class="st rows"><thead><tr><th>Phiếu</th><th>Ngày</th><th class="n">Số tiền</th><th>Áp vào</th></tr></thead><tbody>' + s.rcpts.map(function (r) { return '<tr><td class="c1" data-l="Phiếu"><b>' + esc(r.code) + '</b></td><td data-l="Ngày">' + dmy(r.date) + '</td><td class="n" data-l="Số tiền">' + fmt(r.amt) + '</td><td data-l="Áp vào">' + (r.lines.map(function (l) { return esc(l.code) + " " + fmt(l.amt); }).join(", ") || "—") + (r.free ? " · chưa phân bổ " + fmt(r.free) : "") + "</td></tr>"; }).join("") + "</tbody></table>";
+    if (qr && !qr.none && qr.acc) {
+      var row = function (k, v) { return "<div><span>" + k + "</span>" + v + "</div>"; };
+      h += '<div class="sq">' + (qr.payload ? '<div class="qrw">' + qrSvg(qr.payload, preview ? 150 : 180) + '<div class="qcap">Quét bằng app ngân hàng</div></div>' : "") + '<div class="qi"><div class="qh">Chuyển khoản</div>' +
+        row("Ngân hàng", "<b>" + esc(qr.acc.bank) + "</b>") + row("Số tài khoản", '<b class="mono">' + esc(qr.acc.no) + "</b>") + row("Chủ tài khoản", "<b>" + esc(qr.acc.name) + "</b>") +
+        (qr.amt ? '<div class="qamt">Số tiền đề nghị chuyển: <b>' + fmt(qr.amt) + " đ</b>" + (P.ask && P.ask < P.need ? " (một phần)" : "") + "</div>" : '<div class="qamt">Số tiền: theo thỏa thuận (QR không điền sẵn số tiền)</div>') +
+        (qr.purpose ? row("Nội dung", '<b class="mono">' + esc(qr.purpose) + "</b>") : "") +
+        '<div class="tiny">Khi quét, vui lòng kiểm tra tên người nhận trong app ngân hàng trước khi xác nhận.</div>' + (qr.err ? '<div class="tiny">' + esc(qr.err) + "</div>" : "") + "</div></div>";
     }
-    h += '<div class="sf">Bản này là số liệu tại thời điểm chốt. Nếu quý khách đã thanh toán sau thời điểm trên, vui lòng bỏ qua.</div></div>';
+    h += '<div class="sf">Số liệu tại thời điểm chốt (' + at.toLocaleString("vi-VN") + "). Nếu quý khách đã thanh toán sau thời điểm này, vui lòng bỏ qua.</div></div>";
     return h;
   }
   function shortTxt(t, n) { t = String(t || ""); if (t.length <= n) return t; var c = t.slice(0, n), k = c.lastIndexOf(" "); return (k > n * 0.6 ? c.slice(0, k) : c) + "…"; }
   function qrPurposeOf(c, code) { return QB.qrPurpose("QG " + c.code + (code && code.indexOf("(") < 0 ? " " + code : "")); }
-  var STM_CSS = "body{font-family:-apple-system,Roboto,'Segoe UI',sans-serif;color:#111;margin:0;padding:18px;font-size:12.5px}.stm{max-width:760px;margin:auto}.sh{display:flex;justify-content:space-between;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:8px}.sc{margin:6px 0;line-height:1.5}.sct{font-weight:700;margin:12px 0 4px}" +
-    "table.st{width:100%;border-collapse:collapse;margin:8px 0}table.st td,table.st th{border:1px solid #999;padding:4px 6px;text-align:left;vertical-align:top}table.st td:nth-child(n+4),table.st th:nth-child(n+4){text-align:right}table.st tr{page-break-inside:avoid;break-inside:avoid}thead{display:table-header-group}tr.tot td{font-weight:700;background:#f2f2f2}" +
-    ".spay{border:2px solid #111;border-radius:6px;padding:8px 10px;margin:8px 0;page-break-inside:avoid}.spay .ph,.spay .pa{display:flex;justify-content:space-between;gap:10px;font-size:15px}.spay .ph b{font-size:17px}.spay .ps{font-size:11.5px;color:#444;margin-top:2px}.spay .pa{margin-top:6px;font-size:13.5px}" +
-    ".sq{display:flex;gap:14px;align-items:center;border:1px solid #999;padding:10px;margin-top:10px;page-break-inside:avoid;break-inside:avoid}.qrw svg{display:block}.tiny{font-size:11px;color:#444}.sf{margin-top:12px;font-size:11px;color:#444}";
+  var STM_CSS = "*{box-sizing:border-box}html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{font-family:-apple-system,Roboto,'Segoe UI',sans-serif;color:#111;margin:0;padding:18px;font-size:13px;line-height:1.45;background:#fff}.stm{max-width:760px;margin:auto}" +
+    ".sh{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;border-bottom:2px solid #0A7D5F;padding-bottom:10px;margin-bottom:10px}.sh .shop{display:flex;flex-direction:column}.sh .shop b{font-size:19px}.sh .ttl{display:flex;flex-direction:column;align-items:flex-end;text-align:right}.sh .ttl b{font-size:14px;letter-spacing:.4px;color:#0A7D5F}.sh span{color:#555;font-size:12px}" +
+    ".kvs{display:flex;flex-direction:column;gap:3px;margin:8px 0}.kvs>div{display:flex;gap:10px}.kvs>div>span:first-child{flex:0 0 72px;color:#666}.kvs>div>*:last-child{min-width:0;overflow-wrap:anywhere}" +
+    ".sct{font-weight:700;margin:14px 0 6px;font-size:13.5px}" +
+    "table.st{width:100%;border-collapse:collapse;margin:6px 0}table.st td,table.st th{border:1px solid #c8c8c8;padding:6px 8px;text-align:left;vertical-align:top}table.st th{background:#f3f5f4;font-size:12px}table.st .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}table.st .c1{white-space:nowrap}table.st tr{page-break-inside:avoid;break-inside:avoid}thead{display:table-header-group}" +
+    "table.sum td:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}table.sum td:first-child{color:#333}tr.tot td{font-weight:700;background:#f3f5f4}tr.hi td{background:#E6F3EF;color:#065443;font-size:14px}" +
+    ".spay{border:0;border-left:6px solid #0A7D5F;background:#E6F3EF;border-radius:10px;padding:12px 14px;margin:10px 0;page-break-inside:avoid}.spay.ok{border-left-color:#1E7F3A;background:#EAF6EC}.spay .ph,.spay .pa{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}.spay .ph span{font-size:15px;font-weight:600;color:#065443}.spay .ph b{font-size:24px;white-space:nowrap;font-variant-numeric:tabular-nums;color:#065443}.spay .ps{font-size:12px;color:#444;margin-top:4px}.spay .pa{margin-top:8px;padding-top:8px;border-top:1px dashed #9cc9bb;font-size:13.5px}.spay .pa b{white-space:nowrap}" +
+    ".sq{display:flex;gap:16px;align-items:center;border:1px solid #c8c8c8;border-radius:10px;padding:12px;margin-top:14px;page-break-inside:avoid;break-inside:avoid}.qrw{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:4px}.qrw svg{display:block}.qcap{font-size:11px;color:#555}.qi{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:3px}.qi .qh{font-weight:700;font-size:14px;margin-bottom:2px}.qi>div>span{color:#666;display:inline-block;min-width:96px}.qi b{overflow-wrap:anywhere}.mono{letter-spacing:.3px}.qamt{margin:4px 0;padding:6px 8px;background:#E6F3EF;border-radius:6px}.qamt b{font-size:15px;white-space:nowrap}" +
+    ".tiny{font-size:11px;color:#555}.sf{margin-top:14px;font-size:11.5px;color:#555;border-top:1px solid #e2e2e2;padding-top:8px}" +
+    // khổ hẹp (ảnh gửi Zalo, mở trên điện thoại): mỗi đơn thành 1 thẻ, nhãn bên trái – không còn cột bị cắt
+    "@media (max-width:560px){body{padding:14px;font-size:14px}.sh .ttl{align-items:flex-start;text-align:left}.sh{align-items:flex-start;flex-direction:column;gap:2px}" +
+    "table.rows,table.rows tbody,table.rows tr,table.rows td{display:block;width:100%}table.rows thead{display:none}table.rows tr{border:1px solid #c8c8c8;border-radius:10px;margin:0 0 8px;padding:4px 0;overflow:hidden}table.rows td{border:0;display:flex;justify-content:space-between;gap:12px;padding:4px 12px;text-align:right}" +
+    "table.rows td::before{content:attr(data-l);color:#666;text-align:left;flex:0 0 auto}table.rows td.c1{background:#f3f5f4;margin:-4px 0 4px;padding:7px 12px}table.rows td.ds{white-space:normal}table.rows td.bal{border-top:1px dashed #ddd;margin-top:2px;padding-top:6px}table.rows td:empty{display:none}" +
+    ".sq{flex-direction:column;align-items:stretch}.qrw{align-self:center}.qi>div>span{min-width:110px}}";
   function stmtText(c, s, qr, code, at) {
     var L = [], b = ensure().biz;
     L.push((b.shop || "Cửa hàng") + " – " + (s.scope === "period" ? "Đối soát công nợ" : "Thông báo công nợ") + " " + code);
@@ -1295,7 +1333,7 @@
     var now = snapOwe(s);
     if (now !== Math.max(0, s.total)) h += '<div class="mhint ' + (stale(s) ? "bad" : "warnh") + '" style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">Sau ngày chốt số nợ đã đổi: hiện còn ' + money(now) + " (bản này ghi " + money(s.total) + ")." + (stale(s) ? " QR trong bản này đòi " + money(s.qr.amt) + " – nhiều hơn số nợ hiện tại, không nên gửi lại." : "") + '<button class="btn sm" data-a="stmtNew">Tạo nhắc nợ mới theo số nợ hiện tại</button></div>';
     h += '<div class="row between" style="padding:0 4px"><span class="tiny muted">Khách sẽ thấy</span>' + pvToggle(p) + "</div>";
-    h += S.pvPdf ? '<div class="pvbox">' + stmtHtml(c, {}, s.data, s, true) + "</div>" : stmtCards(c, {}, s.data, s); fitPv();
+    h += pvMode() !== "card" ? pvFrame(stmtHtml(c, {}, s.data, s, true)) : stmtCards(c, {}, s.data, s);
     if (s.qr && s.qr.payload) h += '<div class="card" style="display:flex;flex-direction:column;align-items:center;gap:6px"><div class="tiny muted">QR lớn – cho khách quét ngay trên màn hình</div><div class="bigqr">' + qrSvg(s.qr.payload, 240) + '</div><div class="small" style="text-align:center;line-height:1.45">' + esc(s.qr.acc.bank) + " · " + esc(s.qr.acc.no) + "<br>" + esc(s.qr.acc.name) + (s.qr.amt ? "<br><b>" + money(s.qr.amt) + "</b>" : "") + "</div></div>";
     h += '<div class="grid2"><button class="btn" data-a="stmtPdf">' + ico("link", 18) + 'Chia sẻ PDF</button><button class="btn tint" data-a="stmtPrint">' + ico("doc", 18) + "In / Lưu PDF</button></div>" +
       '<div class="grid2"><button class="btn out" data-a="stmtPng">Gửi dạng ảnh (Zalo)</button><button class="btn out" data-a="stmtCopy">Sao chép nội dung</button></div>' +
@@ -1314,7 +1352,7 @@
       { "new": function () { closeSheet(); A.stmtNew(); }, old: function () { closeSheet(); fn(); } });
   }
   A.stmtNew = function () { var s = curStmt(); pop(); A.newStmt({ v: "open", cust: s.cust }); };
-  function stmtDoc(s) { var c = cust(s.cust); return "<!DOCTYPE html><html lang=\"vi\"><head><meta charset=\"utf-8\"><title>" + esc(s.code) + "</title><style>" + STM_CSS + "</style></head><body>" + stmtHtml(c, {}, s.data, s, false) + "</body></html>"; }
+  function stmtDoc(s) { var c = cust(s.cust); return docOf(stmtHtml(c, {}, s.data, s, false)).replace("<style>", "<title>" + esc(s.code) + "</title><style>"); }
   function curStmt() { return QG.byId(ensure().stmts, top().p.id); }
   A.stmtPdf = function () { guardSend(stmtPdf0); };
   function stmtPdf0() {
@@ -1328,7 +1366,7 @@
   A.stmtPng = function () { guardSend(stmtPng0); };
   function stmtPng0() {
     var s = curStmt(), name = s.code + "_" + cust(s.cust).code + ".png";
-    if (window.Q && Q.makePng) { Q.makePng(stmtDoc(s).replace("max-width:760px", "max-width:860px"), name); toast("Đang tạo ảnh…"); } else toast("Chỉ dùng được trên điện thoại");
+    if (window.Q && Q.makePng) { Q.makePng(stmtDoc(s), name); toast("Đang tạo ảnh…"); } else toast("Chỉ dùng được trên điện thoại");
   };
   window.onPng = function (ok, name, err) {
     if (!ok) return toast("Chưa tạo được ảnh (" + (err || "lỗi") + ") – dùng Sao chép nội dung");
@@ -1343,7 +1381,17 @@
   };
   A.stmtShareText = function () { guardSend(function () { var s = curStmt(); if (window.Q && Q.shareText) Q.shareText(stmtText(cust(s.cust), s.data, s.qr, s.code, s.at)); }); };
   /** bản xem trước giữ đúng bố cục A4 (rộng 600px) và thu nhỏ vừa màn hình */
-  function fitPv() { setTimeout(function () { document.querySelectorAll(".pvbox").forEach(function (b) { var s = b.querySelector(".stm"); if (s) s.style.zoom = Math.min(1, (b.clientWidth - 24) / 600); }); }, 0); }
+  function fitPv() {
+    document.querySelectorAll(".pvbox[data-w]").forEach(function (b) {
+      var fr = b.querySelector("iframe.pvf"); if (!fr) return;
+      var W = +b.getAttribute("data-w"), fit = function () {
+        var k = Math.min(1, b.clientWidth / W), doc = fr.contentDocument, hh = doc && doc.documentElement ? doc.documentElement.scrollHeight : 0;
+        fr.style.width = W + "px"; fr.style.transform = "scale(" + k + ")";
+        if (hh) { fr.style.height = hh + "px"; b.style.height = Math.ceil(hh * k) + "px"; }
+      };
+      fr.onload = fit; fit();
+    });
+  }
   /* ---- gửi chứng từ: chọn từng tệp, xem trước ---- */
   function sendFiles(o) {
     var fs = o.files || []; if (!fs.length) return toast("Đơn chưa có tệp");

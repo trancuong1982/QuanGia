@@ -631,3 +631,9 @@ body.dark .sg{background:var(--surf2)}
 @media (max-width: 330px) { .tsub .wdl{display:none} .tsub .wds{display:inline} }
 @media (max-width: 330px) { .mhero .hgrid{grid-template-columns:1fr} .mhero .hbig{font-size:30px} }
 .mhero .hgrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5em),1fr))}
+/* 2.9.2: xem trước bản gửi khách = đúng tài liệu xuất (khung riêng, thu nhỏ vừa màn) */
+.pvbox[data-w]{padding:0;overflow:hidden;background:#fff;border-radius:12px;position:relative}
+iframe.pvf{border:0;display:block;transform-origin:0 0;background:#fff;height:600px}
+.pvseg{display:inline-flex;background:var(--fill);border-radius:10px;padding:2px;gap:2px}
+.pvseg button{border:0;background:none;color:var(--tx2);font-size:13px;font-weight:600;padding:5px 9px;border-radius:8px}
+.pvseg button.on{background:var(--surf);color:var(--pri);box-shadow:0 1px 2px rgba(0,0,0,.08)}

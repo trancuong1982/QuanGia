@@ -303,6 +303,7 @@ public class MainActivity extends Activity {
         WebView w = new WebView(this);
         w.getSettings().setJavaScriptEnabled(false);
         w.getSettings().setAllowFileAccess(false);
+        w.getSettings().setTextZoom(100);                 // bản xuất không phụ thuộc cỡ chữ hệ thống
         w.setBackgroundColor(Color.WHITE);
         w.setWebViewClient(new WebViewClient() {
             boolean fired = false;
@@ -334,34 +335,42 @@ public class MainActivity extends Activity {
                     js("window.onPdf && onPdf(" + ok + "," + JSONObject.quote(name) + "," + JSONObject.quote(err == null ? "" : err) + ")")));
         });
     }
-    /** Ảnh PNG cả bản đối soát (để gửi Zalo) – rộng 900px, tối đa 14000px cao */
+    /** Ảnh PNG bản nhắc nợ (gửi Zalo): dựng trang ở khổ điện thoại 440px CSS (bố cục thẻ, chữ to),
+     *  rồi vẽ ra ảnh rộng 1080px. Bản dài: thu tỷ lệ cho vừa giới hạn chiều cao – không bao giờ cắt mất phần dưới. */
     void makePng(String html, String name) {
         final File out = Files.outFile(this, name);
-        final int W = 900;
+        if (out == null) { js("window.onPng && onPng(false," + JSONObject.quote(name) + ",'tên file')"); return; }
+        final float dens = getResources().getDisplayMetrics().density;
+        final int W = Math.round(440 * dens);            // bề rộng view (px thật) = 440px CSS ở mọi máy
+        final int OUT_W = 1080, MAX_H = 12000;
         final WebView[] hold = new WebView[1];
         hold[0] = offView(html, () -> {
             WebView w = hold[0];
             try {
                 w.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-                w.layout(0, 0, W, w.getMeasuredHeight());
+                w.layout(0, 0, W, Math.max(1, w.getMeasuredHeight()));
                 main.postDelayed(() -> {
                     try {
                         w.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-                        int h = Math.min(14000, Math.max(200, w.getMeasuredHeight()));
-                        w.layout(0, 0, W, h);
-                        Bitmap bm = Bitmap.createBitmap(W, h, Bitmap.Config.ARGB_8888);
+                        int hv = Math.max(w.getMeasuredHeight(), Math.round(w.getContentHeight() * dens));
+                        hv = Math.max(200, hv);
+                        w.layout(0, 0, W, hv);
+                        float k = (float) OUT_W / W;
+                        if (hv * k > MAX_H) k = (float) MAX_H / hv;      // quá dài: thu nhỏ cả ảnh, giữ trọn nội dung
+                        int bw = Math.max(1, Math.round(W * k)), bh = Math.max(1, Math.round(hv * k));
+                        Bitmap bm = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
                         android.graphics.Canvas cv = new android.graphics.Canvas(bm);
                         cv.drawColor(Color.WHITE);
+                        cv.scale(k, k);
                         w.draw(cv);
                         try (OutputStream os = new FileOutputStream(out)) { bm.compress(Bitmap.CompressFormat.PNG, 100, os); }
                         bm.recycle();
                         js("window.onPng && onPng(true," + JSONObject.quote(name) + ",'')");
                     } catch (Throwable e) { js("window.onPng && onPng(false," + JSONObject.quote(name) + "," + JSONObject.quote(String.valueOf(e.getMessage())) + ")"); }
                     w.destroy();
-                }, 300);
+                }, 350);
             } catch (Throwable e) { js("window.onPng && onPng(false," + JSONObject.quote(name) + "," + JSONObject.quote(String.valueOf(e.getMessage())) + ")"); }
         });
-        if (out == null) js("window.onPng && onPng(false," + JSONObject.quote(name) + ",'tên file')");
     }
 
     void fileCb(String id, JSONObject f, String e) {
