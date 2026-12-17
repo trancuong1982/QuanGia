@@ -379,7 +379,7 @@ button.plain{background:none;border:0;padding:0;color:inherit;display:flex;align
 .flow3 .f3 button{background:var(--bg);border:0;border-radius:12px;padding:10px 8px;text-align:left;color:inherit;min-width:0}
 body.dark .flow3 .f3 button{background:var(--surf2)}
 .flow3 .k{font-size:12px;font-weight:600;color:var(--tx2);line-height:1.3;min-height:2.6em}
-.flow3 .v{font-size:18px;font-weight:700;letter-spacing:-.3px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.flow3 .v{font-size:18px;font-weight:700;letter-spacing:-.3px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:clip;font-variant-numeric:tabular-nums}
 .flow3 .v.pos{color:var(--pri)}.flow3 .v.neg{color:var(--red)}
 .allocline{background:var(--surf);border:0;text-align:left;color:inherit;width:100%;padding:14px 16px}
 .buy4{display:grid;grid-template-columns:1fr 1fr;gap:12px 10px}
@@ -525,3 +525,46 @@ svg.qr{background:#fff;border-radius:6px;flex-shrink:0}
 .c3{display:flex;flex-direction:column;gap:4px;background:var(--fill);border-radius:12px;padding:10px 12px;font-size:14px}
 .c3>div{display:flex;justify-content:space-between;gap:10px}.c3 b{font-variant-numeric:tabular-nums;white-space:nowrap}
 .c3 .tot{border-top:1px solid var(--line);padding-top:5px;margin-top:2px;font-weight:700}.c3 .amb{color:var(--amb)}.c3 .ok{color:#34C759}
+
+/* ---- 2.8: nút Nói cố định ở đầu màn; số tiền không bị cắt ---- */
+.round.mic{background:#0A84FF;color:#fff}
+body.dark .round.mic{background:#409CFF}
+.top .act{display:flex;gap:6px;align-items:center}
+.top .act .round.mic{width:40px;height:40px}
+.fitw{line-height:1.15 !important;word-break:break-word}
+.item .s.ell,.item .s .ell{white-space:normal;overflow:visible}
+.top .sub{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
+h1.lt{white-space:nowrap;overflow:hidden;min-width:0}
+h1.lt.fitw{white-space:normal}
+.top .act .round.mic{background:#0A84FF !important;color:#fff !important;border-radius:50%}
+body.dark .top .act .round.mic{background:#409CFF !important}
+.booktag{display:flex;align-items:center;gap:6px;font-size:13px;padding:6px 10px;border-radius:10px;align-self:flex-start}
+.booktag.fam{background:var(--priC);color:var(--onPriC)}.booktag.biz{background:rgba(255,149,0,.16);color:#A05A00}
+body.dark .booktag.biz{color:#FFB340}
+.btag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.2px;padding:1px 7px;border-radius:6px;margin-bottom:3px}
+.btag.fam{background:var(--priC);color:var(--onPriC)}.btag.biz{background:rgba(255,149,0,.16);color:#A05A00}
+body.dark .btag.biz{color:#FFB340}
+.sum2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sum2 .card{text-align:left;border:0;color:inherit;display:flex;flex-direction:column;gap:6px;min-width:0}
+.kv2{display:flex;justify-content:space-between;gap:6px;font-size:13.5px;align-items:baseline}.kv2 span{color:var(--tx2)}
+.kv2 b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.cap.capred{color:var(--red)}
+.item.pay .grow.plain{display:flex;align-items:center;gap:12px;background:none;border:0;padding:0;text-align:left;color:inherit;min-width:0}
+.remsum .row span:last-child{text-align:right}
+.lv-green{color:#248A3D;font-weight:600}body.dark .lv-green{color:#30D158}
+.item .s.lv-red{color:var(--red)}.item .s.lv-amber{color:var(--amb)}.item .s.lv-green{color:#248A3D}body.dark .item .s.lv-green{color:#30D158}
+.chips.dim{opacity:.5}
+.srchd{padding:2px 4px;font-size:14px;gap:8px}
+.btn.act1{width:100%;min-height:54px;font-size:16.5px;gap:8px}
+.qas{display:grid;gap:8px}.qas.qa1{grid-template-columns:1fr}.qas.qa2{grid-template-columns:repeat(2,minmax(0,1fr))}.qas.qa3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.qas .btn{height:auto;min-height:44px;font-size:14px;padding:6px 6px;gap:6px;white-space:normal;line-height:1.2}
+.qas:empty{display:none}
+.foot{flex-wrap:wrap}
+.footsum{flex-basis:100%;font-size:13px;line-height:1.4;color:var(--tx2);padding:0 2px 2px}.footsum b{color:var(--tx)}.footsum .bad{color:var(--red);font-weight:600}
+.stcards{display:flex;flex-direction:column;gap:10px}
+.stcards .card.kv .amb{color:var(--amb)}
+.sttot{border:1.5px solid var(--pri)}
+.chnum{grid-template-columns:repeat(2,minmax(0,1fr)) !important}
+.chnum .big{grid-column:1 / -1}
+.chnum .big .v{font-size:24px}
+.fitw{word-break:normal !important;overflow-wrap:normal !important}
