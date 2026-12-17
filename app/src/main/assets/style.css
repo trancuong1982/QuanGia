@@ -575,3 +575,16 @@ body.dark .btag.biz{color:#FFB340}
 
 /* 2.8.1: màn hẹp / phóng to hiển thị – 4 nút Sổ/Phân tích/Chuyến/Ngân sách không bị cắt chữ */
 @media (max-width: 320px) { .seg.seg4 button { font-size: 11.5px; padding-left: 1px; padding-right: 1px; letter-spacing: -0.3px; } }
+/* 2.9: ô tìm giấy tờ ở đầu tab Tài sản */
+.srch{position:relative;display:flex;align-items:center}
+.srch .in{flex:1;padding-right:44px}
+.srch .round.sm{position:absolute;right:6px;width:32px;height:32px}
+/* 2.9: đầu màn chuyến đi – Đã trả · Dự kiến còn trả · Ngân sách còn lại */
+.tsum .stat{gap:3px}
+.tsum .stat .sv.neg{color:var(--red)}
+.tsum .stat .tiny{line-height:1.3}
+.stats3.tsum{grid-template-columns:1fr;gap:0;background:var(--surf);border-radius:16px;overflow:hidden}
+.tsum .stat{display:grid;grid-template-columns:1fr auto;align-items:baseline;column-gap:10px;border-radius:0;padding:10px 14px}
+.tsum .stat+.stat{border-top:1px solid var(--line, rgba(0,0,0,.08))}
+.tsum .stat .sv{overflow:visible;text-overflow:clip}
+.tsum .stat .tiny:last-child{grid-column:1/-1;margin-top:-2px}
