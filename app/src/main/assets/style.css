@@ -684,3 +684,27 @@ body.dark .ledger2 .lr b.up{color:#FFB340}
 .money.sm input{font-size:22px}
 .strike{text-decoration:line-through;opacity:.6}
 .seg.ldir button{font-size:15px;font-weight:700}
+
+/* ===== 2.10 Lịch thu chi ===== */
+.calbar{display:flex;gap:8px;flex-wrap:wrap}
+.calbar .calseg{flex:1 1 140px;margin:0}
+.calnav{display:flex;align-items:center;gap:8px;padding:0 2px}
+.calnav b{flex:1;text-align:center;font-size:17px}
+.caltot{display:flex;flex-wrap:wrap;gap:8px 10px;padding:12px 14px;background:var(--surf);border-radius:14px}
+.caltot>div{flex:1 1 128px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.caltot span{font-size:13px;color:var(--tx2)}
+.caltot b{font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.caltot .neg,.calgrid .neg{color:var(--red)}
+.caltot .pos,.calgrid .pos{color:var(--grn)}
+.calg{background:var(--surf);border-radius:14px;padding:8px 4px 6px}
+.calhd,.calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.calhd span{text-align:center;font-size:12px;color:var(--tx2);padding:2px 0 6px}
+.calgrid{border-top:1px solid var(--line)}
+.cc{all:unset;box-sizing:border-box;min-width:0;container-type:inline-size;min-height:58px;padding:4px 1px 5px;display:flex;flex-direction:column;align-items:center;gap:1px;border-bottom:1px solid var(--line);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.cc.out{cursor:default}
+.cc .dn{width:26px;height:26px;line-height:26px;text-align:center;border-radius:50%;font-size:14px;font-weight:600;flex:none}
+.cc .dn.today{box-shadow:inset 0 0 0 2px var(--pri)}
+.cc.fut .dn{color:var(--tx2);font-weight:500}
+.cc.sel{box-shadow:inset 0 0 0 1px var(--pri);border-radius:10px}
+.cc i{font-style:normal;font-size:min(12px,calc(100cqw / 3.3));font-weight:600;line-height:1.25;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:clip;letter-spacing:-.3px}
+.cap.calcap{display:block;width:100%;background:none;border:0;text-align:left;cursor:pointer;font:inherit;font-size:13px;color:var(--tx2);padding:10px 4px 6px}

@@ -554,7 +554,7 @@
       return h + "</div>";
     }
     // 2. Tháng này
-    h += '<div class="row between hhead"><h2>Tháng này</h2><button class="link" data-a="goBook" data-v="paid">Sổ Thu – Chi</button></div>';
+    h += '<div class="row between hhead"><h2>Tháng này</h2><div class="row" style="gap:14px"><button class="link" data-a="calOpen">Lịch</button><button class="link" data-a="goBook" data-v="paid">Sổ Thu – Chi</button></div></div>';
     h += monthHero(m);
     var alloc = QG.monthTotal(D, m, "alloc"), paid = QG.monthTotal(D, m, "cash"), trM = 0, trN = {};
     D.exps.forEach(function (e) { var tr = e.trip && QG.byId(D.trips, e.trip); if (tr && (e.date || "").slice(0, 7) === m && !QG.isFuture(e)) { trM += +e.amt; trN[tr.name] = 1; } });
@@ -1707,6 +1707,7 @@
     var t = QG.ymd(new Date()), f = { kind: (d && d.kind) || "income", amt: 0, date: t, g: "luong", src: "", note: "", files: [], ref: (d && d.ref) || "", tpl: false, tplId: (d && d.tplId) || "", buyAct: "" };
     if (d && d.tplId) { var tp = QG.byId(D.incTpl, d.tplId); if (tp) { f.g = tp.g; f.amt = tp.amt; f.src = tp.src || ""; f.note = ""; } }
     if (f.ref) f.kind = "refund";
+    if (d.date && d.date <= t) f.date = d.date;                         // mở từ Lịch: đúng ngày đang xem
     push("inc", { f: f });
   };
   A.editInc = function (d) {
@@ -1911,7 +1912,7 @@
     var yr = S.per === "y", per = yr ? S.month.slice(0, 4) : S.month;
     var h = '<div class="row" style="gap:8px"><div class="chips grow">' + [["all", "Tất cả"], ["thu", "Thu"], ["chi", "Chi"]].map(function (x) {
       return '<button class="chip' + (fl === x[0] ? " on" : "") + '" data-a="flowF" data-v="' + x[0] + '">' + x[1] + "</button>";
-    }).join("") + '</div><button class="chip' + (yr ? " on" : "") + '" data-a="perT">' + (yr ? "Năm" : "Tháng") + '</button><button class="round" data-a="qT" aria-label="Tìm kiếm">' + ico("search", 18) + "</button></div>";
+    }).join("") + '</div><button class="chip' + (yr ? " on" : "") + '" data-a="perT">' + (yr ? "Năm" : "Tháng") + '</button><button class="round" data-a="calOpen" aria-label="Lịch thu chi">' + ico("calendar", 18) + '</button><button class="round" data-a="qT" aria-label="Tìm kiếm">' + ico("search", 18) + "</button></div>";
     if (S.qOn) h += '<input class="in" id="bq" data-q="1" value="' + esc(S.q || "") + '" placeholder="Tìm: tên loại, ghi chú, nguồn thu, số tiền…" autocomplete="off">';
     var q = S.qOn ? QG.norm(S.q || "").trim() : "", X = expFilter();
     if (window.QLUI && !q && !X.fn) h += QLUI.entry();                   // lối vào Sổ vay & cho vay
@@ -4147,6 +4148,6 @@
   window.QGA = { tabHead: tabHead, flowOf: flowOf, MICBTN: MICBTN, D: function () { return D; }, A: A, PAGES: PAGES, TABS: TABS, S: S, push: push, pop: pop, top: top, layer: layer, sheet: sheet, closeSheet: closeSheet,
     toast: toast, snack: snack, save: save, esc: esc, money: money, ico: ico, tile: tile, badge: badge, fd: fd, renderTop: renderTop, renderTab: renderTab, refresh: refresh,
     confirmBox: confirmBox, moneyErr: moneyErr, promptBox: promptBox, setTab: setTab, thumb: thumb, fileUrl: fileUrl, undoTo: undoTo, lastGood: function () { return lastGood; },
-    purgeFiles: purgeFiles, catTile: catTile, flowCard: flowCard, attention: attention, recentTx: recentTx, n30Line: n30Line, draftLine: draftLine, tripLine: tripLine, isDirty: isDirty, schedule: schedule };
+    purgeFiles: purgeFiles, expItem: expItem, incItem: incItem, newExpDraft: newExpDraft, newRemDraft: newRemDraft, perLabel: perLabel, monthHero: monthHero, catTile: catTile, flowCard: flowCard, attention: attention, recentTx: recentTx, n30Line: n30Line, draftLine: draftLine, tripLine: tripLine, isDirty: isDirty, schedule: schedule };
   if (window.QBIZ && QBIZ.init) QBIZ.init();
 })();
