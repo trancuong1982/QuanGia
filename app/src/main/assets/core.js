@@ -406,6 +406,7 @@
       v.before.forEach(function (b) { push(v.id + "_b" + b, addDays(v.due, -b), null, "Còn " + b + " ngày: " + v.title, v.sub); });
       push(v.id + "_d", v.due, null, v.title, "Đến hạn hôm nay", "", true);
     });
+    if (window.QL) QL.notes(D, push, addDays);              // nhắc hạn sổ vay & cho vay
     out.sort(function (a, b) { return a.at - b.at; });
     return out.slice(0, 60);
   }

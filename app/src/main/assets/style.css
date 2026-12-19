@@ -664,3 +664,23 @@ body.dark .ledger2 .lr b.up{color:#FFB340}
 .rrow>span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
 .rrow.b{font-weight:700}
 .ledger2 .lmid .t,.ledger2 .lmid .s{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+/* ===== 2.10: Sổ vay & cho vay ===== */
+.lentry{background:var(--surf);border-radius:16px}
+.ltot{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5em),1fr));gap:8px}
+.ltot button{border:2px solid transparent;background:var(--surf);border-radius:16px;padding:12px;text-align:left;display:flex;flex-direction:column;gap:2px;color:var(--tx);min-width:0}
+.ltot button.on{border-color:var(--pri)}
+.ltot span{font-size:13px;font-weight:600;color:var(--tx2)}
+.ltot b{font-size:20px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ltot small{font-size:11.5px;color:var(--tx2)}
+.lphead{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;border:0;background:none;padding:10px 4px 2px;text-align:left;color:var(--tx);width:100%}
+.lphead b{font-size:16px}.lphead span{font-size:12.5px;color:var(--tx2)}.lphead em{margin-left:auto;font-style:normal;font-weight:600;font-size:13px;color:var(--tx2);white-space:nowrap}
+.lbig{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;padding:4px 4px 0}
+.lbig span{font-weight:600;color:var(--tx2)}.lbig b{font-size:28px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9em),1fr));gap:10px 14px}
+.lgrid>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.lgrid span{font-size:12.5px;color:var(--tx2)}.lgrid b{font-size:15px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.lchk{display:flex;flex-direction:column;gap:4px;font-size:13.5px;padding:0 4px}
+.lchk .ok{color:var(--pri);font-weight:600}.lchk .bad{color:var(--red);font-weight:600}
+.money.sm input{font-size:22px}
+.strike{text-decoration:line-through;opacity:.6}
+.seg.ldir button{font-size:15px;font-weight:700}

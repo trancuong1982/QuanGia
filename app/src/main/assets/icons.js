@@ -1,5 +1,7 @@
 /* Bộ biểu tượng: Tabler Icons (MIT License © Paweł Kuna) – https://tabler.io/icons */
-window.QGI = {"back":"<path d=\"M15 6l-6 6l6 6\"/>",
+window.QGI = {"loan":"<path d=\"M7 10h14l-4 -4\"/> <path d=\"M17 14h-14l4 4\"/>",
+"loanout":"<path d=\"M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2\"/> <path d=\"M7 9l5 -5l5 5\"/> <path d=\"M12 4l0 12\"/>",
+"back":"<path d=\"M15 6l-6 6l6 6\"/>",
 "left":"<path d=\"M15 6l-6 6l6 6\"/>",
 "chev":"<path d=\"M9 6l6 6l-6 6\"/>",
 "x":"<path d=\"M18 6l-12 12\"/> <path d=\"M6 6l12 12\"/>",

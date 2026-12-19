@@ -581,6 +581,7 @@
       out.push({ d: 0, h: '<div class="item pay">' + tile(g[2], g[3]) + '<div class="grow"><div class="t">' + esc(t.name) + " tháng " + (+m.slice(5)) + ' đã nhận chưa?</div><div class="s">Mẫu ' + QG.fmt(t.amt) + "đ · " + (tplDay(t, m) < t.day ? "ngày " + tplDay(t, m) + " (cuối tháng)" : "ngày " + t.day) + '</div></div><button class="btn sm" data-a="newInc" data-tpl-id="' + t.id + '">Ghi đã nhận</button></div>' });
     });
     out = out.concat(budAttention());
+    if (window.QLUI) out = out.concat(QLUI.attention());               // sổ vay: chỉ khoản quá hạn / đến hạn
     var fu = futureExps().length;
     if (fu) out.push({ d: 0, h: '<button class="item" data-a="review">' + tile("info", "#A05A00") + '<div class="grow"><div class="t">' + fu + ' khoản cần rà soát</div><div class="s">Ngày trả chưa tới – không tính vào báo cáo</div></div><span class="chev">' + ico("chev", 18) + "</span></button>" });
     out.sort(function (a, b) { return a.d - b.d; });
@@ -1625,6 +1626,7 @@
       if (QG.isFuture(e)) { r.fut++; return; }
       r.spent += +e.amt; if (e.fx && e.fx.est) r.est += +e.amt;
     });
+    if (window.QL) { var lf = QL.flows(D, per); r.inc += lf.intIn; r.spent += lf.intOut; r.loanInt = lf.intIn; r.loanIntOut = lf.intOut; r.loanIn = lf.prinIn; r.loanOut = lf.prinOut; }   // lãi = thu/chi; gốc = chỉ là tiền vào/ra
     r.net = r.spent - r.refund; r.diff = r.inc - r.net;
     r.netEst = r.est - r.refEst; r.netConf = r.net - r.netEst;           // chi ròng tách: đã xác nhận / ước tính
     return r;
@@ -1636,7 +1638,7 @@
     var h = '<div class="card flow3' + (compact ? " compact" : "") + '">';
     h += '<div class="row between" style="width:100%"><span class="tiny muted" style="text-transform:uppercase;letter-spacing:.3px;font-weight:600">Dòng tiền ' + perLabel(per) + "</span>" +
       (per === runningMonth().m ? '<span class="badge b-gray">đến ' + runningMonth().upto + "</span>" : "") + "</div>";
-    var noInc = !(D.incs || []).some(function (x) { return x.kind === "income" && inPer(x.date, per); });
+    var noInc = !(D.incs || []).some(function (x) { return x.kind === "income" && inPer(x.date, per); }) && !(window.QL && QL.flows(D, per).intIn);
     h += '<div class="f3">' + [["inc", "Thực thu", r.inc, "pos"], ["net", "Chi ròng", r.net, ""], ["diff", "Chênh lệch thu–chi", r.diff, r.diff < 0 ? "neg" : "pos"]].map(function (x) {
       if (noInc && x[0] === "inc") return '<button data-a="newInc"><div class="k">Thực thu</div><div class="v none">Chưa ghi thu</div><div class="estl pri">+ Ghi thu</div></button>';
       if (noInc && x[0] === "diff") return '<button data-a="flowOpen" data-v="net" data-per="' + per + '"><div class="k">Chênh lệch thu–chi</div><div class="v none">—</div><div class="estl mut">cần ghi thu để tính</div></button>';
@@ -1654,7 +1656,7 @@
   }
   /** Tổng quan · Tháng này: số lớn = chi ròng; thanh so với thực thu; mỗi ô mở danh sách gốc */
   function monthHero(per) {
-    var r = flowOf(per, false), rm = runningMonth(), noInc = !(D.incs || []).some(function (x) { return x.kind === "income" && inPer(x.date, per); });
+    var r = flowOf(per, false), rm = runningMonth(), noInc = !(D.incs || []).some(function (x) { return x.kind === "income" && inPer(x.date, per); }) && !(window.QL && QL.flows(D, per).intIn);
     var pc = r.inc > 0 ? Math.round(r.net / r.inc * 100) : 0;
     var h = '<div class="mhero"><div class="row between"><span class="hlab">' + ico("wallet", 16) + "Chi ròng " + perLabel(per) + "</span>" + (per === rm.m ? '<span class="hchip">đến ' + rm.upto + "</span>" : "") + "</div>";
     h += '<button class="hbig plain" data-a="flowOpen" data-v="net" data-per="' + per + '">' + money(r.net) + "</button>";
@@ -1665,6 +1667,8 @@
     var notes = [];
     if (r.refund) notes.push("Chi ròng = chi đã trả " + QG.fmtShort(r.spent) + " − hoàn tiền " + QG.fmtShort(r.refund));
     if (r.other) notes.push("không tính " + QG.fmtShort(r.other) + " chuyển nội bộ / tiền vay");
+    if (r.loanInt || r.loanIntOut) notes.push("gồm lãi sổ vay: nhận " + QG.fmtShort(r.loanInt || 0) + ", trả " + QG.fmtShort(r.loanIntOut || 0));
+    if (r.loanIn || r.loanOut) notes.push("gốc vay / cho vay không tính thu – chi (vào " + QG.fmtShort(r.loanIn || 0) + ", ra " + QG.fmtShort(r.loanOut || 0) + ")");
     if (notes.length) h += '<div class="tiny muted" style="line-height:1.45;padding:0 4px">' + esc(notes.join(" · ")) + "</div>";
     if (r.fut) h += '<button class="mhint warnh plain" data-a="review" style="text-align:left;width:100%">' + r.fut + " khoản có ngày chưa tới – không tính vào số trên. Bấm để rà soát</button>";
     return h;
@@ -1910,10 +1914,11 @@
     }).join("") + '</div><button class="chip' + (yr ? " on" : "") + '" data-a="perT">' + (yr ? "Năm" : "Tháng") + '</button><button class="round" data-a="qT" aria-label="Tìm kiếm">' + ico("search", 18) + "</button></div>";
     if (S.qOn) h += '<input class="in" id="bq" data-q="1" value="' + esc(S.q || "") + '" placeholder="Tìm: tên loại, ghi chú, nguồn thu, số tiền…" autocomplete="off">';
     var q = S.qOn ? QG.norm(S.q || "").trim() : "", X = expFilter();
+    if (window.QLUI && !q && !X.fn) h += QLUI.entry();                   // lối vào Sổ vay & cho vay
     h += filterBar(X.f, X.sc, X.ea);
     if (X.fn && fl === "thu") h += '<div class="mhint warnh">Bộ lọc nhóm chi / tài sản / chuyến chỉ dành cho khoản chi – đang xem Thu nên không áp. <button class="link" data-a="eFiltClr">Bỏ lọc</button></div>';
     if (X.fn && fl === "all") h += '<div class="mhint warnh">Đang lọc khoản chi – khoản thu không có nhóm chi / tài sản nên đang ẩn. <button class="link" data-a="eFiltClr">Bỏ lọc</button></div>';
-    if (fl === "chi" && !yr) return h + tplBar(per) + expsBody(q);
+    if (fl === "chi" && !yr) return h + tplBar(per) + expsBody(q) + (window.QLUI && !q && !X.fn ? QLUI.chiHint(per) : "");
     if (fl !== "chi" && !q && !X.fn) h += tplBar(per) + flowCard(per);
     var match = function (txt) { return !q || QG.norm(txt).indexOf(q) >= 0; };
     var rows = [];
@@ -1925,6 +1930,7 @@
       if (!inPer(x.date, per) || hiddenByBig(x, true)) return;
       if (match([incTitle(x), x.note, x.src, String(x.amt), QG.fmt(x.amt)].join(" "))) rows.push({ d: x.date, ts: x.ts || 0, h: incItem(x, false), v: x.kind === "income" ? x.amt : 0, k: "thu" });
     });
+    if (window.QLUI && !X.fn) QLUI.bookRows(per, fl, match).forEach(function (r) { rows.push(r); });   // 1 lần nhận/trả = 1 dòng, nhãn Vay/cho vay
     rows.sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : b.ts - a.ts; });
     if (q || (X.fn && fl !== "thu")) {
       var sc0 = 0, si = 0; rows.forEach(function (r) { if (r.k === "chi") sc0 -= r.v; else si += r.v; });
@@ -3012,7 +3018,7 @@
   function fileInUse(n) {
     var used = false;
     // mọi nơi có tệp đính kèm – thiếu 1 nơi là dọn tệp sẽ xóa nhầm ảnh đang dùng
-    ["docs", "exps", "incs", "buys", "notes", "orders", "rcpts", "stockIns", "bizExps"].forEach(function (k) {
+    ["docs", "exps", "incs", "buys", "notes", "orders", "rcpts", "stockIns", "bizExps", "loans", "lpays"].forEach(function (k) {
       (D[k] || []).forEach(function (d) { (d.files || []).forEach(function (x) { if (x.file === n) used = true; }); });
     });
     D.assets.forEach(function (a) { if (a.photo === n) used = true; });
