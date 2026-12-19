@@ -22,7 +22,7 @@
   QLUI.entry = function () {
     var d = D(), t = QL.totals(d), late = d.loans.filter(function (L) { return QL.status(d, L).k === "late"; }).length;
     if (!d.loans.length) return '<button class="item lentry" data-a="loans">' + tile("loan", "#5856D6") + '<div class="grow"><div class="t">Sổ vay &amp; cho vay</div><div class="s">Ghi ai nợ mình, mình nợ ai – gốc, lãi, hạn trả</div></div><span class="chev">' + ico("chev", 18) + "</span></button>";
-    return '<button class="item lentry" data-a="loans">' + tile("loan", "#5856D6") + '<div class="grow"><div class="t">Sổ vay &amp; cho vay' + (late ? " · " + badge("red", late + " quá hạn") : "") + '</div><div class="s">Phải thu <b>' + money(t.out) + "</b> · Phải trả <b>" + money(t.in) + "</b></div></div>" + '<span class="chev">' + ico("chev", 18) + "</span></button>";
+    return '<button class="item lentry" data-a="loans">' + tile("loan", "#5856D6") + '<div class="grow"><div class="t ltop"><span>Sổ vay &amp; cho vay</span>' + (late ? badge("red", late + " quá hạn") : "") + '</div><div class="s lsum2"><span>Phải thu <b>' + money(t.out) + "</b></span><span>Phải trả <b>" + money(t.in) + "</b></span></div></div>" + '<span class="chev">' + ico("chev", 18) + "</span></button>";
   };
   /* ---------- Tổng quan: chỉ khoản đến hạn hôm nay hoặc quá hạn ---------- */
   QLUI.attention = function () {
@@ -57,7 +57,7 @@
     }).join("") + '</div><div class="tiny muted" style="padding:0 4px">Hai bên tính riêng – không cấn trừ, kể cả cùng một người.</div>';
     h += '<div class="srch"><input class="in" id="lq" data-lq="1" value="' + esc(S.lq || "") + '" placeholder="Tìm tên hoặc số điện thoại" autocomplete="off" aria-label="Tìm người"></div>';
     var mine = d.loans.filter(function (L) { return L.dir === dir; });
-    h += '<div class="chips">' + [["open", "Đang mở"], ["soon", "Sắp đến hạn"], ["late", "Quá hạn"], ["closed", "Đã tất toán"]].map(function (x) {
+    h += '<div class="chips scroll">' + [["open", "Đang mở"], ["soon", "Sắp đến hạn"], ["late", "Quá hạn"], ["closed", "Đã tất toán"]].map(function (x) {
       var n = mine.filter(function (L) { return QL.inFilter(d, L, x[0]); }).length;
       return '<button class="chip' + (fl === x[0] ? " on" : "") + '" data-a="lFilt" data-v="' + x[0] + '">' + x[1] + (n ? " " + n : "") + "</button>";
     }).join("") + "</div>";
@@ -130,7 +130,7 @@
       var hd = e.d !== day ? (day ? "</div>" : "") + '<div class="lday">' + (e.d === td() ? "Hôm nay · " : "") + dmy(e.d) + '</div><div class="list">' : ""; day = e.d;
       return hd + histRow(L, e);
     }).join("") + "</div></div>";
-    var foot = '<button class="btn ghost" data-a="loanMore">Khác…</button>';
+    var foot = '<button class="btn ghost bmore" data-a="loanMore" aria-label="Khác"><span class="bm-ic">•••</span><span class="bm-tx">Khác…</span></button>';
     if (!L.closed && !L.void) {
       if (pl > 0 || il > 0 || (L.rate === "yes" && il === null)) foot += '<button class="btn out" data-a="loanSettle">Tất toán</button>';
       if (pl > 0 || il > 0 || L.rate === "yes") foot += '<button class="btn grow" data-a="loanPay" data-v="' + L.id + '">' + K.pay + "</button>";

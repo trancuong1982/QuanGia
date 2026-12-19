@@ -82,10 +82,10 @@
     // lưới: T2 → CN
     var head = '<div class="calhd">' + [1, 2, 3, 4, 5, 6, 0].map(function (w) { return "<span>" + WD[w] + "</span>"; }).join("") + "</div>";
     var cell = function (day, inMonth) {
-      if (!inMonth) return '<div class="cc out"></div>';
+      if (!inMonth) return '<div class="cday out"></div>';
       var v = m[day] || { s: 0, i: 0 }, fut = day > t0;
       var lines = (both && v.i ? '<i class="pos">+' + short(v.i) + "</i>" : "") + (v.s ? '<i class="neg">−' + short(v.s) + "</i>" : "");
-      return '<button class="cc' + (day === sel ? " sel" : "") + (fut ? " fut" : "") + '" data-a="calDay" data-v="' + day + '" aria-label="' + dmy(day) + (v.s ? ", chi " + fmt(v.s) + " đồng" : "") + (both && v.i ? ", thu " + fmt(v.i) + " đồng" : "") + '"><span class="dn' + (day === t0 ? " today" : "") + '">' + (+day.slice(8)) + "</span>" + lines + "</button>";
+      return '<button class="cday' + (day === sel ? " sel" : "") + (fut ? " fut" : "") + '" data-a="calDay" data-v="' + day + '" aria-label="' + dmy(day) + (v.s ? ", chi " + fmt(v.s) + " đồng" : "") + (both && v.i ? ", thu " + fmt(v.i) + " đồng" : "") + '"><span class="dn' + (day === t0 ? " today" : "") + '">' + (+day.slice(8)) + "</span>" + lines + "</button>";
     };
     if (mode === "month") {
       var start = monday(from), g = "";

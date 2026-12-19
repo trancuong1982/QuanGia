@@ -1910,9 +1910,10 @@
     var hasInc = (D.incs || []).length > 0 || (D.incTpl || []).length > 0;
     var fl = S.flow || (hasInc ? "all" : "chi");
     var yr = S.per === "y", per = yr ? S.month.slice(0, 4) : S.month;
-    var h = '<div class="row" style="gap:8px"><div class="chips grow">' + [["all", "Tất cả"], ["thu", "Thu"], ["chi", "Chi"]].map(function (x) {
-      return '<button class="chip' + (fl === x[0] ? " on" : "") + '" data-a="flowF" data-v="' + x[0] + '">' + x[1] + "</button>";
-    }).join("") + '</div><button class="chip' + (yr ? " on" : "") + '" data-a="perT">' + (yr ? "Năm" : "Tháng") + '</button><button class="round" data-a="calOpen" aria-label="Lịch thu chi">' + ico("calendar", 18) + '</button><button class="round" data-a="qT" aria-label="Tìm kiếm">' + ico("search", 18) + "</button></div>";
+    // thanh công cụ: [Tất cả | Thu | Chi]  ·  Tháng/Năm · Lịch · Tìm  – một hàng; màn hẹp / chữ lớn thì nhóm nút xuống hàng riêng, canh phải
+    var h = '<div class="tbwrap"><div class="tbar"><div class="seg tflow">' + [["all", "Tất cả"], ["thu", "Thu"], ["chi", "Chi"]].map(function (x) {
+      return '<button class="' + (fl === x[0] ? "on" : "") + '" data-a="flowF" data-v="' + x[0] + '">' + x[1] + "</button>";
+    }).join("") + '</div><div class="ttools"><button class="tbtn' + (yr ? " on" : "") + '" data-a="perT" aria-label="Đổi xem theo tháng hoặc năm">' + (yr ? "Năm" : "Tháng") + '</button><button class="tbtn ic" data-a="calOpen" aria-label="Lịch thu chi">' + ico("calendar", 20) + '</button><button class="tbtn ic' + (S.qOn ? " on" : "") + '" data-a="qT" aria-label="Tìm kiếm">' + ico("search", 20) + "</button></div></div></div>";
     if (S.qOn) h += '<input class="in" id="bq" data-q="1" value="' + esc(S.q || "") + '" placeholder="Tìm: tên loại, ghi chú, nguồn thu, số tiền…" autocomplete="off">';
     var q = S.qOn ? QG.norm(S.q || "").trim() : "", X = expFilter();
     if (window.QLUI && !q && !X.fn) h += QLUI.entry();                   // lối vào Sổ vay & cho vay
@@ -2326,8 +2327,8 @@
     }
     // Mọi lịch nhắc: trạng thái là bộ lọc
     var lv = S.remList || "all";
-    h += '<div class="chips">' + [["all", "Đang bật", on.length], ["done", "Đã xong", fin.length], ["off", "Đã tắt", off.length]].map(function (x) {
-      return '<button class="chip' + (lv === x[0] ? " sel" : "") + '" data-a="remState" data-v="' + x[0] + '">' + x[1] + " (" + x[2] + ")</button>"; }).join("") + "</div>";
+    h += '<div class="seg">' + [["all", "Đang bật", on.length], ["done", "Đã xong", fin.length], ["off", "Đã tắt", off.length]].map(function (x) {
+      return '<button class="' + (lv === x[0] ? "on" : "") + '" data-a="remState" data-v="' + x[0] + '">' + x[1] + ' <span class="n">' + x[2] + "</span></button>"; }).join("") + "</div>";
     if (lv === "off") h += '<div class="tiny muted" style="padding:0 4px">Lịch đã tắt: app không nhắc nữa. Tắt lịch không có nghĩa là đã trả.</div>';
     if (lv === "done") h += '<div class="tiny muted" style="padding:0 4px">Việc nhắc một lần đã làm xong. Lịch lặp lại luôn ở “Đang bật” sau khi bấm Đã xong.</div>';
     var list = (lv === "done" ? fin : lv === "off" ? off : on).slice().sort(function (a, b) {

@@ -306,7 +306,7 @@
       if (sort === "late") return (y.late - x.late) || ((x.minDue || "9") < (y.minDue || "9") ? -1 : 1);
       return (y.owe - x.owe) || (y.late - x.late) || (norm(a.name) < norm(b.name) ? -1 : 1);
     });
-    h += '<div class="row between" style="padding:0 4px;gap:8px"><span class="tiny muted">' + rows.length + ' khách · <button class="link" data-a="cSort" style="font-size:inherit">Xếp: ' + SO[sort] + ' ▾</button></span><button class="btn sm tint" data-a="newCust">' + ico("plus", 16) + "Thêm khách</button></div>";
+    h += '<div class="row between" style="padding:0 4px;gap:8px"><span class="tiny muted" style="flex:1 1 auto;min-width:0">' + rows.length + ' khách · <button class="link" data-a="cSort" style="font-size:inherit">Xếp: ' + SO[sort] + ' ▾</button></span><button class="btn sm tint" data-a="newCust">' + ico("plus", 16) + "Thêm khách</button></div>";
     h += rows.length ? '<div class="list">' + rows.map(function (c) { return custCard(c, st[c.id]); }).join("") + "</div>" : '<div class="empty">Không có khách nào trong mục này</div>';
     var walk = ar.byCust[""] && (ar.byCust[""].owe || ar.byCust[""].refund) ? ar.byCust[""] : null;
     if (walk && (flt === "all" || flt === "owe")) h += '<div class="list"><button class="item" data-a="bizTab" data-v="orders">' + tile("member", "#8E8E93") + '<div class="grow"><div class="t">Khách lẻ chưa có hồ sơ</div><div class="s">Có đơn còn nợ – mở đơn để gắn vào hồ sơ khách</div></div><b class="amt">' + money(walk.owe) + "</b></button></div>";
@@ -355,7 +355,7 @@
   function ordersBody() {
     var d = ensure(), f = S.oFlt || "open", list = d.orders.filter(function (o) { var b = QB.bal(d, o); return f === "all" ? true : f === "open" ? b !== 0 : f === "files" ? (o.files || []).length : f === "walk" ? !o.cust : b === 0; });
     list.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : b.ts - a.ts; });
-    var h = '<div class="row" style="gap:6px;flex-wrap:wrap">' + [["open", "Còn nợ / cần hoàn"], ["done", "Đã xong"], ["walk", "Khách lẻ"], ["files", "Có chứng từ"], ["all", "Tất cả"]].map(function (x) { return '<button class="chip' + (f === x[0] ? " sel" : "") + '" data-a="oFlt" data-v="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>";
+    var h = '<div class="chips scroll">' + [["open", "Còn nợ / cần hoàn"], ["done", "Đã xong"], ["walk", "Khách lẻ"], ["files", "Có chứng từ"], ["all", "Tất cả"]].map(function (x) { return '<button class="chip' + (f === x[0] ? " sel" : "") + '" data-a="oFlt" data-v="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>";
     return h + (list.length ? '<div class="list">' + list.slice(0, 200).map(orderRow).join("") + "</div>" : '<div class="empty">Không có đơn</div>') + '<button class="dashed" data-a="newOrder">+ Ghi bán</button>';
   }
   A.oFlt = function (dd) { S.oFlt = dd.v; G.renderTab(); };
@@ -611,7 +611,7 @@
       var ss = d.stmts.filter(function (s2) { return s2.cust === c.id; }).sort(function (a, b) { return b.at - a.at; });
       if (ss.length) h += '<div class="cap">Bản đã xuất (ảnh chụp số liệu tại ngày chốt)</div><div class="list">' + ss.map(function (s2) { return '<button class="item" data-a="openStmt" data-v="' + s2.id + '">' + tile("doc", "#8E8E93") + '<div class="grow"><div class="t">' + esc(s2.code) + " · " + esc(s2.title) + '</div><div class="s">Chốt ' + new Date(s2.at).toLocaleString("vi-VN") + " · " + money(s2.total) + "</div></div></button>"; }).join("") + "</div>";
     }
-    return layer(c.name, c.code, h, '<button class="btn ghost" data-a="custMore">Khác…</button><button class="btn grow" data-a="editCust">Sửa hồ sơ</button>');
+    return layer(c.name, c.code, h, '<button class="btn ghost bmore" data-a="custMore" aria-label="Khác"><span class="bm-ic">•••</span><span class="bm-tx">Khác…</span></button><button class="btn grow" data-a="editCust">Sửa hồ sơ</button>');
   };
   /** Nhắc nợ: nếu khách còn tiền trả trước chưa cấn thì cho cấn trước, không đòi thêm */
   A.remind = function (dd) {
@@ -838,7 +838,7 @@
     tl.sort(function (x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : x.ts - y.ts; });
     h += '<div class="cap">Dòng thời gian</div><div class="list">' + tl.map(function (x) { return '<button class="item" ' + (x.a ? 'data-a="' + x.a + '" data-v="' + x.id + '"' : "") + '><div class="grow"><div class="t">' + esc(x.t) + '</div><div class="s">' + dmy(x.d) + "</div></div>" + (x.a ? '<span class="chev">' + ico("chev", 18) + "</span>" : "") + "</button>"; }).join("") + "</div>";
     h += '<div class="cap">Ảnh / chứng từ · ' + (o.files || []).length + '</div><div class="thumbs">' + (o.files || []).map(function (x, i) { return G.thumb(x, i, "oFileRm"); }).join("") + '<button class="thumb" data-a="oFileAdd" aria-label="Thêm ảnh hoặc PDF">' + ico("camera", 24) + "</button></div>";
-    var foot = '<button class="btn ghost" data-a="orderMore">Khác…</button><button class="btn ' + (b > 0 ? "out" : "grow") + '" data-a="orderEdit">' + ico("edit", 18) + " Sửa</button>" + (b > 0 ? '<button class="btn grow" data-a="newRcpt" data-cust="' + (o.cust || "") + '" data-order="' + o.id + '">Thu tiền</button>' : "");
+    var foot = '<button class="btn ghost bmore" data-a="orderMore" aria-label="Khác"><span class="bm-ic">•••</span><span class="bm-tx">Khác…</span></button><button class="btn ' + (b > 0 ? "out" : "grow") + '" data-a="orderEdit">' + ico("edit", 18) + " Sửa</button>" + (b > 0 ? '<button class="btn grow" data-a="newRcpt" data-cust="' + (o.cust || "") + '" data-order="' + o.id + '">Thu tiền</button>' : "");
     return layer(o.code, money(v) + " · " + (c ? c.name : "Khách lẻ"), h, foot);
   };
   A.recvRet = function (dd) {
