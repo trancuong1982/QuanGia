@@ -268,7 +268,35 @@
   }
 
   /** Phân tích câu nói. Trả {kind:'rem'|'exp'|'inc', ...} */
+  /* ---------- số đọc bằng chữ → chữ số (CHỈ khi đứng ngay trước đơn vị tiền; "năm nay" giữ nguyên) ---------- */
+  var NW = { "không": 0, "một": 1, "mốt": 1, "hai": 2, "ba": 3, "bốn": 4, "tư": 4, "năm": 5, "lăm": 5, "nhăm": 5, "sáu": 6, "bảy": 7, "bẩy": 7, "tám": 8, "chín": 9 };
+  var NWRE = new RegExp("((?:(?:không|một|mốt|hai|ba|bốn|tư|năm|lăm|nhăm|sáu|bảy|bẩy|tám|chín|mười|mươi|chục|trăm|linh|lẻ)\\s+)*(?:không|một|mốt|hai|ba|bốn|tư|năm|lăm|nhăm|sáu|bảy|bẩy|tám|chín|mười|mươi|chục|trăm))(?=\\s+(?:nghìn|ngàn|triệu|tỷ|tỉ|củ|k)(?![a-zà-ỹ]))", "gi");
+  function wordsNum(seq) {
+    var val = 0, last = null, afterTen = false, okAny = false;
+    seq.toLowerCase().split(/\s+/).forEach(function (w) {
+      if (w in NW) { if (afterTen) { val += NW[w]; afterTen = false; } else last = NW[w]; okAny = true; }
+      else if (w === "mười") { val += 10; afterTen = true; okAny = true; }
+      else if (w === "mươi" || w === "chục") { val += (last == null ? 1 : last) * 10; last = null; afterTen = true; okAny = true; }
+      else if (w === "trăm") { val += (last == null ? 1 : last) * 100; last = null; afterTen = false; okAny = true; }
+    });
+    if (last != null) val += last;
+    return okAny ? val : null;
+  }
+  function spellNums(t) {
+    return String(t).replace(NWRE, function (m) { var v = wordsNum(m); return v == null ? m : String(v); })
+      .replace(/(\d+)\s*trăm\s+(nghìn|ngàn)(?![a-zà-ỹ])/gi, function (m, a, u) { return (+a * 100) + " " + u; });
+  }
+  /** Câu nói → khoản. Số tiền đọc bằng chữ ("năm mươi nghìn") được hiểu như số; câu không có số tiền thì amt = null – KHÔNG đoán, không tự lưu, giữ nguyên chữ đã nghe */
   function parse(D, text, now) {
+    var r = parse0(D, text, now);
+    if (r && (r.kind === "exp" || r.kind === "inc") && r.amt == null) {
+      var sp = spellNums(text);
+      if (sp !== String(text)) { var r2 = parse0(D, sp, now); if (r2 && r2.amt != null) { r2.text = String(text).trim(); r2.heard = r2.text; return r2; } }
+    }
+    if (r) r.heard = String(text || "").trim();
+    return r;
+  }
+  function parse0(D, text, now) {
     var t = String(text || "").trim();
     var s = QG.norm(t);
     var asset = guessAsset(D, t);
@@ -321,6 +349,6 @@
     return o;
   }
 
-  root.QGVoice = { parse: parse, incomeOf: incomeOf, phrase: phrase, suggest: suggest, moneys: moneys, findDate: findDate, findTime: findTime, findKm: findKm, guessCat: guessCat };
+  root.QGVoice = { parse: parse, spellNums: spellNums, incomeOf: incomeOf, phrase: phrase, suggest: suggest, moneys: moneys, findDate: findDate, findTime: findTime, findKm: findKm, guessCat: guessCat };
   if (typeof module !== "undefined") module.exports = root.QGVoice;
 })(typeof window !== "undefined" ? window : globalThis);

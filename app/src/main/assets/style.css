@@ -751,3 +751,16 @@ body.dark .ledger2 .lr b.up{color:#FFB340}
 .layer .foot .btn{white-space:nowrap;min-width:0}
 .bmore .bm-ic{display:none;font-weight:800;letter-spacing:1px}
 @container (max-width: 300px){ .layer .foot .bmore{flex:0 0 52px;padding:0} .bmore .bm-tx{display:none} .bmore .bm-ic{display:inline} .layer .foot .btn{padding-left:8px;padding-right:8px} }
+/* 2.11 – khoản vay: 3 số cần biết ngay */
+.lkey{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,6.5em),1fr));gap:10px 12px}
+.lkey>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.lkey span{font-size:12.5px;color:var(--tx2)}
+.lkey b{font-size:17px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.lkey .muted b{color:var(--tx2);font-weight:600}
+.lkey .red b{color:var(--red)}
+.lchk.ok{color:var(--grn)}.lchk.bad{color:var(--red)}
+.tbtn svg+span{margin-left:5px}
+.c3 .c3r{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;cursor:pointer;width:100%}
+.c3 .c3r>span:first-child{flex:1;min-width:0}.c3 .c3r svg{color:var(--tx2);flex:none}
+.c3 .c3r.tot{border-top:1px solid var(--line);padding-top:5px;margin-top:2px;font-weight:700}
+.btn:disabled,.btn[disabled]{opacity:.45;pointer-events:none}

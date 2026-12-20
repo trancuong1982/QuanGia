@@ -7,7 +7,7 @@
   if (!G) return;
   var A = G.A, PAGES = G.PAGES, S = G.S, esc = G.esc, money = G.money, ico = G.ico, push = G.push, layer = G.layer, toast = G.toast;
   var D = function () { return G.D(); };
-  var fmt = QG.fmt, sg = function (s, v) { return (v ? s : "") + QG.fmt(v) + " đ"; }, dmy = QG.dmy, td = function () { return QG.ymd(new Date()); };
+  var fmt = QG.fmt, sg = function (s, v) { return (v < 0 ? "↺ giảm " : v ? s : "") + QG.fmt(Math.abs(v)) + " đ"; }, /* âm = điều chỉnh giảm, không đảo sang bên kia */ dmy = QG.dmy, td = function () { return QG.ymd(new Date()); };
   var WD = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"], WDF = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
 
   /** Số gọn trên lưới: 5k · 150k · 2,4tr · 1,2 tỷ (tổng và chi tiết luôn dùng số đầy đủ) */
@@ -19,6 +19,9 @@
     if (v < 999.5e6) return Math.round(v / 1e6) + "tr";                                  // 12tr · 124tr (ô hẹp; số đủ ở tổng / chi tiết)
     return String(Math.round(v / 1e8) / 10).replace(".", ",") + "tỷ";
   }
+  /** Lãi của khoản vay thuộc Thu hay Chi theo GIAO DỊCH GỐC (cho vay → lãi nhận = Thu; đi vay → lãi trả = Chi), không suy từ hướng tiền của bút toán hủy */
+  function lIsInc(t) { return t.loan.dir === "out"; }
+  function lSign(t) { return t.kind === "unpay" || t.kind === "unstart" ? -1 : 1; }
   function addD(s, n) { return QG.ymd(QG.addDays(QG.parseD(s), n)); }
   function monday(s) { var d = QG.parseD(s), w = (d.getDay() + 6) % 7; return addD(s, -w); }
 
@@ -35,8 +38,8 @@
     });
     if (window.QL) QL.txns(d, day).forEach(function (t) {
       r.loan.push(t);
-      var sign = t.kind === "unpay" || t.kind === "unstart" ? -1 : 1, it = t.voided ? 0 : sign * t.int;
-      if (t.io === "in") r.income += it; else r.spent += it;       // chỉ phần lãi
+      var it = t.voided ? 0 : lSign(t) * t.int;
+      if (lIsInc(t)) r.income += it; else r.spent += it;           // chỉ phần lãi; hủy lãi = điều chỉnh giảm đúng bên Thu / Chi của giao dịch gốc
     });
     return r;
   }
@@ -53,8 +56,8 @@
       Object.keys(ms).forEach(function (mm) {
         QL.txns(d, mm).forEach(function (t) {
           if (t.d < from || t.d > to || t.voided) return;
-          var v = (t.kind === "unpay" || t.kind === "unstart" ? -1 : 1) * t.int; if (!v) return;
-          if (t.io === "in") get(t.d).i += v; else get(t.d).s += v;
+          var v = lSign(t) * t.int; if (!v) return;
+          if (lIsInc(t)) get(t.d).i += v; else get(t.d).s += v;
         });
       });
     }
@@ -84,7 +87,8 @@
     var cell = function (day, inMonth) {
       if (!inMonth) return '<div class="cday out"></div>';
       var v = m[day] || { s: 0, i: 0 }, fut = day > t0;
-      var lines = (both && v.i ? '<i class="pos">+' + short(v.i) + "</i>" : "") + (v.s ? '<i class="neg">−' + short(v.s) + "</i>" : "");
+      // âm = chỉ có điều chỉnh giảm (vd. hủy lãi) → ký hiệu ↺, không đảo dấu sang bên kia
+      var lines = (both && v.i ? '<i class="pos">' + (v.i < 0 ? "↺" : "+") + short(v.i) + "</i>" : "") + (v.s ? '<i class="neg">' + (v.s < 0 ? "↺" : "−") + short(v.s) + "</i>" : "");
       return '<button class="cday' + (day === sel ? " sel" : "") + (fut ? " fut" : "") + '" data-a="calDay" data-v="' + day + '" aria-label="' + dmy(day) + (v.s ? ", chi " + fmt(v.s) + " đồng" : "") + (both && v.i ? ", thu " + fmt(v.i) + " đồng" : "") + '"><span class="dn' + (day === t0 ? " today" : "") + '">' + (+day.slice(8)) + "</span>" + lines + "</button>";
     };
     if (mode === "month") {
@@ -98,11 +102,11 @@
       h += '<div class="calg">' + head + '<div class="calgrid">' + w + "</div></div>";
       for (var j = 0; j < 7; j++) {
         var day = addD(from, j), x = dayTx(day), rows = dayRows(x, both, true);
-        if (rows) list += '<button class="cap calcap" data-a="calDay" data-v="' + day + '">' + WDF[QG.parseD(day).getDay()] + ", " + dmy(day) + (x.spent ? " · −" + fmt(x.spent) + " đ" : "") + (both && x.income ? " · +" + fmt(x.income) + " đ" : "") + "</button>" + rows;
+        if (rows) list += '<button class="cap calcap" data-a="calDay" data-v="' + day + '">' + WDF[QG.parseD(day).getDay()] + ", " + dmy(day) + (x.spent ? " · " + sg("−", x.spent) : "") + (both && x.income ? " · " + sg("+", x.income) : "") + "</button>" + rows;
       }
       h += list || '<div class="empty">Tuần này chưa có giao dịch' + (both ? "" : " chi") + ".</div>";
     }
-    h += '<div class="tiny muted" style="padding:0 4px;line-height:1.45">Theo ngày tiền thực trả / thực nhận (như Sổ Thu–Chi, chế độ Đã trả). Gốc vay / cho vay không tính – chỉ phần lãi. Không gồm sổ Kinh doanh.</div>';
+    h += '<div class="tiny muted" style="padding:0 4px;line-height:1.45">↺ = chỉ có điều chỉnh giảm trong ngày (vd. hủy lãi đã ghi). Theo ngày tiền thực trả / thực nhận (như Sổ Thu–Chi, chế độ Đã trả). Gốc vay / cho vay không tính – chỉ phần lãi. Không gồm sổ Kinh doanh.</div>';
     return layer("Lịch thu chi", "Sổ Gia đình", h);
   };
   /** Các dòng giao dịch của một ngày; dùng lại dòng sẵn có (chạm → xem / sửa qua luồng hiện có) */
@@ -110,14 +114,17 @@
     var h = "";
     var exp = x.exp.map(function (e) { return G.expItem(e, false); }).join(""), lI = x.loan.filter(function (t) { return t.int && !t.voided; });
     var loanLine = function (t) {
-      var L = t.loan, un = t.kind === "unpay" || t.kind === "unstart";
-      return '<button class="item" data-a="openLoan" data-v="' + L.id + '">' + G.tile("loan", "#5856D6") + '<div class="grow"><div class="t">' + (un ? "Hủy · " : "") + (t.io === "in" ? "Lãi nhận" : "Lãi trả") + " · " + esc(t.who) + '</div><div class="s">' + esc(L.code) + " · thực " + (t.io === "in" ? "nhận " : "trả ") + fmt(t.tot) + " = gốc " + fmt(t.prin) + " + lãi " + fmt(t.int) + '</div></div><b class="amt ' + (t.io === "in" ? "pos" : "") + '">' + (t.io === "in" ? "+" : "−") + fmt(t.int) + "</b></button>";
+      var L = t.loan, un = lSign(t) < 0, inc = lIsInc(t), p = t.pay;
+      var sub = un ? esc(L.code) + " · hủy lần " + (inc ? "nhận " : "trả ") + fmt(t.tot) + " ngày " + QG.dmy(p ? p.date : t.d) + (p && p.void && p.void.reason ? " – " + esc(p.void.reason) : "")
+        : esc(L.code) + " · thực " + (inc ? "nhận " : "trả ") + fmt(t.tot) + " = gốc " + fmt(t.prin) + " + lãi " + fmt(t.int);
+      var amt = un ? '<b class="amt">giảm ' + fmt(t.int) + "</b>" : '<b class="amt ' + (inc ? "pos" : "") + '">' + (inc ? "+" : "−") + fmt(t.int) + "</b>";
+      return '<button class="item" data-a="openLoan" data-v="' + L.id + '">' + G.tile("loan", "#5856D6") + '<div class="grow"><div class="t">' + (un ? "Điều chỉnh hủy lãi " + (inc ? "đã nhận" : "đã trả") : (inc ? "Lãi nhận" : "Lãi trả")) + " · " + esc(t.who) + '</div><div class="s">' + sub + "</div></div>" + amt + "</button>";
     };
-    var spentL = exp + lI.filter(function (t) { return t.io === "out"; }).map(loanLine).join("");
-    if (spentL) h += (compact ? "" : '<div class="cap">Chi · ' + money(x.spent) + "</div>") + '<div class="list">' + spentL + "</div>";
+    var spentL = exp + lI.filter(function (t) { return !lIsInc(t); }).map(loanLine).join("");
+    if (spentL) h += (compact ? "" : '<div class="cap">Chi · ' + sg("−", x.spent) + "</div>") + '<div class="list">' + spentL + "</div>";
     if (both) {
-      var incL = x.inc.map(function (i) { return G.incItem(i, false); }).join("") + lI.filter(function (t) { return t.io === "in"; }).map(loanLine).join("");
-      if (incL) h += (compact ? "" : '<div class="cap">Thu · ' + money(x.income) + "</div>") + '<div class="list">' + incL + "</div>";
+      var incL = x.inc.map(function (i) { return G.incItem(i, false); }).join("") + lI.filter(lIsInc).map(loanLine).join("");
+      if (incL) h += (compact ? "" : '<div class="cap">Thu · ' + sg("+", x.income) + "</div>") + '<div class="list">' + incL + "</div>";
     }
     if (!compact) {
       if (x.ref.length) h += '<div class="cap">Hoàn tiền · ' + money(x.refund) + '</div><div class="list">' + x.ref.map(function (i) { return G.incItem(i, false); }).join("") + "</div>";

@@ -11,10 +11,10 @@
   function today() { return QG.ymd(new Date()); }
   function monthStart() { return today().slice(0, 8) + "01"; }
   function r0(v) { return Math.round(+v || 0); }
-  function okDate(s) { return /^\d{4}-\d{2}-\d{2}$/.test(s || ""); }
+  function okDate(s) { return QG.validD(s); }
   function uid(p) { return QG.uid ? QG.uid(p) : p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
-  var DIR = { out: { t: "Tôi cho vay", pfx: "CV", pay: "Ghi nhận tiền", left: "Gốc còn phải thu", got: "Gốc đã thu", intGot: "Lãi đã thực nhận", intDue: "Lãi còn phải thu", start: "Giao tiền cho vay", who: "Người vay" },
-              in: { t: "Tôi đi vay", pfx: "DV", pay: "Ghi trả tiền", left: "Gốc còn phải trả", got: "Gốc đã trả", intGot: "Lãi đã thực trả", intDue: "Lãi còn phải trả", start: "Nhận tiền vay", who: "Người cho vay" } };
+  var DIR = { out: { t: "Tôi cho vay", pfx: "CV", pay: "Nhận tiền", left: "Gốc còn phải thu", got: "Gốc đã thu", intGot: "Lãi đã thực nhận", intDue: "Lãi còn phải thu", start: "Giao tiền cho vay", who: "Người vay" },
+              in: { t: "Tôi đi vay", pfx: "DV", pay: "Ghi trả", left: "Gốc còn phải trả", got: "Gốc đã trả", intGot: "Lãi đã thực trả", intDue: "Lãi còn phải trả", start: "Nhận tiền vay", who: "Người cho vay" } };
   QL.DIR = DIR;
 
   function ensure(D) {
@@ -41,12 +41,10 @@
   function isVoid(L) { return !!(L.void); }
 
   /** Trạng thái khoản: closed · void · intonly (hết gốc còn lãi) · late · soon · open · nodue */
-  function status(D, L) {
-    if (isVoid(L)) return { k: "void", t: "Đã hủy khoản" };
-    if (isClosed(L)) return { k: "closed", t: "Đã tất toán " + QG.dmy(L.closed.date) };
-    var pl = prinLeft(D, L), il = intLeft(D, L);
-    if (pl === 0 && il > 0) return { k: "intonly", t: "Hết gốc, còn lãi " + QG.fmt(il) + "đ" };
-    if (pl === 0) return { k: "zero", t: "Hết gốc – chờ tất toán" };
+  /** Trạng thái hạn – TÁCH khỏi số dư: còn phải thu/trả (gốc hoặc lãi đã xác nhận) + có hạn mới xếp late / soon */
+  function dueState(D, L) {
+    if (isVoid(L) || isClosed(L)) return { k: "none", t: "" };
+    if (prinLeft(D, L) <= 0 && !(intLeft(D, L) > 0)) return { k: "none", t: "" };
     if (!L.due) return { k: "nodue", t: "Chưa đặt hạn" };
     var dd = QG.daysBetween(QG.parseD(today()), QG.parseD(L.due));
     if (dd < 0) return { k: "late", t: "Quá hạn " + (-dd) + " ngày", d: dd };
@@ -54,13 +52,28 @@
     if (dd <= 7) return { k: "soon", t: "Còn " + dd + " ngày đến hạn", d: dd };
     return { k: "open", t: "Hạn " + QG.dmy(L.due), d: dd };
   }
-  /** Bộ lọc danh sách: open · soon · late · closed */
+  /** Câu số dư: "Còn phải thu 6.000.000đ gốc + 200.000đ lãi" / "Còn phải thu 200.000đ lãi" */
+  function leftText(D, L) {
+    var pl = prinLeft(D, L), il = intLeft(D, L) || 0, w = L.dir === "out" ? "thu" : "trả", parts = [];
+    if (pl > 0) parts.push(QG.fmt(pl) + "đ gốc"); if (il > 0) parts.push(QG.fmt(il) + "đ lãi");
+    return parts.length ? "Còn phải " + w + " " + parts.join(" + ") : "Không còn phải " + w;
+  }
+  /** Trạng thái khoản: k = closed · void · intonly (hết gốc còn lãi) · zero (đủ điều kiện đóng) · late · soon · open · nodue; due = trạng thái hạn riêng */
+  function status(D, L) {
+    if (isVoid(L)) return { k: "void", t: "Đã hủy khoản", due: { k: "none" } };
+    if (isClosed(L)) return { k: "closed", t: "Đã tất toán " + QG.dmy(L.closed.date), due: { k: "none" } };
+    var pl = prinLeft(D, L), il = intLeft(D, L), ds = dueState(D, L);
+    if (pl === 0 && il > 0) return { k: "intonly", t: "Hết gốc · " + leftText(D, L), due: ds };
+    if (pl === 0) return { k: "zero", t: "Hết gốc – có thể đóng khoản", due: ds };
+    return { k: ds.k, t: ds.t, d: ds.d, due: ds };
+  }
+  /** Bộ lọc danh sách: open · soon · late · closed – theo trạng thái hạn (khoản hết gốc còn lãi vẫn vào Quá hạn / Sắp đến hạn) */
   function inFilter(D, L, f) {
     var s = status(D, L);
     if (f === "closed") return s.k === "closed";
     if (s.k === "closed" || s.k === "void") return false;
-    if (f === "late") return s.k === "late";
-    if (f === "soon") return s.k === "soon";
+    if (f === "late") return s.due.k === "late";
+    if (f === "soon") return s.due.k === "soon";
     return true;
   }
 
@@ -76,9 +89,20 @@
       if (pp > r0(L.amt)) errs.push("Tại ngày " + QG.dmy(X) + " gốc đã " + (L.dir === "out" ? "thu" : "trả") + " " + QG.fmt(pp) + "đ – vượt gốc " + QG.fmt(L.amt) + "đ");
     });
     if (!errs.length && hasConfirmed(D, L)) {
+      // tại MỌI mốc: lãi đã xác nhận (sau miễn) không âm; tại mốc miễn lãi: không miễn quá phần còn phải thanh toán lúc đó
+      var keys = Object.keys(ms).sort();
+      keys.forEach(function (X) {
+        if (errs.length) return;
+        var icX = intConfirmed(D, L, X);
+        if (icX < 0) errs.push("Tại ngày " + QG.dmy(X) + " số lãi miễn / bỏ vượt số lãi đã xác nhận (lãi xác nhận sẽ thành " + QG.fmt(icX) + "đ) – miễn lãi phải sau ngày xác nhận lãi");
+      });
+      ints(D, L).forEach(function (x) {
+        if (errs.length || x.kind !== "waive" || !live(x)) return;
+        var icW = intConfirmed(D, L, x.date), ipW = intPaid(D, L, x.date);
+        if (ipW > icW) errs.push("Tại ngày " + QG.dmy(x.date) + " lãi đã thanh toán " + QG.fmt(ipW) + "đ – chỉ còn " + QG.fmt(Math.max(0, icW + r0(x.amt) - ipW)) + "đ để miễn");
+      });
       var ic = intConfirmed(D, L), ip = intPaid(D, L);
-      if (ic < 0) errs.push("Số lãi miễn / bỏ vượt số lãi đã xác nhận");
-      else if (ip > ic) errs.push("Lãi đã thanh toán " + QG.fmt(ip) + "đ vượt lãi đã xác nhận " + QG.fmt(ic) + "đ – điều chỉnh số lãi đã xác nhận trước");
+      if (!errs.length && ip > ic) errs.push("Lãi đã thanh toán " + QG.fmt(ip) + "đ vượt lãi đã xác nhận " + QG.fmt(ic) + "đ – điều chỉnh số lãi đã xác nhận trước");
     }
     return errs;
   }
@@ -115,7 +139,7 @@
       if (!pid && !name) errs.push("Nhập tên người");
       if (pid && !person(D, pid)) errs.push("Không tìm thấy người đã chọn");
       var amt = r0(o.amt); if (!(amt > 0)) errs.push(o.mode === "carry" ? "Nhập số gốc còn lại tại ngày chuyển sổ" : "Nhập số tiền gốc");
-      if (!okDate(o.date)) errs.push("Chọn ngày");
+      if (!okDate(o.date)) errs.push(o.date ? "Ngày không tồn tại (" + o.date + ")" : "Chọn ngày");
       else if (o.date > t) errs.push("Không ghi tiền với ngày chưa tới");
       if (o.due && (!okDate(o.due) || o.due < o.date)) errs.push("Hạn trả phải từ ngày " + (okDate(o.date) ? QG.dmy(o.date) : "giao tiền") + " trở đi");
       if (errs.length) return { ok: false, errs: errs };
@@ -140,7 +164,7 @@
       var errs = [], t = today(), prin = r0(x.prin), it = r0(x.int), tot = r0(x.tot);
       if (isVoid(L)) errs.push("Khoản đã hủy");
       if (isClosed(L)) errs.push("Khoản đã tất toán");
-      if (!okDate(x.date)) errs.push("Chọn ngày");
+      if (!okDate(x.date)) errs.push(x.date ? "Ngày không tồn tại (" + x.date + ")" : "Chọn ngày");
       else if (x.date > t) errs.push("Không ghi tiền với ngày chưa tới");
       else if (x.date < L.date) errs.push("Ngày phải từ " + QG.dmy(L.date) + " (ngày " + (L.mode === "carry" ? "chuyển sổ" : "giao tiền") + ") trở đi");
       if (prin < 0 || it < 0) errs.push("Gốc và lãi không được âm");
@@ -182,7 +206,13 @@
       if (L.rate !== "yes") return { ok: false, errs: ["Khoản này ghi Không lãi – đổi sang Có lãi trước"] };
       if (!(amt > 0)) return { ok: false, errs: ["Nhập số lãi"] };
       if (!okDate(x.date) || x.date > t || x.date < L.date) return { ok: false, errs: ["Ngày phải từ " + QG.dmy(L.date) + " đến hôm nay"] };
-      if (kind === "waive") { if (!String(x.note || "").trim()) return { ok: false, errs: ["Nhập lý do miễn / bỏ lãi"] }; var il = intLeft(D, L); if (il === null || amt > il) return { ok: false, errs: ["Chỉ miễn được tối đa phần lãi còn phải thanh toán " + QG.fmt(il || 0) + "đ"] }; }
+      if (kind === "waive") {
+        if (!String(x.note || "").trim()) return { ok: false, errs: ["Nhập lý do miễn / bỏ lãi"] };
+        var il = intLeft(D, L), ilX = hasConfirmed(D, L) ? Math.max(0, intConfirmed(D, L, x.date) - intPaid(D, L, x.date)) : null;
+        if (il === null) return { ok: false, errs: ["Chưa xác nhận lãi nào – không có gì để miễn"] };
+        if (!ilX) return { ok: false, errs: ["Ngày " + QG.dmy(x.date) + " chưa có lãi đã xác nhận còn phải thanh toán – miễn lãi phải từ sau ngày xác nhận lãi"] };
+        if (amt > Math.min(il, ilX)) return { ok: false, errs: ["Chỉ miễn được tối đa " + QG.fmt(Math.min(il, ilX)) + "đ (phần lãi còn phải thanh toán tại ngày " + QG.dmy(x.date) + ")"] };
+      }
       D.lints.push({ id: uid("li"), loan: L.id, kind: kind, date: x.date, amt: amt, note: String(x.note || "").trim(), ts: Date.now(), idem: x.idem || "" });
       var bad = check(D, L); if (bad.length) return { ok: false, errs: bad };
       log(L, kind, (kind === "waive" ? "Miễn / bỏ lãi " : "Xác nhận lãi phải " + (L.dir === "out" ? "thu " : "trả ")) + QG.fmt(amt) + "đ" + (x.note ? " – " + x.note : ""));
@@ -203,6 +233,38 @@
       return { ok: true };
     });
   }
+  /** Ngày sớm nhất được đóng: sau mọi giao dịch còn hiệu lực (gốc về 0 từ ngày đó) */
+  function closeFloor(D, L) {
+    var m = L.date;
+    pays(D, L).forEach(function (p) { if (live(p) && p.date > m) m = p.date; if (p.void && p.void.eff > m) m = p.void.eff; });
+    ints(D, L).forEach(function (x) { if (live(x) && x.date > m) m = x.date; });
+    return m;
+  }
+  /** Đủ điều kiện đóng khoản (không ghi thêm tiền) tại ngày date? */
+  function canClose(D, L, date, noInt) {
+    date = date || today();
+    var w = L.dir === "out" ? "thu" : "trả", errs = [];
+    if (isVoid(L) || isClosed(L)) return { ok: false, errs: ["Khoản đã " + (isVoid(L) ? "hủy" : "đóng")] };
+    if (!okDate(date)) return { ok: false, errs: ["Ngày đóng không tồn tại"] };
+    if (date > today()) errs.push("Ngày đóng chưa tới – chỉ đóng từ hôm nay trở về trước");
+    var fl = closeFloor(D, L);
+    if (date < fl) errs.push("Ngày đóng phải từ " + QG.dmy(fl) + " (sau lần giao dịch cuối) trở đi");
+    var pl = prinLeft(D, L, date);
+    if (pl > 0) errs.push("Tại ngày " + QG.dmy(date) + " còn " + QG.fmt(pl) + "đ gốc phải " + w + " – ghi " + (L.dir === "out" ? "Nhận tiền" : "Ghi trả") + " trước");
+    if (hasConfirmed(D, L)) { var il = Math.max(0, intConfirmed(D, L, date) - intPaid(D, L, date)); if (il > 0) errs.push("Còn " + QG.fmt(il) + "đ lãi đã xác nhận – " + w + " nốt hoặc Miễn lãi trước khi đóng"); }
+    else if (L.rate === "yes" && !noInt) errs.push("Lãi chưa xác nhận – xác nhận rõ “Không còn lãi phải " + w + "” để đóng");
+    return errs.length ? { ok: false, errs: errs, floor: fl } : { ok: true, floor: fl };
+  }
+  /** Đóng khoản (KHÔNG ghi thêm tiền): không phát sinh dòng tiền nào */
+  function close(D, L, x) {
+    ensure(D); x = x || {};
+    return atomic(D, function () {
+      var c = canClose(D, L, x.date || today(), x.noInt); if (!c.ok) return c;
+      L.closed = { date: x.date || today(), ts: Date.now(), noInt: !!x.noInt && !hasConfirmed(D, L) && L.rate === "yes" };
+      log(L, "close", "Đóng khoản ngày " + QG.dmy(L.closed.date) + " (không ghi thêm tiền)" + (L.closed.noInt ? " · xác nhận không còn lãi" : ""));
+      return { ok: true };
+    });
+  }
   /** Tất toán: ghi phần còn lại (nếu có) rồi đóng khoản, cùng thành công hoặc cùng hủy.
    *  x: date, prin, int, noInt (xác nhận không còn lãi khi lãi chưa xác định), note, files, idem */
   function settle(D, L, x) {
@@ -216,6 +278,7 @@
       var il = intLeft(D, L);
       if (il !== null && il > 0) return { ok: false, errs: ["Còn " + QG.fmt(il) + "đ lãi đã xác nhận chưa thanh toán – ghi thêm lãi hoặc miễn / bỏ lãi trước"] };
       if (il === null && L.rate === "yes" && !x.noInt) return { ok: false, errs: ["Lãi chưa xác định – xác nhận “Không còn lãi phải " + (L.dir === "out" ? "thu" : "trả") + "” để đóng khoản"] };
+      var cc = canClose(D, L, x.date || today(), x.noInt); if (!cc.ok) return cc;      // kiểm ngày đóng & số dư TẠI ngày đó
       L.closed = { date: x.date || today(), ts: Date.now() };
       log(L, "close", "Tất toán ngày " + QG.dmy(L.closed.date) + (il === null && L.rate === "yes" ? " · xác nhận không còn lãi" : ""));
       return { ok: true };
@@ -305,10 +368,23 @@
       if (isVoid(L) || isClosed(L) || !L.due) return;
       if (prinLeft(D, L) <= 0 && !(intLeft(D, L) > 0)) return;
       var pn = (person(D, L.person) || {}).name || "", due = QG.parseD(L.due), what = L.dir === "out" ? "thu" : "trả";
-      var txt = (L.dir === "out" ? "Còn phải thu " : "Còn phải trả ") + QG.fmt(prinLeft(D, L)) + "đ gốc · " + L.code;
+      var txt = leftText(D, L) + " · " + L.code;
       (L.before || [3]).forEach(function (b) { if (b > 0) push(L.id + "_lb" + b, addDays(due, -b), null, "Còn " + b + " ngày đến hạn " + what + ": " + pn, txt, "", false); });
       push(L.id + "_ld", due, null, "Hôm nay đến hạn " + what + ": " + pn, txt, "", true);
     });
+  }
+  /** Dữ liệu cũ có ngày không tồn tại / mâu thuẫn → "Cần rà soát" (không tự dời ngày) */
+  function dateIssues(D) {
+    ensure(D); var out = [];
+    D.loans.forEach(function (L) {
+      var c = L.code, add = function (t) { out.push({ kind: "loan", id: L.id, code: c, text: c + ": " + t }); };
+      if (!okDate(L.date)) add("ngày giao / nhận tiền không tồn tại (" + L.date + ")");
+      if (L.due && !okDate(L.due)) add("hạn trả không tồn tại (" + L.due + ")");
+      if (L.closed && !okDate(L.closed.date)) add("ngày đóng không tồn tại (" + L.closed.date + ")");
+      pays(D, L).forEach(function (p) { if (!okDate(p.date)) add("lần " + (L.dir === "out" ? "nhận" : "trả") + " " + QG.fmt(p.tot) + "đ có ngày không tồn tại (" + p.date + ")"); else if (p.date < L.date) add("lần trả ngày " + QG.dmy(p.date) + " trước ngày giao tiền"); if (p.void && !okDate(p.void.eff)) add("lần hủy có ngày hiệu lực không tồn tại"); });
+      ints(D, L).forEach(function (x) { if (!okDate(x.date)) add((x.kind === "waive" ? "miễn lãi" : "xác nhận lãi") + " có ngày không tồn tại (" + x.date + ")"); });
+    });
+    return out;
   }
   /** Lịch sử khoản theo ngày (mới nhất trên) */
   function history(D, L) {
@@ -321,7 +397,7 @@
   }
 
   QL.ensure = ensure; QL.live = live; QL.pays = pays; QL.ints = ints; QL.prinPaid = prinPaid; QL.intPaid = intPaid; QL.prinLeft = prinLeft;
-  QL.intConfirmed = intConfirmed; QL.hasConfirmed = hasConfirmed; QL.intLeft = intLeft; QL.status = status; QL.inFilter = inFilter; QL.check = check;
+  QL.intConfirmed = intConfirmed; QL.hasConfirmed = hasConfirmed; QL.intLeft = intLeft; QL.status = status; QL.dueState = dueState; QL.leftText = leftText; QL.canClose = canClose; QL.close = close; QL.closeFloor = closeFloor; QL.inFilter = inFilter; QL.check = check;
   QL.addLoan = addLoan; QL.addPay = addPay; QL.voidPay = voidPay; QL.addInt = addInt; QL.setRate = setRate; QL.setDue = setDue; QL.settle = settle; QL.removeLoan = removeLoan;
-  QL.flows = flows; QL.txns = txns; QL.totals = totals; QL.dueItems = dueItems; QL.notes = notes; QL.history = history; QL.person = person; QL.monthStart = monthStart;
+  QL.dateIssues = dateIssues; QL.flows = flows; QL.txns = txns; QL.totals = totals; QL.dueItems = dueItems; QL.notes = notes; QL.history = history; QL.person = person; QL.monthStart = monthStart;
 })();

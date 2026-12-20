@@ -54,6 +54,8 @@
   function ym(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1); }
   function parseD(s) { var p = String(s || "").split("-"); return new Date(+p[0], (+p[1] || 1) - 1, +p[2] || 1); }
   function today() { var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+  /** Ngày có thật (YYYY-MM-DD): loại 31/11, 30/02, 29/02 năm không nhuận – kiểm ở lớp lưu, không chỉ ở ô nhập */
+  function validD(s) { if (!/^\d{4}-\d{2}-\d{2}$/.test(s || "")) return false; var d = parseD(s); return ymd(d) === s && +s.slice(0, 4) >= 1900; }
   function addDays(d, n) { var x = new Date(d.getTime()); x.setDate(x.getDate() + n); return x; }
   function addMonths(d, n) {
     var day = d.getDate(), x = new Date(d.getFullYear(), d.getMonth() + n, 1);
@@ -443,7 +445,7 @@
 
   root.QG = {
     GROUPS: GROUPS, DOC_KINDS: DOC_KINDS, TYPES: TYPES, REP: REP, MAX_MONTHS: MAX_MONTHS, checkPeriod: checkPeriod,
-    uid: uid, emptyData: emptyData, pad: pad, ymd: ymd, ym: ym, parseD: parseD, today: today, addDays: addDays, addMonths: addMonths,
+    uid: uid, emptyData: emptyData, pad: pad, ymd: ymd, ym: ym, parseD: parseD, validD: validD, today: today, addDays: addDays, addMonths: addMonths,
     daysBetween: daysBetween, ymAdd: ymAdd, ymDiff: ymDiff, dmy: dmy, dm: dm, myLabel: myLabel,
     fmt: fmt, fmtShort: fmtShort, num1: num1, byId: byId, group: group, catOf: catOf, assetName: assetName,
     shares: shares, monthsOf: monthsOf, amtIn: amtIn, isFuture: isFuture, monthTotal: monthTotal, ownerOf: ownerOf,

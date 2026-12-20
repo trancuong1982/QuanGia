@@ -15,12 +15,16 @@
   function idem() { return "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
   function loan(id) { return QG.byId(D().loans, id); }
   function pname(L) { var p = QL.person(D(), L.person); return p ? p.name : "?"; }
-  function stBadge(s) { return badge({ late: "red", soon: "amber", intonly: "amber", zero: "amber", closed: "green", void: "gray", nodue: "gray", open: "gray" }[s.k] || "gray", s.t); }
+  function stBadge(s) {
+    var b = badge({ late: "red", soon: "amber", intonly: "amber", zero: "green", closed: "green", void: "gray", nodue: "gray", open: "gray" }[s.k] || "gray", s.t);
+    if ((s.k === "intonly") && s.due && (s.due.k === "late" || s.due.k === "soon")) b += " " + badge(s.due.k === "late" ? "red" : "amber", s.due.t);   // số dư và hạn là 2 trạng thái riêng
+    return b;
+  }
   function ioTxt(L) { return L.dir === "out" ? "thu" : "trả"; }
 
   /* ---------- lối vào ở Thu–Chi ---------- */
   QLUI.entry = function () {
-    var d = D(), t = QL.totals(d), late = d.loans.filter(function (L) { return QL.status(d, L).k === "late"; }).length;
+    var d = D(), t = QL.totals(d), late = d.loans.filter(function (L) { return QL.status(d, L).due.k === "late"; }).length;
     if (!d.loans.length) return '<button class="item lentry" data-a="loans">' + tile("loan", "#5856D6") + '<div class="grow"><div class="t">Sổ vay &amp; cho vay</div><div class="s">Ghi ai nợ mình, mình nợ ai – gốc, lãi, hạn trả</div></div><span class="chev">' + ico("chev", 18) + "</span></button>";
     return '<button class="item lentry" data-a="loans">' + tile("loan", "#5856D6") + '<div class="grow"><div class="t ltop"><span>Sổ vay &amp; cho vay</span>' + (late ? badge("red", late + " quá hạn") : "") + '</div><div class="s lsum2"><span>Phải thu <b>' + money(t.out) + "</b></span><span>Phải trả <b>" + money(t.in) + "</b></span></div></div>" + '<span class="chev">' + ico("chev", 18) + "</span></button>";
   };
@@ -28,19 +32,21 @@
   QLUI.attention = function () {
     return QL.dueItems(D(), 0).map(function (x) {
       var L = x.L, late = x.d < 0;
-      return { d: x.d, h: '<div class="item pay"><button class="grow plain" data-a="openLoan" data-v="' + L.id + '">' + tile("loan", "#5856D6") + '<div class="grow"><div class="t">' + esc(pname(L)) + " · " + (L.dir === "out" ? "đến hạn thu" : "đến hạn trả") + '</div><div class="s"><span class="lv-' + (late ? "red" : "amber") + '">' + (late ? "Quá hạn " + (-x.d) + " ngày" : "Đến hạn hôm nay") + "</span> · còn " + money(x.left) + " gốc" + (x.il ? " + " + money(x.il) + " lãi" : "") + " · " + esc(L.code) + "</div></div></button>" +
+      return { d: x.d, h: '<div class="item pay"><button class="grow plain" data-a="openLoan" data-v="' + L.id + '">' + tile("loan", "#5856D6") + '<div class="grow"><div class="t">' + esc(pname(L)) + " · " + (L.dir === "out" ? "đến hạn thu" : "đến hạn trả") + '</div><div class="s"><span class="lv-' + (late ? "red" : "amber") + '">' + (late ? "Quá hạn " + (-x.d) + " ngày" : "Đến hạn hôm nay") + "</span> · " + esc(QL.leftText(D(), L).replace(/^Còn phải (thu|trả) /, "còn ")) + " · " + esc(L.code) + "</div></div></button>" +
         '<button class="btn sm" data-a="loanPay" data-v="' + L.id + '">' + (L.dir === "out" ? "Ghi nhận" : "Ghi trả") + "</button></div>" };
     });
   };
   /* ---------- Sổ Thu–Chi: mỗi lần nhận / trả là 1 dòng, nhãn Vay/cho vay; chỉ phần lãi tính thu / chi ---------- */
   QLUI.bookRows = function (per, fl, match) {
-    return QL.txns(D(), per).filter(function (x) { return fl === "all" || (fl === "thu" ? x.io === "in" : x.io === "out"); }).map(function (x) {
+    // nhóm Thu / Chi theo GIAO DỊCH GỐC: lần nhận/trả của khoản cho vay thuộc Thu (lãi nhận), của khoản đi vay thuộc Chi (lãi trả) – kể cả bút toán hủy
+    var cat = function (x) { return x.kind === "pay" || x.kind === "unpay" ? (x.loan.dir === "out" ? "thu" : "chi") : (x.io === "in" ? "thu" : "chi"); };
+    return QL.txns(D(), per).filter(function (x) { return fl === "all" || cat(x) === fl; }).map(function (x) {
       var L = x.loan, un = x.kind === "unpay" || x.kind === "unstart";
       var title = (un ? "Hủy · " : "") + (x.kind === "start" || x.kind === "unstart" ? (L.dir === "out" ? "Cho vay" : "Nhận tiền vay") : (L.dir === "out" ? "Thu nợ" : "Trả nợ")) + " · " + x.who;
       var sub = L.code + " · gốc " + fmt(x.prin) + (x.int ? " + lãi " + fmt(x.int) : "") + (x.voided ? " · đã hủy" : "");
       var h = '<button class="item" data-a="openLoan" data-v="' + L.id + '">' + tile("loan", "#5856D6") + '<div class="grow"><div class="t">' + esc(title) + ' <span class="badge b-gray">Vay/cho vay</span></div><div class="s">' + esc(sub) + "</div></div>" +
         '<b class="amt ' + (x.io === "in" ? "pos" : "") + (x.voided ? " strike" : "") + '">' + (x.io === "in" ? "+" : "−") + fmt(x.tot) + "</b></button>";
-      return match([title, sub, String(x.tot), fmt(x.tot)].join(" ")) ? { d: x.d, ts: x.ts || 0, h: h, v: x.voided ? 0 : (x.io === "in" ? 1 : -1) * (un ? -1 : 1) * x.int, k: x.io === "in" ? "thu" : "chi" } : null;
+      return match([title, sub, String(x.tot), fmt(x.tot)].join(" ")) ? { d: x.d, ts: x.ts || 0, h: h, v: x.voided ? 0 : (cat(x) === "thu" ? 1 : -1) * (un ? -1 : 1) * x.int, k: cat(x) } : null;
     }).filter(Boolean);
   };
   QLUI.chiHint = function (per) {
@@ -117,10 +123,12 @@
     var d = D(), L = loan(p.id); if (!L) return layer("Không tìm thấy khoản", "", '<div class="empty">Khoản đã bị xóa.</div>');
     var s = QL.status(d, L), K = DIR[L.dir], pl = QL.prinLeft(d, L), pp = QL.prinPaid(d, L), ip = QL.intPaid(d, L), il = QL.intLeft(d, L);
     var h = '<div class="row" style="gap:6px;flex-wrap:wrap">' + stBadge(s) + badge("gray", K.t) + (L.mode === "carry" ? badge("gray", "Số dư chuyển sổ") : "") + "</div>";
-    h += '<div class="lbig"><span>' + K.left + "</span><b>" + money(pl) + "</b></div>";
-    var cell = function (k, v) { return "<div><span>" + k + "</span><b>" + v + "</b></div>"; };
+    // 3 số cần biết ngay: Gốc còn lại · Lãi còn lại (hoặc Chưa xác nhận / Không lãi) · Hạn trả
+    var ds = s.due || {}, cell = function (k, v, cls) { return "<div" + (cls ? ' class="' + cls + '"' : "") + "><span>" + k + "</span><b>" + v + "</b></div>"; };
+    h += '<div class="card lkey">' + cell("Gốc còn lại", money(pl)) + cell("Lãi còn lại", L.rate !== "yes" ? "Không lãi" : il === null ? "Chưa xác nhận" : money(il), L.rate === "yes" && il === null ? "muted" : "") +
+      cell("Hạn trả", L.closed || L.void ? "—" : L.due ? dmy(L.due) + (ds.k === "late" ? " · quá hạn" : "") : "Chưa đặt", ds.k === "late" ? "red" : "") + "</div>";
     h += '<div class="card lgrid">' + cell(L.mode === "carry" ? "Gốc khi chuyển sổ" : "Gốc ban đầu", money(L.amt)) + cell(K.got, money(pp)) + cell(K.intGot, money(ip)) +
-      cell(K.intDue, L.rate !== "yes" ? "Không lãi" : il === null ? "Chưa nhập lãi" : money(il)) + cell("Hạn tiếp theo", L.due ? dmy(L.due) : "Chưa đặt hạn") + cell("Nhắc", L.due ? ((L.before || []).filter(function (b) { return b > 0; }).map(function (b) { return b + " ngày"; }).join(", ") || "đúng ngày") + " trước" : "—") + "</div>";
+      cell("Nhắc", L.due && !L.closed ? ((L.before || []).filter(function (b) { return b > 0; }).map(function (b) { return b + " ngày"; }).join(", ") || "đúng ngày") + " trước" : "—") + "</div>";
     if (L.rate === "yes" && il === null) h += '<div class="tiny muted" style="padding:0 4px">“Chưa nhập lãi” khác “lãi 0đ”: app không tự tính lãi. Ghi lãi đã thỏa thuận ở Khác… → Ghi lãi phải ' + ioTxt(L) + ", hoặc ghi phần lãi ngay trong từng lần " + ioTxt(L) + ".</div>";
     h += '<button class="item" data-a="lPerson" data-v="' + L.person + '">' + tile("member", "#0A84FF") + '<div class="grow"><div class="t">' + esc(pname(L)) + '</div><div class="s">' + K.who + " · xem mọi khoản của người này</div></div>" + '<span class="chev">' + ico("chev", 18) + "</span></button>";
     if (L.note || (L.files || []).length) h += '<div class="card">' + (L.note ? '<div class="small">' + esc(L.note) + "</div>" : "") + ((L.files || []).length ? '<div class="thumbs">' + L.files.map(function (f) { return G.thumb(f).replace(/<button class="x"[^>]*>×<\/button>/, ""); }).join("") + "</div>" : "") + "</div>";
@@ -132,8 +140,12 @@
     }).join("") + "</div></div>";
     var foot = '<button class="btn ghost bmore" data-a="loanMore" aria-label="Khác"><span class="bm-ic">•••</span><span class="bm-tx">Khác…</span></button>';
     if (!L.closed && !L.void) {
-      if (pl > 0 || il > 0 || (L.rate === "yes" && il === null)) foot += '<button class="btn out" data-a="loanSettle">Tất toán</button>';
-      if (pl > 0 || il > 0 || L.rate === "yes") foot += '<button class="btn grow" data-a="loanPay" data-v="' + L.id + '">' + K.pay + "</button>";
+      // chỉ MỘT hành động nổi bật: còn tiền → Nhận tiền / Ghi trả; hết gốc & không còn lãi → Đóng khoản (không ghi thêm tiền)
+      if (pl > 0) foot += '<button class="btn out" data-a="loanSettle">Tất toán</button><button class="btn grow" data-a="loanPay" data-v="' + L.id + '">' + K.pay + "</button>";
+      else if (il > 0) {
+        h += '<div class="mhint">Hết gốc, còn ' + money(il) + " lãi đã xác nhận: " + ioTxt(L) + " nốt bằng nút bên dưới, hoặc miễn lãi ở Khác… → Miễn / bỏ lãi, rồi đóng khoản.</div>";
+        foot += '<button class="btn grow" data-a="loanSettle">' + (L.dir === "out" ? "Thu" : "Trả") + " nốt lãi &amp; đóng</button>";
+      } else foot += '<button class="btn grow" data-a="loanClose">Đóng khoản (không ghi thêm tiền)</button>';
     }
     return layer(L.code, K.t + " · " + pname(L), h, foot);
   };
@@ -213,6 +225,32 @@
   }
 
   /* ================= Ghi nhận / ghi trả từng lần + Tất toán ================= */
+  /* ---------- nháp (Back / đổi tab / đóng form): nhãn & kiểm khoản còn không ---------- */
+  QLUI.draftLabel = function (name, p) {
+    var f = p.f || {}, L = p.id ? loan(p.id) : null;
+    if (name === "lpay") return (L ? L.code + " · " + pname(L) + " · " : "") + (f.tot ? QG.fmt(f.tot) + "đ" : "chưa có số tiền");
+    return (f.dir === "in" ? "Tôi đi vay" : "Tôi cho vay") + " · " + (f.name || (f.person && QL.person(D(), f.person) || {}).name || "chưa có tên") + " · " + (f.amt ? QG.fmt(f.amt) + "đ" : "chưa có số tiền");
+  };
+  QLUI.draftGone = function (name, p) { if (name !== "lpay") return false; var L = loan(p.id); return !L || !!L.closed || !!L.void; };
+  /* ---------- Đóng khoản (không ghi thêm tiền): kiểm ngày & số dư TẠI ngày đóng ---------- */
+  A.loanClose = function () { var L = loan(top().p.id); if (!L) return; var fl = QL.closeFloor(D(), L); push("loanClose", { id: L.id, f: { date: td() < fl ? fl : td(), noInt: false } }); };
+  PAGES.loanClose = function (p) {
+    var d = D(), L = loan(p.id), f = p.f; if (!L) return layer("Không tìm thấy", "", "");
+    var c = QL.canClose(d, L, f.date, f.noInt), needNoInt = L.rate === "yes" && QL.intLeft(d, L) === null, fl = QL.closeFloor(d, L);
+    var h = '<div class="info">Đóng khoản chỉ ghi trạng thái – không phát sinh tiền vào / ra. Gốc ' + money(QL.prinLeft(d, L)) + " · lãi " + (L.rate !== "yes" ? "không lãi" : QL.intLeft(d, L) === null ? "chưa xác nhận" : money(QL.intLeft(d, L))) + ".</div>";
+    h += '<div class="f"><label class="lab" for="cdate">Ngày đóng (từ ' + dmy(fl) + " đến hôm nay)</label><input class=\"in\" type=\"date\" id=\"cdate\" data-f=\"date\" data-r=\"1\" min=\"" + fl + "\" max=\"" + td() + "\" value=\"" + f.date + "\"></div>";
+    if (needNoInt) h += '<button class="item" data-a="fset" data-k="noInt" data-v="' + (f.noInt ? "" : "1") + '"><span class="cbox' + (f.noInt ? " on" : "") + '">' + (f.noInt ? ico("check", 14) : "") + '</span><div class="grow"><div class="t">Xác nhận không còn lãi phải ' + ioTxt(L) + '</div><div class="s">Khoản ghi Có lãi nhưng chưa xác nhận số lãi – “chưa nhập” khác “lãi 0đ”</div></div></button>';
+    h += c.ok ? '<div class="lchk ok">Đủ điều kiện đóng ngày ' + dmy(f.date) + ".</div>" : '<div class="lchk bad">' + c.errs.map(esc).join("<br>") + "</div>";
+    return layer("Đóng khoản", L.code + " · " + pname(L), h, '<button class="btn ghost" data-a="back">Hủy</button><button class="btn grow" data-a="loanCloseSave"' + (c.ok ? "" : " disabled") + ">Đóng khoản</button>");
+  };
+  A.loanCloseSave = function () {
+    var t = top(); if (!t || t.name !== "loanClose") return;
+    var el = document.getElementById("cdate"); if (el) t.p.f.date = el.value;
+    var L = loan(t.p.id), r = QL.close(D(), L, { date: t.p.f.date, noInt: !!t.p.f.noInt });
+    if (!r.ok) { G.renderTop(false); return toast(r.errs[0]); }
+    if (!G.save()) return;
+    G.pop(); toast("Đã đóng " + L.code + " ngày " + dmy(L.closed.date) + " – không ghi thêm tiền");
+  };
   A.loanPay = function (x) { var L = loan((x && x.v) || top().p.id); if (L) openPay(L, false); };
   A.loanSettle = function () { var L = loan(top().p.id); if (L) openPay(L, true); };
   function openPay(L, settle) {
