@@ -4155,15 +4155,18 @@
     return L.join("\n");
   }
   function draftTrouble(x, why, canOpen) {
-    var nm = draftName(x), txt = draftText(x);
+    var nm = draftName(x), txt = draftText(x), cmp = window.QBIZ && QBIZ.draftCompare ? QBIZ.draftCompare(nm, x.p) : "", view = window.QBIZ && QBIZ.draftView && nm === "orderForm";
     var h = '<div class="mhint warnh" style="line-height:1.5">' + esc(why) + " Nháp vẫn được giữ – không có gì bị ghi đè.</div>" +
-      '<div class="card small" style="white-space:pre-line;line-height:1.5">' + esc(txt) + '</div><div class="list">' +
-      (canOpen ? '<button class="item" data-a="sheetFn" data-v="open"><div class="grow"><div class="t">Mở xem phần đã nhập</div><div class="s">Lưu sẽ bị chặn nếu đơn vẫn khóa – dùng Điều chỉnh</div></div></button>' : "") +
+      (cmp || '<div class="card small" style="white-space:pre-line;line-height:1.5">' + esc(txt) + "</div>") + '<div class="list">' +
+      (canOpen && view ? '<button class="item" data-a="sheetFn" data-v="cur"><div class="grow"><div class="t" style="font-weight:700">Mở đơn hiện tại</div><div class="s">Xem số mới nhất; sửa lại phần cần</div></div></button><button class="item" data-a="sheetFn" data-v="view"><div class="grow"><div class="t">Xem nháp</div><div class="s">Chỉ xem, không có nút Lưu</div></div></button>' :
+        canOpen ? '<button class="item" data-a="sheetFn" data-v="open"><div class="grow"><div class="t">Mở xem phần đã nhập</div></div></button>' : "") +
       '<button class="item" data-a="sheetFn" data-v="copy"><div class="grow"><div class="t">Sao chép nội dung nháp</div></div></button>' +
       '<button class="item" data-a="sheetFn" data-v="keep"><div class="grow"><div class="t">Giữ nháp</div></div></button>' +
       '<button class="item" data-a="sheetFn" data-v="drop"><div class="grow"><div class="t" style="color:var(--red)">Bỏ nháp…</div></div></button></div>';
     sheet("Chưa mở được nháp", h, {
       open: function () { closeSheet(); S.drafts = (S.drafts || []).filter(function (y) { return y !== x; }); S.stack = []; push(nm, x.p); },
+      cur: function () { closeSheet(); S.stack = []; A.openOrder({ v: x.p.id }); },          // nháp vẫn nằm trong danh sách
+      view: function () { closeSheet(); S.stack = []; QBIZ.draftView(x); },
       copy: function () { if (window.Q && Q.copyText) Q.copyText(txt); else if (navigator.clipboard) navigator.clipboard.writeText(txt); toast("Đã sao chép nội dung nháp"); },
       keep: function () { closeSheet(); },
       drop: function () { closeSheet(); A.dropDraft({ v: x.p.did }); }

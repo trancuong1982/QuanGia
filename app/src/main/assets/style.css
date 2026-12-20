@@ -772,3 +772,11 @@ body.dark .ledger2 .lr b.up{color:#FFB340}
 .ar3 .bv{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.25;overflow-wrap:anywhere}
 .ar3 .bv.red{color:var(--red)}
 @container (max-width:300px){.ar3 .tiny.muted{min-height:0}}
+.dcmp{display:flex;flex-direction:column;gap:2px;background:var(--surf);border-radius:12px;padding:8px 10px;font-size:13.5px}
+.dcmp .dch,.dcmp .dcr{display:grid;grid-template-columns:5.5em minmax(0,1fr) minmax(0,1fr);gap:6px;padding:4px 0}
+.dcmp .dch b{font-size:12.5px}.dcmp .dcr span{overflow-wrap:anywhere}.dcmp .dcr span:first-child{color:var(--tx2)}
+.dcmp .dcr.diff span:not(:first-child){font-weight:700}
+.realloc-row.bad{box-shadow:inset 3px 0 0 var(--red)}
+.realloc-row .rerr{color:var(--red);font-weight:600;white-space:normal}
+.c3 b.red{color:var(--red)}
+.ar3 .bv.ok{color:var(--grn)}

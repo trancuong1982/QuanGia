@@ -258,11 +258,80 @@
     if (tot > cap) errs.push("Tổng áp " + QG.fmt(tot) + "đ vượt số tiền phiếu " + QG.fmt(cap) + "đ");
     return errs;
   }
-  /** Ghi phân bổ mới cho phiếu (thay toàn bộ phân bổ hiện tại từ ngày eff). Không đổi số tiền phiếu. */
+  /* ---- kiểm LỊCH SỬ của đơn: tại mọi mốc, phần đã thu vượt giá trị (thu dư) không được phát sinh / nặng thêm vì thao tác mới ---- */
+  function orderMarks(D, o) {
+    var m = {}; m[o.date] = 1;
+    (o.adjs || []).forEach(function (a) { m[a.date] = 1; });
+    D.allocs.forEach(function (a) {
+      if (a.order !== o.id) return; m[a.eff] = 1; if (a.end) m[a.end] = 1;
+      var r = byId(D.rcpts, a.rcpt); if (r) { m[r.date] = 1; if (r.void) m[voidEff(r)] = 1; (r.adjs || []).forEach(function (j) { m[j.eff] = 1; }); }
+    });
+    return m;
+  }
+  function overAt(D, o, X) { return Math.max(0, paid(D, o, X) - value(o, X)); }
+  function nextDay(d) { var x = QG.parseD(d); x.setDate(x.getDate() + 1); return QG.ymd(x); }
+  /** Chụp mức thu dư của các đơn tại mọi mốc (trước thao tác) */
+  function overSnap(D, ids, extra) {
+    var out = {};
+    ids.forEach(function (id) {
+      var o = byId(D.orders, id); if (!o) return;
+      var m = orderMarks(D, o); (extra || []).forEach(function (x) { if (x) m[x] = 1; });
+      out[id] = { marks: m, before: {} };
+      Object.keys(m).forEach(function (X) { out[id].before[X] = overAt(D, o, X); });
+    });
+    return out;
+  }
+  /** Sau thao tác: mốc nào thu dư tăng lên → lỗi nêu rõ đơn, khoảng ngày, số tiền */
+  function overCheck(D, snap) {
+    var errs = [];
+    Object.keys(snap).forEach(function (id) {
+      if (errs.length) return;
+      var o = byId(D.orders, id); if (!o) return;
+      var m = snap[id].marks; Object.keys(orderMarks(D, o)).forEach(function (X) { m[X] = 1; });
+      var ks = Object.keys(m).sort(), bad = null, end = null;
+      ks.forEach(function (X, i) {
+        var b0 = snap[id].before[X]; if (b0 == null) b0 = 0;   // mốc mới: trước đó không có thu dư phát sinh từ thao tác này
+        var inc = overAt(D, o, X) - b0;
+        if (inc > 0 && !bad) bad = { from: X, amt: inc };
+        if (bad && !end && inc <= 0) end = X;
+      });
+      if (bad) {
+        var to = end ? QG.dmy(prevDay(end)) : "nay";
+        errs.push("Không thể áp " + QG.fmt(bad.amt) + "đ vào đơn " + o.code + " từ " + QG.dmy(bad.from) + ": đơn đã được thanh toán đủ " + (end ? "đến hết " + to : "trong khoảng này") + " – sẽ thành thu dư " + QG.fmt(bad.amt) + "đ.");
+      }
+    });
+    return errs;
+  }
+  /** Ghi phân bổ mới cho phiếu (thay toàn bộ phân bổ hiện tại từ ngày eff). Không đổi số tiền phiếu.
+   *  Kiểm tại ngày hiệu lực VÀ mọi mốc sau: đơn không bị thu vượt giá trị (không nặng thêm), phiếu không dùng vượt số tiền; lỗi → trả về nguyên trạng. */
   function setAlloc(D, r, lines, eff, note, fresh) {
     eff = eff || today();
     var errs = checkAlloc(D, r, lines, eff, fresh);
     if (errs.length) return { ok: false, errs: errs };
+    var ids = {}; lines.forEach(function (l) { if (r0(l.amt) > 0) ids[l.order] = 1; });
+    D.allocs.forEach(function (a) { if (a.rcpt === r.id) ids[a.order] = 1; });
+    var snapO = overSnap(D, Object.keys(ids), [eff]), keepA = JSON.stringify(D.allocs), keepL = (r.log || []).length;
+    var res = setAlloc0(D, r, lines, eff, note);
+    var bad = overCheck(D, snapO).concat(rcptCheck(D, r));
+    if (bad.length) { D.allocs = JSON.parse(keepA); if (r.log) r.log.length = keepL; return { ok: false, errs: bad, hist: true }; }
+    return res;
+  }
+  /** Ngày hiệu lực SỚM NHẤT (≥ eff, ≤ hôm nay) mà phân bổ này hợp lệ – thử thật rồi trả về như cũ. "" = không có. */
+  function allocFrom(D, r, lines, eff) {
+    var c = {}; c[eff] = 1;
+    lines.forEach(function (l) { var o = byId(D.orders, l.order); if (o) Object.keys(orderMarks(D, o)).forEach(function (X) { if (X > eff) c[X] = 1; }); });
+    var t = today(), found = "";
+    Object.keys(c).sort().some(function (X) {
+      if (X > t) return true;
+      var keepA = JSON.stringify(D.allocs), keepL = (r.log || []).length;
+      var x = setAlloc(D, r, lines, X, "", false);
+      D.allocs = JSON.parse(keepA); if (r.log) r.log.length = keepL;
+      if (x.ok) { found = X; return true; }
+      return false;
+    });
+    return found;
+  }
+  function setAlloc0(D, r, lines, eff, note) {
     var before = D.allocs.filter(function (a) { return a.rcpt === r.id && !a.end; }).map(function (a) { return { order: a.order, amt: a.amt }; });
     D.allocs.forEach(function (a) {
       if (a.rcpt !== r.id || a.end) return;
@@ -529,10 +598,14 @@
     // giảm phân bổ của đơn, phiếu mới nhất trước
     var as = D.allocs.filter(function (a) { return a.order === o.id && allocLive(D, a); }).sort(function (a, b) { var ra = byId(D.rcpts, a.rcpt), rb = byId(D.rcpts, b.rcpt); return ra.date < rb.date ? 1 : -1; });
     for (var i = 0; i < as.length && left > 0; i++) {
-      var r = byId(D.rcpts, as[i].rcpt), cur = D.allocs.filter(function (a) { return a.rcpt === r.id && allocLive(D, a, date); }).map(function (a) { return { order: a.order, amt: a.amt }; });
-      var mine = cur.filter(function (c) { return c.order === o.id; })[0], cut = Math.min(left, mine.amt);
+      var r = byId(D.rcpts, as[i].rcpt);
+      var effR = D.allocs.reduce(function (m, a) { return a.rcpt === r.id && allocLive(D, a) && a.eff > m ? a.eff : m; }, date < r.date ? r.date : date);   // không ghi lùi trước phân bổ hiện hành của phiếu
+      var cur = D.allocs.filter(function (a) { return a.rcpt === r.id && allocLive(D, a, effR); }).map(function (a) { return { order: a.order, amt: a.amt }; });
+      var mine = cur.filter(function (c) { return c.order === o.id; })[0];
+      if (!mine) continue;
+      var cut = Math.min(left, mine.amt);
       mine.amt -= cut; left -= cut; used.push({ rcpt: r.id, amt: cut });
-      var res = setAlloc(D, r, cur.filter(function (c) { return c.amt > 0; }), date < r.date ? r.date : date, mode === "credit" ? "Thu dư → tiền trả trước" : "Hoàn tiền thu dư");
+      var res = setAlloc(D, r, cur.filter(function (c) { return c.amt > 0; }), effR, mode === "credit" ? "Thu dư → tiền trả trước" : "Hoàn tiền thu dư");
       if (!res.ok) return res;
     }
     if (mode === "refund") used.forEach(function (u) { D.rfOut.push({ id: QG.uid("ho"), cust: o.cust || "", order: o.id, rcpt: u.rcpt, amt: u.amt, date: date, note: note || "", ts: Date.now() }); });
@@ -746,7 +819,7 @@
     D.allocs.forEach(function (a) { if (a.eff && bad(a.eff)) { var r = byId(D.rcpts, a.rcpt); out.push({ kind: "rcpt", id: a.rcpt, code: r ? r.code : "", text: "Phân bổ của phiếu " + (r ? r.code : "") + ": ngày hiệu lực không tồn tại (" + a.eff + ")" }); } });
     return out;
   }
-  var QB = { delLock: delLock, adjFloor: adjFloor, floorWhy: floorWhy, dateIssues: dateIssues, issued: issued, sentIn: sentIn, orderLock: orderLock, editOrder: editOrder, delOrder: delOrder, rcptsOnlyFor: rcptsOnlyFor, custPurgeWhy: custPurgeWhy, purgeCust: purgeCust, rcptCheck: rcptCheck, rcptFloor: rcptFloor, ensure: ensure, nextCode: nextCode, gross: gross, value: value, paid: paid, bal: bal, cancelled: cancelled, moneyStatus: moneyStatus, dueStatus: dueStatus,
+  var QB = { allocFrom: allocFrom, overAt: overAt, delLock: delLock, adjFloor: adjFloor, floorWhy: floorWhy, dateIssues: dateIssues, issued: issued, sentIn: sentIn, orderLock: orderLock, editOrder: editOrder, delOrder: delOrder, rcptsOnlyFor: rcptsOnlyFor, custPurgeWhy: custPurgeWhy, purgeCust: purgeCust, rcptCheck: rcptCheck, rcptFloor: rcptFloor, ensure: ensure, nextCode: nextCode, gross: gross, value: value, paid: paid, bal: bal, cancelled: cancelled, moneyStatus: moneyStatus, dueStatus: dueStatus,
     rcptAlloc: rcptAlloc, rcptFree: rcptFree, credit: credit, openOrders: openOrders, suggestFIFO: suggestFIFO, checkAlloc: checkAlloc, setAlloc: setAlloc,
     addRcpt: addRcpt, dupRcpt: dupRcpt, voidRcpt: voidRcpt, editRcpt: editRcpt, applyCredit: applyCredit, addAdj: addAdj, resolveOver: resolveOver, refundCredit: refundCredit,
     attachWalkin: attachWalkin, recvReturn: recvReturn, amtAt: amtAt, adjRcpt: adjRcpt, adjPlan: adjPlan, closedAt: closedAt, pendingReturns: pendingReturns, returnedQty: returnedQty, soldQty: soldQty, restated: restated, atomic: atomic, voidEff: voidEff, period: period, ar: ar, statement: statement, allocLive: allocLive, crc16: crc16, vietqr: vietqr, parseTLV: parseTLV, qrPurpose: qrPurpose, BANKS: BANKS,
