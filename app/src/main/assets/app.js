@@ -597,16 +597,24 @@
     return layer("Cần chú ý", at.length + " việc", at.length ? '<div class="list">' + at.map(function (x) { return x.h; }).join("") + "</div>" : '<div class="empty">Không có việc nào 👍</div>');
   };
   /** Bản nháp: 1 nháp thì hiện thẳng, từ 2 nháp gom thành 1 dòng */
+  /** Thẻ nháp ngắn: "Sửa đơn DH0001 · 600.000đ · Kinh doanh" – nút chính Tiếp tục, Bỏ nháp là nút phụ (có xác nhận) */
+  function draftShort(x) {
+    var nm = draftName(x), lab = draftLabel(x.p, nm), book = BIZ_DRAFT[nm] ? "Kinh doanh" : (D.biz && D.biz.on ? "Gia đình" : "");
+    return (nm === "orderForm" && x.p.id ? "" : DRAFT_KIND[nm] + " · ") + lab + (book ? " · " + book : "");
+  }
+  function draftRow(x, el) {
+    return '<' + el + ' class="' + (el === "div" ? "draftbar" : "item") + '">' + tile("pencil", "#0A7D5F") + '<div class="grow"><div class="t">' + esc(draftShort(x)) + '</div><div class="s">' + (isEditDraft(x.p, draftName(x)) ? "đang sửa dở" : "đang nhập dở") + ' · chưa lưu – không đổi sổ, công nợ hay tồn</div></div><button class="btn sm" data-a="resumeDraft" data-v="' + x.p.did + '">Tiếp tục</button><button class="link" data-a="dropDraft" data-v="' + x.p.did + '" style="color:var(--tx2)">Bỏ nháp</button></' + el + ">";
+  }
   function draftLine() {
     var ds = S.drafts || [];
     if (!ds.length) return "";
-    if (ds.length === 1) { var x = ds[0]; return '<div class="draftbar">' + tile("pencil", "#0A7D5F") + '<div class="grow"><div class="t">' + draftTitle(x) + '</div><div class="s">' + esc(draftLabel(x.p, draftName(x))) + '</div></div><button class="btn sm" data-a="resumeDraft" data-v="' + x.p.did + '">Tiếp tục</button><button class="round" data-a="dropDraft" data-v="' + x.p.did + '" aria-label="Bỏ nháp">' + ico("x", 18) + "</button></div>"; }
+    if (ds.length === 1) return draftRow(ds[0], "div");
     return '<button class="draftbar plain" data-a="draftsAll">' + tile("pencil", "#0A7D5F") + '<div class="grow"><div class="t">' + ds.length + ' bản nháp đang dở</div><div class="s">' + esc(ds.map(function (y) { return DRAFT_KIND[draftName(y)]; }).join(", ")) + '</div></div><span class="chev">' + ico("chev", 18) + "</span></button>";
   }
   A.draftsAll = function () {
     var ds = S.drafts || [];
     sheet(ds.length + " bản nháp", '<div class="list">' + ds.map(function (x) {
-      return '<div class="item">' + tile("pencil", "#0A7D5F") + '<div class="grow"><div class="t">' + draftTitle(x) + '</div><div class="s">' + esc(draftLabel(x.p, draftName(x))) + '</div></div><button class="btn sm" data-a="resumeDraft" data-v="' + x.p.did + '">Tiếp tục</button><button class="round" data-a="dropDraft" data-v="' + x.p.did + '" aria-label="Bỏ nháp">' + ico("x", 18) + "</button></div>";
+      return draftRow(x, "div").replace('class="draftbar"', 'class="item"');
     }).join("") + "</div>");
   };
   /** Chuyến đang đi: một lối ghi nhanh duy nhất */
@@ -1352,7 +1360,7 @@
     h += pend.length ? '<div class="list">' + pend.map(function (x) {
       var dd = x.due ? QG.daysBetween(QG.today(), QG.parseD(x.due)) : null;
       var pdx = planPaidAmt(x);
-      return '<div class="item pay"><button class="grow plain" data-a="planEdit" data-v="' + x.id + '">' + tile("clock", "#A05A00") + '<div class="grow"><div class="t">' + esc(x.name) + '</div><div class="s">' + (pdx ? "Đã trả " + money(pdx) + " · <b>còn " + money(planLeft(x)) + "</b> / dự kiến " + money(+x.amt || 0) : "Dự kiến " + money(+x.amt || 0)) + (x.due ? ' · <span class="lv-' + (dd < 0 ? "red" : dd <= 7 ? "amber" : "green") + '">' + (dd < 0 ? "quá hạn " + (-dd) + " ngày" : "hạn " + QG.dmy(x.due)) + "</span>" : "") + ' · <i>chưa tính vào đã trả</i></div></div></button><button class="btn sm" data-a="planPay" data-v="' + x.id + '">Ghi đã trả</button></div>';
+      return '<div class="item pay"><button class="grow plain" data-a="planEdit" data-v="' + x.id + '">' + tile("clock", "#A05A00") + '<div class="grow"><div class="t">' + esc(x.name) + '</div><div class="s">' + (pdx ? "Đã trả " + money(pdx) + " · <b>Còn dự kiến " + money(planLeft(x)) + "</b>" : "Dự kiến " + money(+x.amt || 0)) + (x.due ? ' · <span class="lv-' + (dd < 0 ? "red" : dd <= 7 ? "amber" : "green") + '">' + (dd < 0 ? "quá hạn " + (-dd) + " ngày" : "hạn " + QG.dmy(x.due)) + "</span>" : "") + '</div></div></button><button class="btn sm" data-a="planPay" data-v="' + x.id + '">Ghi đã trả</button></div>';
     }).join("") + "</div>" : '<div class="tiny muted" style="padding:0 4px">Chưa có khoản dự kiến. Thêm vé, phòng, tiền cọc… để biết còn phải trả bao nhiêu.</div>';
     if (paidPl.length) h += '<div class="tiny muted" style="padding:0 4px">Đã trả xong: ' + paidPl.map(function (x) {
       var pd = planPaidAmt(x);
@@ -4075,7 +4083,8 @@
   function draftTitle(x) { var n = draftName(x); return DRAFT_KIND[n] + (isEditDraft(x.p, n) ? " đang sửa dở" : " đang nhập dở"); }
   /** Ảnh thêm trong lúc nhập (chưa thuộc bản ghi đã lưu) – bỏ nháp thì xóa */
   function draftNewFiles(name, p) {
-    var src = p.id && !BIZ_DRAFT[name] && !LOAN_DRAFT[name] ? (name === "note" ? QG.byId(D.notes, p.id) : name === "inc" ? QG.byId(D.incs, p.id) : name === "buyForm" ? QG.byId(D.buys, p.id) : QG.byId(D.exps, p.id)) : null, keep = {};
+    var lst = p.id && !LOAN_DRAFT[name] && name !== "adjForm" ? draftSrcList(name) : null, src = lst ? QG.byId(lst, p.id) : null, keep = {};
+    if (p.id && !src && name !== "adjForm" && !LOAN_DRAFT[name]) return [];   // không tìm thấy bản gốc: KHÔNG xóa ảnh nào (an toàn hơn để sót tệp)
     ((src && src.files) || []).forEach(function (x) { keep[x.file] = 1; });
     return (p.f.files || []).map(function (x) { return x.file; }).filter(function (fn) { return fn && !keep[fn]; });
   }
@@ -4110,7 +4119,7 @@
     var what = "Anh đang " + (isEditDraft(t.p, nm) ? "sửa dở " : "nhập dở ") + DRAFT_KIND[nm].toLowerCase() + ": " + draftLabel(t.p, nm);
     var h = '<div class="small" style="line-height:1.5">' + esc(what) + '.</div><div class="list">' +
       '<button class="item" data-a="sheetFn" data-v="keep">' + tile("pencil", "#0A7D5F") + '<div class="grow"><div class="t">Tiếp tục nhập</div></div></button>' +
-      '<button class="item" data-a="sheetFn" data-v="stash">' + tile("history", "#007AFF") + '<div class="grow"><div class="t">Giữ nháp' + (back ? ", đóng form" : ", mở " + esc(DEST[o] || "trang chính")) + '</div><div class="s">Bấm “Tiếp tục” ở Tổng quan để quay lại – giữ cả ảnh và liên kết</div></div></button>' +
+      '<button class="item" data-a="sheetFn" data-v="stash">' + tile("history", "#007AFF") + '<div class="grow"><div class="t">Giữ nháp và thoát' + (back ? "" : " – mở " + esc(DEST[o] || "trang chính")) + '</div><div class="s">Bấm “Tiếp tục” ở Tổng quan để quay lại – giữ cả ảnh và liên kết</div></div></button>' +
       '<button class="item" data-a="sheetFn" data-v="drop">' + tile("trash", "#FF3B30") + '<div class="grow"><div class="t">Bỏ nháp' + (back ? "" : ", " + esc(DEST[o] || "mở trang chính")) + '</div><div class="s">Phần đang nhập sẽ không được lưu</div></div></button></div>';
     var after = function () { if (back) { renderTop(true); renderTab(); } else go(o); };
     sheet("Còn nội dung đang nhập dở", h, {
@@ -4122,17 +4131,44 @@
       }
     });
   }
+  /** Bản ghi gốc của nháp, tra ĐÚNG theo loại form (sửa đơn → đơn bán, phiếu thu → phiếu thu, điều chỉnh → đơn gốc, lần trả → khoản vay) */
+  function draftSrcList(nm) {
+    return { note: D.notes, inc: D.incs, buyForm: D.buys, exp: D.exps, orderForm: D.orders || [], adjForm: D.orders || [], rcptForm: D.rcpts || [], lpay: D.loans || [] }[nm] || null;
+  }
   A.resumeDraft = function (d) {
     var x = (S.drafts || []).filter(function (y) { return y.p.did === d.v; })[0];
     if (!x) return;
-    var p = x.p, nm = draftName(x);
-    S.drafts = S.drafts.filter(function (y) { return y !== x; });
-    var gone = LOAN_DRAFT[nm] ? !!(window.QLUI && QLUI.draftGone && QLUI.draftGone(nm, p)) : p.id && !QG.byId(nm === "note" ? D.notes : nm === "inc" ? D.incs : nm === "buyForm" ? D.buys : nm === "adjForm" ? (D.orders || []) : D.exps, p.id);
+    var p = x.p, nm = draftName(x), src = draftSrcList(nm);
+    var gone = LOAN_DRAFT[nm] ? !!(window.QLUI && QLUI.draftGone && QLUI.draftGone(nm, p)) : !!(p.id && src && !QG.byId(src, p.id));
     if (!gone && window.QBIZ && QBIZ.draftGone) gone = QBIZ.draftGone(nm, p);       // khách / đơn của nháp đã bị xóa
+    var lock = !gone && window.QBIZ && QBIZ.draftLock ? QBIZ.draftLock(nm, p) : "";  // đơn đã khóa / đổi trong lúc giữ nháp
     p.saving = false;
-    if (gone) { forgetDraft(p.did); renderTab(); return toast(DRAFT_KIND[nm] + " này đã bị xóa"); }
+    // không âm thầm xóa / ghi đè nháp: giải thích, cho xem / sao chép phần đã nhập; nháp chỉ rời danh sách khi mở được hoặc anh xác nhận bỏ
+    if (gone || lock) return draftTrouble(x, gone ? DRAFT_KIND[nm] + " gốc của nháp này không còn (đã bị xóa)." : lock, !gone);
+    S.drafts = S.drafts.filter(function (y) { return y !== x; });
     closeSheet(); S.stack = []; push(nm, p);
   };
+  function draftText(x) {
+    var nm = draftName(x), f = x.p.f || {}, L = [DRAFT_KIND[nm] + ": " + draftLabel(x.p, nm)];
+    (f.items || []).forEach(function (l) { if (l.name || l.item) L.push("• " + (l.name || l.item) + " × " + (l.qty || 0) + " × " + QG.fmt(l.price || 0) + "đ"); });
+    ["note", "desc", "date", "due"].forEach(function (k) { if (f[k]) L.push(k + ": " + f[k]); });
+    return L.join("\n");
+  }
+  function draftTrouble(x, why, canOpen) {
+    var nm = draftName(x), txt = draftText(x);
+    var h = '<div class="mhint warnh" style="line-height:1.5">' + esc(why) + " Nháp vẫn được giữ – không có gì bị ghi đè.</div>" +
+      '<div class="card small" style="white-space:pre-line;line-height:1.5">' + esc(txt) + '</div><div class="list">' +
+      (canOpen ? '<button class="item" data-a="sheetFn" data-v="open"><div class="grow"><div class="t">Mở xem phần đã nhập</div><div class="s">Lưu sẽ bị chặn nếu đơn vẫn khóa – dùng Điều chỉnh</div></div></button>' : "") +
+      '<button class="item" data-a="sheetFn" data-v="copy"><div class="grow"><div class="t">Sao chép nội dung nháp</div></div></button>' +
+      '<button class="item" data-a="sheetFn" data-v="keep"><div class="grow"><div class="t">Giữ nháp</div></div></button>' +
+      '<button class="item" data-a="sheetFn" data-v="drop"><div class="grow"><div class="t" style="color:var(--red)">Bỏ nháp…</div></div></button></div>';
+    sheet("Chưa mở được nháp", h, {
+      open: function () { closeSheet(); S.drafts = (S.drafts || []).filter(function (y) { return y !== x; }); S.stack = []; push(nm, x.p); },
+      copy: function () { if (window.Q && Q.copyText) Q.copyText(txt); else if (navigator.clipboard) navigator.clipboard.writeText(txt); toast("Đã sao chép nội dung nháp"); },
+      keep: function () { closeSheet(); },
+      drop: function () { closeSheet(); A.dropDraft({ v: x.p.did }); }
+    });
+  }
   A.dropDraft = function (d) {
     var x = (S.drafts || []).filter(function (y) { return y.p.did === d.v; })[0];
     if (!x) return;

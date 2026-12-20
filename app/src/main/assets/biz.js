@@ -843,8 +843,12 @@
     var d = ensure(), o = QG.byId(d.orders, p.id); if (!o) return layer("Không tìm thấy", "", '<div class="empty">Đơn đã bị xóa</div>');
     var ms = QB.moneyStatus(d, o), ds = QB.dueStatus(d, o), v = QB.value(o), pd = QB.paid(d, o), b = v - pd, h = "";
     h += '<div class="row" style="gap:6px;flex-wrap:wrap">' + st2badge(ms) + (ds ? dueBadge(ds) : "") + (o.opening ? badge("gray", "Nợ đầu kỳ") : "") + (o.deliv && o.deliv.st !== "none" ? badge("gray", "Giao: " + DELIV[o.deliv.st]) : "") + "</div>";
-    h += '<div class="card ar4">' + [["Giá trị sau điều chỉnh", v, ""], ["Đã phân bổ", pd, ""], [b < 0 ? "Cần hoàn" : "Còn nợ", Math.abs(b), b > 0 && ds && ds.k === "late" || b < 0 ? "red" : ""], ["Hạn trả", 0, ""]].map(function (x, i) {
-      return '<div><div class="tiny muted">' + x[0] + '</div><div class="bv ' + x[2] + '">' + (i === 3 ? (o.due ? dmy(o.due) : "Chưa hẹn") : money(x[1])) + "</div></div>"; }).join("") + "</div>";
+    // 3 số cần biết: Giá trị sau điều chỉnh / Đã thu / Còn phải thu (thu dư thì ghi "Thu dư X đ · Chưa hoàn", không ghi nợ âm)
+    h += '<div class="card ar3wrap"><div class="ar3">' + [["Giá trị sau điều chỉnh", money(v), ""], ["Đã thu", money(pd), ""],
+      b < 0 ? ["Thu dư", money(-b) + '<span class="tiny"> · Chưa hoàn</span>', "red"] : ["Còn phải thu", money(b), b > 0 && ds && ds.k === "late" ? "red" : ""]].map(function (x) {
+      return '<div><div class="tiny muted">' + x[0] + '</div><div class="bv ' + x[2] + '">' + x[1] + "</div></div>"; }).join("") + '</div></div><div class="tiny muted" style="padding:0 4px;margin-top:-6px">Hạn trả: ' + (o.due ? dmy(o.due) : "chưa hẹn") + "</div>";
+    var dlk = QB.delLock(d, o);
+    if ((o.adjs || []).length && dlk.length) h += '<div class="mhint" style="display:flex;flex-direction:column;gap:6px;align-items:flex-start">' + esc(dlk[dlk.length - 1].charAt(0).toUpperCase() + dlk[dlk.length - 1].slice(1)) + ". Không thể xóa hẳn – sửa sai bằng Điều chỉnh (giữ lịch sử).</div>";
     QB.pendingReturns(o).forEach(function (a) {
       h += '<div class="mhint warnh" style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">Hàng khách trả ngày ' + dmy(a.date) + " chưa về kho: " + a.lines.filter(function (l) { return l.recvDate === null; }).map(function (l) { var x = QG.byId(d.items, l.item); return (x ? x.name : "món") + " × " + l.qty; }).join(", ") +
         '<button class="btn sm" data-a="recvRet" data-v="' + a.id + '">Hàng trả đã về</button></div>';
@@ -858,9 +862,9 @@
     d.allocs.filter(function (a) { return a.order === o.id; }).forEach(function (a) { var r = QG.byId(d.rcpts, a.rcpt); if (!r) return; tl.push({ d: a.eff, ts: a.ts, t: (QB.allocLive(d, a) ? "Nhận " : "(đã thay) ") + money(a.amt) + " · phiếu " + r.code + (r.void ? " (phiếu đã hủy)" : ""), a: "openRcpt", id: r.id }); });
     (o.adjs || []).forEach(function (a) { tl.push({ d: a.date, ts: a.ts, t: ({ ret: "Trả hàng", disc: "Giảm giá", cancel: "Hủy đơn" }[a.kind]) + " −" + money(a.amt) + (a.note ? " · " + a.note : "") }); });
     tl.sort(function (x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : x.ts - y.ts; });
-    h += '<div class="cap">Dòng thời gian</div><div class="list">' + tl.map(function (x) { return '<button class="item" ' + (x.a ? 'data-a="' + x.a + '" data-v="' + x.id + '"' : "") + '><div class="grow"><div class="t">' + esc(x.t) + '</div><div class="s">' + dmy(x.d) + "</div></div>" + (x.a ? '<span class="chev">' + ico("chev", 18) + "</span>" : "") + "</button>"; }).join("") + "</div>";
+    h += '<div class="cap otl">Dòng thời gian</div><div class="list">' + tl.map(function (x) { return '<button class="item" ' + (x.a ? 'data-a="' + x.a + '" data-v="' + x.id + '"' : "") + '><div class="grow"><div class="t">' + esc(x.t) + '</div><div class="s">' + dmy(x.d) + "</div></div>" + (x.a ? '<span class="chev">' + ico("chev", 18) + "</span>" : "") + "</button>"; }).join("") + "</div>";
     h += '<div class="cap">Ảnh / chứng từ · ' + (o.files || []).length + '</div><div class="thumbs">' + (o.files || []).map(function (x, i) { return G.thumb(x, i, "oFileRm"); }).join("") + '<button class="thumb" data-a="oFileAdd" aria-label="Thêm ảnh hoặc PDF">' + ico("camera", 24) + "</button></div>";
-    var foot = '<button class="btn ghost bmore" data-a="orderMore" aria-label="Khác"><span class="bm-ic">•••</span><span class="bm-tx">Khác…</span></button><button class="btn ' + (b > 0 ? "out" : "grow") + '" data-a="orderEdit">' + ico("edit", 18) + " Sửa</button>" + (b > 0 ? '<button class="btn grow" data-a="newRcpt" data-cust="' + (o.cust || "") + '" data-order="' + o.id + '">Thu tiền</button>' : "");
+    var foot = '<button class="btn ghost bmore" data-a="orderMore" aria-label="Khác"><span class="bm-ic">•••</span><span class="bm-tx">Khác…</span></button>' + (b < 0 ? '<button class="btn grow" data-a="overMenu">Xử lý thu dư</button>' : b === 0 ? '<button class="btn grow out" data-a="orderTl">Xem lịch sử</button>' : "") + (b > 0 ? '<button class="btn grow" data-a="newRcpt" data-cust="' + (o.cust || "") + '" data-order="' + o.id + '">Thu tiền</button>' : "");
     return layer(o.code, money(v) + " · " + (c ? c.name : "Khách lẻ"), h, foot);
   };
   A.recvRet = function (dd) {
@@ -876,7 +880,8 @@
     var lk = QB.orderLock(d, o);
     h = '<div class="cap" style="margin-top:0">Sửa / xóa</div><div class="list">';
     add("edit", "Sửa đơn", lk.length ? "Không sửa trực tiếp: " + lk[0] : "Ngày, số tiền, món hàng, nội dung, hạn trả");
-    add("del", '<span style="color:var(--red)">Xóa đơn</span>', lk.length ? "Không xóa được: " + lk[0] + " – dùng Hủy đơn" : "Xóa hẳn đơn nhập nhầm (hoàn tác được ngay sau khi xóa)");
+    var dl = QB.delLock(d, o);
+    add("del", '<span style="color:var(--red)">Xóa hẳn đơn</span>', dl.length ? "Không thể xóa hẳn: " + dl[dl.length - 1] + " – dùng Hủy đơn" : "Xóa hẳn đơn nhập nhầm (hoàn tác được ngay sau khi xóa)");
     h += '</div><div class="cap">Điều chỉnh – giữ lịch sử</div><div class="list">';
     if (!QB.cancelled(o)) { add("ret", "Trả hàng", "Giảm giá trị đơn, có thể nhận lại hàng vào kho"); add("disc", "Giảm giá sau bán"); add("cancel", "Hủy đơn", "Giữ lịch sử, dừng nhắc"); }
     add("due", "Đổi hạn trả", o.due ? "Hiện: " + dmy(o.due) : "Chưa hẹn"); add("deliv", "Cập nhật giao hàng");
@@ -900,19 +905,19 @@
     var d = ensure(), o = QG.byId(d.orders, (dd && dd.v) || top().p.id); if (!o) return;
     var lk = QB.orderLock(d, o);
     if (lk.length) return lockSheet(o, lk, "sửa");
-    push("orderForm", { id: o.id, opening: !!o.opening, f: { mode: o.cust ? "cust" : "walk", cust: o.cust || "", date: o.date, total: o.items && o.items.length ? 0 : r0(o.total), got: 0, due: o.due || "", desc: o.desc || "", more: !!(o.items && o.items.length || o.disc || o.ship || o.invNo || o.note || o.warranty || (o.files || []).length),
+    push("orderForm", { id: o.id, srcSig: orderSig(o), opening: !!o.opening, f: { mode: o.cust ? "cust" : "walk", cust: o.cust || "", date: o.date, total: o.items && o.items.length ? 0 : r0(o.total), got: 0, due: o.due || "", desc: o.desc || "", more: !!(o.items && o.items.length || o.disc || o.ship || o.invNo || o.note || o.warranty || (o.files || []).length),
       items: (o.items || []).map(function (l) { return { item: l.item, name: l.name, qty: l.qty, price: l.price }; }), disc: o.disc || 0, ship: o.ship || 0, code: o.code, invNo: o.invNo || "", deliv: (o.deliv && o.deliv.st) || "none", warranty: o.warranty || "", note: o.note || "", files: (o.files || []).slice(), recv: o.recv || "", addr: "" } });
   };
   function lockSheet(o, lk, verb) {
     var hs = { disc: function () { closeSheet(); push("adjForm", { id: o.id, f: { kind: "disc", amt: 0, date: td(), note: "" } }); }, ret: function () { closeSheet(); push("adjForm", { id: o.id, f: { kind: "ret", amt: 0, date: td(), note: "", lines: [] } }); }, cancel: function () { closeSheet(); push("adjForm", { id: o.id, f: { kind: "cancel", amt: QB.value(o), date: td(), note: "" } }); } };
-    sheet("Không " + verb + " trực tiếp " + o.code, '<div class="info">' + lk.map(function (x) { return "• " + esc(x.charAt(0).toUpperCase() + x.slice(1)); }).join("<br>") + "<br>Để giữ đúng số đã chốt / đã gửi khách, ghi thêm một điều chỉnh có ngày hôm nay:</div>" +
+    sheet("Không " + verb + " trực tiếp " + o.code, '<div class="info">' + lk.map(function (x) { return "• " + esc(x.charAt(0).toUpperCase() + x.slice(1)); }).join("<br>") + "<br>Để giữ đúng lịch sử và số đã chốt / đã gửi khách, ghi thêm một điều chỉnh. Hủy đơn không tự nhập kho hàng chưa về, không tự ghi hoàn tiền chưa trả.</div>" +
       '<div class="list">' + (QB.cancelled(o) ? "" : [["disc", "Giảm giá sau bán", "Giảm bớt số tiền đơn"], ["ret", "Trả hàng", "Khách trả lại hàng"], ["cancel", "Hủy đơn", "Đơn không còn hiệu lực – giữ lịch sử"]].map(function (x) { return '<button class="item" data-a="sheetFn" data-v="' + x[0] + '"><div class="grow"><div class="t">' + x[1] + '</div><div class="s">' + x[2] + '</div></div><span class="chev">' + ico("chev", 18) + "</span></button>"; }).join("")) + "</div>", hs);
   }
   /** Xóa hẳn đơn nhập nhầm: nói rõ tiền đã thu đi đâu; hoàn tác được ngay */
   A.orderDel = function (dd) {
     var d = ensure(), o = QG.byId(d.orders, (dd && dd.v) || top().p.id); if (!o) return;
-    var lk = QB.orderLock(d, o);
-    if (lk.length) return lockSheet(o, lk, "xóa");
+    var lk = QB.delLock(d, o);                                     // cùng quy tắc với lớp xử lý delOrder
+    if (lk.length) return lockSheet(o, lk, "xóa hẳn");
     var pd = QB.paid(d, o), only = QB.rcptsOnlyFor(d, o), onlyAmt = only.reduce(function (t, r) { return t + QB.amtAt(r); }, 0);
     var msg = "Xóa hẳn " + o.code + " (" + money(QB.value(o)) + ")?";
     if (only.length) msg += " Phiếu thu kèm đơn " + only.map(function (r) { return r.code; }).join(", ") + " (" + money(onlyAmt) + ") xóa theo.";
@@ -932,6 +937,14 @@
       if (!save()) return; closeSheet(); G.renderTop(false); toast("Đã gắn vào hồ sơ " + c.code);
     });
   }
+  A.overMenu = function () {
+    var d = ensure(), o = QG.byId(d.orders, top().p.id); if (!o) return; var over = QB.paid(d, o) - QB.value(o);
+    sheet("Thu dư " + money(over) + " · " + o.code, '<div class="small muted" style="line-height:1.5">Tiền khách đã trả nhiều hơn giá trị đơn sau điều chỉnh. Chỉ ghi “Đã hoàn” khi anh thực sự trả lại tiền.</div><div class="list">' +
+      (o.cust ? '<button class="item" data-a="sheetFn" data-v="credit"><div class="grow"><div class="t">Giữ làm tiền trả trước</div><div class="s">Không có tiền ra; cấn vào đơn sau</div></div></button>' : "") +
+      '<button class="item" data-a="sheetFn" data-v="refund"><div class="grow"><div class="t">Đã hoàn tiền cho khách</div><div class="s">Ghi tiền ra ' + money(over) + "</div></div></button></div>",
+      { credit: function () { closeSheet(); A.overRes({ v: "credit" }); }, refund: function () { closeSheet(); A.overRes({ v: "refund" }); } });
+  };
+  A.orderTl = function () { var el = document.querySelector(".layer:last-of-type .otl"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); };
   A.overRes = function (dd) {
     var d = ensure(), o = QG.byId(d.orders, top().p.id), over = QB.paid(d, o) - QB.value(o);
     G.confirmBox(dd.v === "credit" ? "Chuyển " + money(over) + " thu dư thành tiền trả trước của khách? Không có tiền ra." : "Ghi đã hoàn " + money(over) + " cho khách hôm nay? Đây là tiền ra thật.", dd.v === "credit" ? "Chuyển" : "Đã hoàn", function () {
@@ -973,8 +986,17 @@
       var x = QG.byId(d.items, it), left = sold[it] - (back[it] || 0);
       return '<div class="row between"><span>' + esc(x ? x.name : "Món") + ' <span class="tiny muted">bán ' + sold[it] + (back[it] ? " · đã trả " + back[it] : "") + " · còn trả được " + left + '</span></span><input class="in" style="width:80px" inputmode="numeric" data-retq="' + it + '" value="' + esc((f.lines.filter(function (y) { return y.item === it; })[0] || {}).qty || "") + '" placeholder="0"' + (left <= 0 ? " disabled" : "") + "></div>"; }).join("") + "</div>";
     if ((f.kind === "ret" || f.kind === "cancel") && hasItems) h += '<button class="item" data-a="adjRecv"><div class="grow"><div class="t">Hàng đã về kho</div><div class="s">' + (f.recv ? "Cộng tồn ngay theo ngày điều chỉnh" : "Chưa cộng tồn – khi hàng về, bấm “Hàng trả đã về” trong đơn") + '</div></div><span class="switch' + (f.recv ? " on" : "") + '"><i></i></span></button>';
-    h += '<div class="grid2"><div class="f"><label class="lab" for="adate">Ngày</label><input class="in" type="date" id="adate" data-f="date" data-r="1" min="' + o.date + '" max="' + td() + '" value="' + esc(f.date) + '"></div><div class="f"><label class="lab" for="anote">Lý do</label><input class="in" id="anote" data-f="note" value="' + esc(f.note) + '"></div></div>';
-    if (f.kind === "cancel") h += '<div class="mhint warnh">Hủy đơn: giá trị về 0' + (pd ? ", đã thu " + money(pd) + " sẽ thành Cần hoàn" : "") + ", nhắc hạn dừng.</div>";
+    var fl = QB.adjFloor(d, o);
+    if (fl > o.date) h += '<div class="mhint warnh">' + (o.date < td().slice(0, 8) + "01" && fl === td().slice(0, 8) + "01" ? "Kỳ tháng " + (+o.date.slice(5, 7)) + " đã chốt. " : "Đơn nằm trong bản đối soát đã phát hành. ") + "Điều chỉnh được ghi từ " + dmy(fl) + " – số kỳ cũ giữ nguyên.</div>";
+    h += '<div class="grid2"><div class="f"><label class="lab" for="adate">Ngày hiệu lực trên sổ</label><input class="in" type="date" id="adate" data-f="date" data-r="1" min="' + fl + '" max="' + td() + '" value="' + esc(f.date) + '"></div><div class="f"><label class="lab" for="anote">Lý do</label><input class="in" id="anote" data-f="note" value="' + esc(f.note) + '"></div></div>';
+    // tóm tắt bằng số trước nút Lưu
+    var cut = f.kind === "cancel" ? v : Math.min(r0(f.amt), v), pend = (f.kind === "ret" || f.kind === "cancel") && hasItems && !f.recv;
+    var fw = f.date ? QB.floorWhy(d, o, f.date) : "";
+    h += '<div class="c3">' + '<div><span>Giá trị đơn</span><b>' + money(v) + " → " + money(v - cut) + "</b></div>" +
+      (pend ? '<div><span>Hàng chưa về kho</span><b>chưa cộng tồn</b></div>' : "") +
+      (f.kind === "cancel" ? '<div><span>Tiền đã thu ' + money(pd) + "</span><b>" + (pd ? "thành thu dư – xử lý riêng" : "không có") + "</b></div>" : "") + "</div>";
+    if (f.kind === "cancel") h += '<div class="mhint warnh">Hủy đơn: giá trị về 0, nhắc hạn dừng. Tiền đã thu KHÔNG tự hoàn – sau khi hủy, chọn “Giữ làm trả trước” hoặc “Đã hoàn tiền” khi thực sự trả lại. Hàng chưa về không tự nhập kho.</div>';
+    if (fw) h += '<div class="mhint bad">' + esc(fw) + "</div>";
     return layer(nm + " · " + o.code, "", h, '<button class="btn ghost" data-a="back">Hủy</button><button class="btn grow' + (f.kind === "cancel" ? " danger" : "") + '" data-a="saveAdj">' + nm + "</button>");
   };
   document.addEventListener("change", function (ev) {
@@ -1440,7 +1462,9 @@
     var h = '<div class="info">Bản ' + esc(s.code) + " đã phát hành lúc " + new Date(s.at).toLocaleString("vi-VN") + " – bất biến. Nếu tiền đã về hoặc đơn thay đổi, phát hành bản mới; bản này giữ nguyên.</div>";
     h += '<button class="item" data-a="stmtSent">' + '<span class="cbox' + (s.sent ? " on" : "") + '">' + (s.sent ? ico("check", 14) : "") + '</span><div class="grow"><div class="t">' + (s.sent ? "Đã gửi khách ngày " + dmy(s.sent.date) : "Chưa đánh dấu đã gửi") + '</div><div class="s">Đã xuất ≠ đã gửi: app không biết khách đã nhận hay chưa – tự đánh dấu sau khi gửi.</div></div></button>';
     var now = snapOwe(s);
-    if (now !== Math.max(0, s.total)) h += '<div class="mhint ' + (stale(s) ? "bad" : "warnh") + '" style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">Sau ngày chốt số nợ đã đổi: hiện còn ' + money(now) + " (bản này ghi " + money(s.total) + ")." + (stale(s) ? " QR trong bản này đòi " + money(s.qr.amt) + " – nhiều hơn số nợ hiện tại, không nên gửi lại." : "") + '<button class="btn sm" data-a="stmtNew">Tạo nhắc nợ mới theo số nợ hiện tại</button></div>';
+    // so QR / số đề nghị chuyển của bản với số HIỆN cần chuyển (nợ theo đơn − trả trước chưa cấn), không so với nợ gộp
+    var was = stmtNeed(s);
+    if (now !== was) h += '<div class="mhint ' + (now < was ? "bad" : "warnh") + '" style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">Số cần chuyển đã đổi: hiện ' + money(now) + " (bản này " + (s.qr && s.qr.amt ? "có QR đòi " : "đề nghị ") + money(was) + ")." + (now < was ? " Không nên gửi lại bản này." : "") + '<button class="btn" data-a="stmtNew">Tạo bản mới theo số hiện tại</button></div>';
     h += '<div class="row between" style="padding:0 4px"><span class="tiny muted">Khách sẽ thấy</span>' + pvToggle(p) + "</div>";
     h += pvMode() !== "card" ? pvFrame(stmtHtml(c, {}, s.data, s, true)) : stmtCards(c, {}, s.data, s);
     if (s.qr && s.qr.payload) h += '<div class="card" style="display:flex;flex-direction:column;align-items:center;gap:6px"><div class="tiny muted">QR lớn – cho khách quét ngay trên màn hình</div><div class="bigqr">' + qrSvg(s.qr.payload, 240) + '</div><div class="small" style="text-align:center;line-height:1.45">' + esc(s.qr.acc.bank) + " · " + esc(s.qr.acc.no) + "<br>" + esc(s.qr.acc.name) + (s.qr.amt ? "<br><b>" + money(s.qr.amt) + "</b>" : "") + "</div></div>";
@@ -1452,11 +1476,13 @@
   };
   function snapOwe(s) { return qrCap(s.cust, s.scope, s.scope === "sel" ? (s.data.rows || []).map(function (r) { return r.id; }) : null); }
   /** bản cũ có QR đòi nhiều hơn số đang nợ → cảnh báo trước khi gửi */
-  function stale(s) { return !!(s.qr && s.qr.amt > 0 && s.qr.amt > snapOwe(s)); }
+  function stale(s) { return !!(s.qr && s.qr.amt > 0 && s.qr.amt !== snapOwe(s)); }   // QR lệch số hiện cần chuyển (nhiều hơn hay ít hơn) → ưu tiên tạo bản mới
+  /** Số bản đã phát hành đề nghị chuyển: số QR nếu có, nếu không = nợ theo đơn − trả trước chưa cấn lúc phát hành */
+  function stmtNeed(s) { return s.qr && s.qr.amt ? s.qr.amt : Math.max(0, (s.total || 0) - ((s.data && s.data.credit) || 0)); }
   function guardSend(fn) {
     var s = curStmt();
     if (!stale(s)) return fn();
-    sheet("Số nợ đã thay đổi", '<div class="small" style="line-height:1.5">Bản ' + esc(s.code) + " có QR đòi <b>" + money(s.qr.amt) + "</b>, nhưng hiện khách chỉ còn nợ <b>" + money(snapOwe(s)) + "</b>. Gửi lại bản này có thể làm khách chuyển thừa.</div><div class=\"list\">" +
+    sheet("Số nợ đã thay đổi", '<div class="small" style="line-height:1.5">Bản ' + esc(s.code) + " có QR đòi <b>" + money(s.qr.amt) + "</b>, nhưng số hiện cần chuyển là <b>" + money(snapOwe(s)) + "</b> (nợ theo đơn − trả trước chưa cấn)." + (s.qr.amt > snapOwe(s) ? " Gửi lại bản này có thể làm khách chuyển thừa." : " Gửi lại bản này khách sẽ chuyển thiếu.") + "</div><div class=\"list\">" +
       '<button class="item" data-a="sheetFn" data-v="new"><div class="grow"><div class="t">Tạo nhắc nợ mới theo số hiện tại</div></div></button><button class="item" data-a="sheetFn" data-v="old"><div class="grow"><div class="t">Vẫn gửi bản cũ (đã chốt)</div></div></button></div>',
       { "new": function () { closeSheet(); A.stmtNew(); }, old: function () { closeSheet(); fn(); } });
   }
@@ -1638,12 +1664,23 @@
   /** Nháp đơn / phiếu thu / điều chỉnh: mô tả ngắn để anh nhận ra (nháp chỉ nằm trong máy, không vào sổ) */
   QBIZ.draftLabel = function (name, p) {
     var d = ensure(), f = p.f, c = f.cust ? cust(f.cust) : null, who = c ? c.name : (f.walkName ? f.walkName + " (khách lẻ)" : "chưa chọn khách");
-    if (name === "orderForm" && p.id) { var oe = QG.byId(d.orders, p.id); return "Sửa " + (oe ? oe.code : "đơn") + " · " + who + " · " + money(orderGrossF(f)); }
+    if (name === "orderForm" && p.id) { var oe = QG.byId(d.orders, p.id); return "Sửa đơn " + (oe ? oe.code : "") + " · " + money(orderGrossF(f)) + " · " + who; }
     if (name === "orderForm") { var t = orderGrossF(f); return (p.opening ? "Nợ cũ · " : "") + who + " · " + (t ? money(t) : "chưa có số tiền") + (r0(f.got) ? " · đã nhận " + money(f.got) : "") + ((f.files || []).length ? " · " + f.files.length + " tệp" : ""); }
     if (name === "rcptForm") return who + " · " + (r0(f.amt) ? money(f.amt) : "chưa có số tiền") + (f.ref ? " · " + f.ref : "");
     if (name === "adjForm") { var o = QG.byId(d.orders, p.id); return (o ? o.code + " · " : "") + ({ ret: "Trả hàng", disc: "Giảm giá", cancel: "Hủy đơn" }[f.kind] || "") + (r0(f.amt) ? " " + money(f.amt) : ""); }
     return "";
   };
+  /** Nháp sửa đơn: đơn đã bị khóa (đối soát / tháng chốt / có điều chỉnh) hoặc đã thay đổi kể từ khi mở nháp → lý do; "" = mở được */
+  QBIZ.draftLock = function (name, p) {
+    var d = ensure();
+    if (name !== "orderForm" || !p.id) return "";
+    var o = QG.byId(d.orders, p.id); if (!o) return "";
+    var lk = QB.orderLock(d, o); if (lk.length) return "Đơn " + o.code + " đã khóa: " + lk.join("; ") + ".";
+    if (p.srcSig && p.srcSig !== orderSig(o)) return "Đơn " + o.code + " đã thay đổi kể từ khi anh giữ nháp (giá trị hiện " + money(QB.value(o)) + ") – xem lại trước khi lưu.";
+    return "";
+  };
+  function orderSig(o) { return JSON.stringify([o.date, o.total, o.items, o.disc, o.ship, (o.adjs || []).length]); }
+  QBIZ.orderSig = orderSig;
   QBIZ.draftGone = function (name, p) { var f = p.f || {}; return !!(f.cust && !cust(f.cust)) || !!(name === "orderForm" && p.id && !QG.byId(ensure().orders, p.id)); };
   QBIZ.init = function () {}; QBIZ.stmtDoc = stmtDoc; QBIZ.stmtText = stmtText;
   G.renderTab(); G.schedule();

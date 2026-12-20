@@ -123,6 +123,15 @@
     if (D.rfOut.some(function (x) { return x.order === o.id; })) why.push("đơn đã có lần hoàn tiền cho khách");
     return why;
   }
+  /** Lý do KHÔNG xóa hẳn được đơn: mọi lý do khóa sửa + đơn đã có trả hàng / giảm giá / hủy (xóa sẽ xóa cả lịch sử và làm sai tồn).
+   *  Dùng CHUNG cho menu đơn, hộp xác nhận, delOrder và Xóa hẳn khách. Sửa ghi chú vẫn theo orderLock (không cấm chỉ vì có phiếu trả). */
+  function delLock(D, o) {
+    var why = orderLock(D, o).slice(), as = o.adjs || [];
+    if (as.some(function (a) { return (a.lines || []).length; })) why.push("đơn đã có phiếu trả hàng" + (as.some(function (a) { return (a.lines || []).some(function (l) { return l.recvDate === null; }); }) ? " (hàng đang chờ về)" : ""));
+    else if (as.some(function (a) { return a.kind === "cancel"; })) why.push("đơn đã hủy – giữ lịch sử");
+    else if (as.length) why.push("đơn đã có giảm giá sau bán");
+    return why;
+  }
   /** Phiếu thu "kèm đơn": chỉ áp cho đúng đơn này, không dư, không điều chỉnh, trong kỳ chưa chốt → xóa đơn thì xóa luôn được */
   function rcptsOnlyFor(D, o) {
     var ms = monthStart();
@@ -163,7 +172,7 @@
   }
   /** Xóa hẳn đơn (nhập nhầm). Tiền đã nhận cho đơn: phiếu kèm đơn → xóa theo (nếu dropR); phiếu khác → thành tiền trả trước. */
   function delOrder(D, o, dropR) {
-    var why = orderLock(D, o); if (why.length) return { ok: false, errs: ["Không xóa được: " + why.join("; ") + ". Dùng Hủy đơn để giữ lịch sử và số đã chốt."] };
+    var why = delLock(D, o); if (why.length) return { ok: false, lock: true, errs: ["Không xóa hẳn được: " + why.join("; ") + ". Dùng Hủy đơn (giữ lịch sử) hoặc xem Điều chỉnh."] };
     var keepO = D.orders.slice(), keepA = D.allocs.slice(), keepR = D.rcpts.slice(), keepL = D.rcpts.map(function (r) { return (r.log || []).length; });
     var drop = dropR ? rcptsOnlyFor(D, o) : [], dropIds = drop.map(function (r) { return r.id; });
     var credit = 0, touched = [];
@@ -183,7 +192,7 @@
   /** Xóa hẳn khách cùng mọi dữ liệu – chỉ khi MỌI đơn / phiếu đều trong kỳ chưa chốt và chưa gửi khách */
   function custPurgeWhy(D, cid) {
     var ms = monthStart(), why = [];
-    D.orders.forEach(function (o) { if (o.cust === cid) orderLock(D, o).forEach(function (w) { why.push(o.code + ": " + w); }); });
+    D.orders.forEach(function (o) { if (o.cust === cid) delLock(D, o).forEach(function (w) { why.push(o.code + ": " + w); }); });
     D.rcpts.forEach(function (r) { if (r.cust === cid && (r.date < ms || (r.adjs || []).some(function (j) { return j.eff < ms; }))) why.push(r.code + ": phiếu thuộc tháng đã chốt"); });
     D.rfOut.forEach(function (x) { if (x.cust === cid && x.date < ms) why.push("có lần hoàn tiền trong tháng đã chốt"); });
     var ns = (D.stmts || []).filter(function (s) { return s.cust === cid && issued(s); });
@@ -442,11 +451,32 @@
     (o.adjs || []).forEach(function (a) { (a.lines || []).forEach(function (l) { if (l.item) m[l.item] = (m[l.item] || 0) + (+l.qty || 0); }); });
     return m;
   }
+  /** Ngày hiệu lực SỚM NHẤT cho điều chỉnh đơn (giảm giá / trả hàng / hủy / hàng về): không trước ngày bán, không vào tháng đã chốt,
+   *  không vào kỳ của bản đối soát đã phát hành có đơn này (kỳ đã qua). Dùng chung cho ô ngày và lớp lưu. */
+  function adjFloor(D, o) {
+    var m = o.date, ms = monthStart(), t = today();
+    if (m < ms) m = ms;
+    (D.stmts || []).forEach(function (s) {
+      if (!issued(s) || s.cust !== o.cust || s.scope !== "period" || !s.to || s.to >= t) return;
+      if (!(s.data && (s.data.rows || []).some(function (r) { return r.id === o.id || r.code === o.code; }))) return;
+      var nx = QB_next(s.to); if (nx > m) m = nx;
+    });
+    return m;
+  }
+  function QB_next(d) { var x = QG.parseD(d); x.setDate(x.getDate() + 1); return QG.ymd(x); }
+  function floorWhy(D, o, d) {
+    var fl = adjFloor(D, o);
+    if (d >= fl) return "";
+    if (d < o.date) return "Ngày hiệu lực không được trước ngày bán " + QG.dmy(o.date);
+    if (d < monthStart()) return "Kỳ tháng " + (+d.slice(5, 7)) + "/" + d.slice(0, 4) + " đã chốt – điều chỉnh được ghi từ " + QG.dmy(fl);
+    return "Đơn nằm trong bản đối soát đã phát hành – điều chỉnh được ghi từ " + QG.dmy(fl);
+  }
   function addAdj(D, o, a) {
     var v = value(o), amt = a.kind === "cancel" ? v : r0(a.amt);
     if (cancelled(o)) return { ok: false, errs: ["Đơn đã hủy"] };
     if (!QG.validD(a.date || "")) return { ok: false, errs: ["Ngày điều chỉnh không tồn tại" + (a.date ? " (" + a.date + ")" : "")] };
     if (a.date < o.date) return { ok: false, errs: ["Ngày điều chỉnh không được trước ngày bán " + QG.dmy(o.date)] };
+    var fw = floorWhy(D, o, a.date); if (fw) return { ok: false, floor: adjFloor(D, o), errs: [fw] };
     if (a.date > today()) return { ok: false, errs: ["Ngày điều chỉnh chưa tới – chỉ ghi việc đã xảy ra (từ ngày bán đến hôm nay)"] };
     if (a.kind !== "cancel" && !(amt > 0)) return { ok: false, errs: ["Nhập số tiền giảm"] };
     if (amt > v) return { ok: false, errs: ["Số giảm " + QG.fmt(amt) + "đ lớn hơn giá trị còn lại của đơn " + QG.fmt(v) + "đ"] };
@@ -479,6 +509,7 @@
     var a = (o.adjs || []).filter(function (x) { return x.id === adjId; })[0];
     if (!a) return { ok: false, errs: ["Không tìm thấy phiếu trả"] };
     if (!QG.validD(date) || date < a.date || date > today()) return { ok: false, errs: ["Ngày hàng về phải là ngày có thật, từ " + QG.dmy(a.date) + " đến hôm nay"] };
+    if (date < monthStart()) return { ok: false, errs: ["Kỳ tháng " + (+date.slice(5, 7)) + " đã chốt – ghi hàng về từ " + QG.dmy(monthStart() > a.date ? monthStart() : a.date) + " (tồn kỳ đã chốt giữ nguyên)"] };
     var n = 0;
     (a.lines || []).forEach(function (l) { if (l.item && l.recvDate === null) { l.recvDate = date; n++; } });
     if (!n) return { ok: false, errs: ["Hàng của phiếu này đã về kho"] };
@@ -509,15 +540,22 @@
     return { ok: true, amt: over };
   }
   /** Hoàn tiền trả trước (chưa phân bổ) cho khách – tiền ra thật */
-  function refundCredit(D, cust, amt, date, note) {
+  function refundCredit(D, cust, amt, date, note) { return atomic(D, function () { return refundCredit0(D, cust, amt, date, note); }); }
+  function refundCredit0(D, cust, amt, date, note) {
     amt = r0(amt); date = date || today();
-    if (!QG.validD(date) || date > today()) return { ok: false, errs: ["Ngày hoàn tiền chưa tới"] };
+    if (!QG.validD(date)) return { ok: false, errs: ["Ngày hoàn tiền không tồn tại"] };
+    if (date > today()) return { ok: false, errs: ["Ngày hoàn tiền chưa tới"] };
+    if (date < monthStart()) return { ok: false, errs: ["Kỳ tháng " + (+date.slice(5, 7)) + " đã chốt – ghi hoàn tiền từ " + QG.dmy(monthStart())] };
     if (!(amt > 0) || amt > credit(D, cust, date)) return { ok: false, errs: ["Tiền trả trước chỉ còn " + QG.fmt(credit(D, cust, date)) + "đ"] };
-    var left = amt;
+    var left = amt, touched = [];
     D.rcpts.filter(function (r) { return r.cust === cust && rcptFree(D, r, date) > 0; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).forEach(function (r) {
       if (left <= 0) return; var t = Math.min(left, rcptFree(D, r, date)); left -= t;
       D.rfOut.push({ id: QG.uid("ho"), cust: cust, rcpt: r.id, amt: t, date: date, note: note || "", ts: Date.now() });
+      touched.push(r);
     });
+    // kiểm MỌI mốc sau của từng phiếu: đã phân bổ + đã hoàn ≤ số tiền phiếu (không tự rút phân bổ đã ghi); lỗi → atomic trả về như trước
+    var bad = []; touched.forEach(function (r) { bad = bad.concat(rcptCheck(D, r)); });
+    if (bad.length) return { ok: false, errs: ["Không hoàn được ngày " + QG.dmy(date) + ": " + bad[0] + ". Chọn ngày hoàn sau các lần phân bổ, hoặc số nhỏ hơn."] };
     return { ok: true };
   }
 
@@ -699,10 +737,16 @@
       });
     });
     D.rcpts.forEach(function (r) { if (bad(r.date)) out.push({ kind: "rcpt", id: r.id, code: r.code, text: "Phiếu " + r.code + ": ngày nhận không tồn tại (" + r.date + ")" }); });
+    // quan hệ bất thường trong dữ liệu cũ (không tự bù tồn / công nợ – chỉ đưa ra rà soát)
+    D.rcpts.forEach(function (r) { if (r.void || bad(r.date)) return; var e = rcptCheck(D, r); if (e.length) out.push({ kind: "rcpt", id: r.id, code: r.code, text: e[0] }); });
+    D.orders.forEach(function (o) {
+      var sold = soldQty(o), back = returnedQty(o);
+      Object.keys(back).forEach(function (it) { if (back[it] > (sold[it] || 0)) { var x = byId(D.items, it); out.push({ kind: "order", id: o.id, code: o.code, text: "Đơn " + o.code + ": nhận trả " + back[it] + " " + (x ? x.name : "món") + " – nhiều hơn số đã bán " + (sold[it] || 0) }); } });
+    });
     D.allocs.forEach(function (a) { if (a.eff && bad(a.eff)) { var r = byId(D.rcpts, a.rcpt); out.push({ kind: "rcpt", id: a.rcpt, code: r ? r.code : "", text: "Phân bổ của phiếu " + (r ? r.code : "") + ": ngày hiệu lực không tồn tại (" + a.eff + ")" }); } });
     return out;
   }
-  var QB = { dateIssues: dateIssues, issued: issued, sentIn: sentIn, orderLock: orderLock, editOrder: editOrder, delOrder: delOrder, rcptsOnlyFor: rcptsOnlyFor, custPurgeWhy: custPurgeWhy, purgeCust: purgeCust, rcptCheck: rcptCheck, rcptFloor: rcptFloor, ensure: ensure, nextCode: nextCode, gross: gross, value: value, paid: paid, bal: bal, cancelled: cancelled, moneyStatus: moneyStatus, dueStatus: dueStatus,
+  var QB = { delLock: delLock, adjFloor: adjFloor, floorWhy: floorWhy, dateIssues: dateIssues, issued: issued, sentIn: sentIn, orderLock: orderLock, editOrder: editOrder, delOrder: delOrder, rcptsOnlyFor: rcptsOnlyFor, custPurgeWhy: custPurgeWhy, purgeCust: purgeCust, rcptCheck: rcptCheck, rcptFloor: rcptFloor, ensure: ensure, nextCode: nextCode, gross: gross, value: value, paid: paid, bal: bal, cancelled: cancelled, moneyStatus: moneyStatus, dueStatus: dueStatus,
     rcptAlloc: rcptAlloc, rcptFree: rcptFree, credit: credit, openOrders: openOrders, suggestFIFO: suggestFIFO, checkAlloc: checkAlloc, setAlloc: setAlloc,
     addRcpt: addRcpt, dupRcpt: dupRcpt, voidRcpt: voidRcpt, editRcpt: editRcpt, applyCredit: applyCredit, addAdj: addAdj, resolveOver: resolveOver, refundCredit: refundCredit,
     attachWalkin: attachWalkin, recvReturn: recvReturn, amtAt: amtAt, adjRcpt: adjRcpt, adjPlan: adjPlan, closedAt: closedAt, pendingReturns: pendingReturns, returnedQty: returnedQty, soldQty: soldQty, restated: restated, atomic: atomic, voidEff: voidEff, period: period, ar: ar, statement: statement, allocLive: allocLive, crc16: crc16, vietqr: vietqr, parseTLV: parseTLV, qrPurpose: qrPurpose, BANKS: BANKS,

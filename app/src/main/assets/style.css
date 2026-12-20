@@ -764,3 +764,11 @@ body.dark .ledger2 .lr b.up{color:#FFB340}
 .c3 .c3r>span:first-child{flex:1;min-width:0}.c3 .c3r svg{color:var(--tx2);flex:none}
 .c3 .c3r.tot{border-top:1px solid var(--line);padding-top:5px;margin-top:2px;font-weight:700}
 .btn:disabled,.btn[disabled]{opacity:.45;pointer-events:none}
+/* 2.11.1 – chi tiết đơn: 3 số */
+.ar3wrap{container-type:inline-size}
+.ar3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px}
+@container (max-width:300px){.ar3{grid-template-columns:1fr}}
+.ar3 .tiny.muted{min-height:2.4em}
+.ar3 .bv{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.25;overflow-wrap:anywhere}
+.ar3 .bv.red{color:var(--red)}
+@container (max-width:300px){.ar3 .tiny.muted{min-height:0}}
