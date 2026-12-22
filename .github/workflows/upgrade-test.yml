@@ -33,7 +33,7 @@ jobs:
       - name: Tải bản cũ chính thức
         run: |
           mkdir -p old
-          for v in v2.11.2 v2.13.1; do curl -fsSL -o old/$v.apk "https://github.com/trancuong1982/QuanGia/releases/download/$v/QuanGia.apk"; done
+          for v in v2.11.2 v2.13.1 v2.15; do curl -fsSL -o old/$v.apk "https://github.com/trancuong1982/QuanGia/releases/download/$v/QuanGia.apk"; done
           sha256sum old/*.apk
       - name: Bật KVM
         run: |

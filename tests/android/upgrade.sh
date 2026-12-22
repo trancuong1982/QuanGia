@@ -40,6 +40,7 @@ chain() {  # $1 tên chuỗi, $2.. các apk cũ theo thứ tự
   adb exec-out run-as $PKG ls files | tr -d '\r' | tr '\n' ' '; echo
 }
 mkdir -p out
+chain "2.15-moi" "$OLD/v2.15.apk"
 chain "2.13.1-moi" "$OLD/v2.13.1.apk"
 chain "2.11.2-2.13.1-moi" "$OLD/v2.11.2.apk" "$OLD/v2.13.1.apk"
 [ $FAIL = 0 ] && say "ĐẠT: dữ liệu và ảnh giữ nguyên qua cài đè" || say "TRƯỢT"
