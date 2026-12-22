@@ -17,7 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: 26, target: default }
+          - { api: 26, target: google_apis }   # ảnh 'default' của Android 8 không có WebView
           - { api: 28, target: default }
           - { api: 30, target: default }
           - { api: 33, target: google_apis }

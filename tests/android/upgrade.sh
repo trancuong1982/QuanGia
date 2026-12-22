@@ -21,7 +21,9 @@ chain() {  # $1 tên chuỗi, $2.. các apk cũ theo thứ tự
   launch 8; stop
   step "nạp sổ mẫu"; A push seed /data/local/tmp/qgseed >/dev/null; adb shell chmod -R 755 /data/local/tmp/qgseed
   runas "mkdir -p files/docs && cp /data/local/tmp/qgseed/data.json files/data.json && cp /data/local/tmp/qgseed/docs/* files/docs/ && rm -f files/data.prev.json"
-  launch 10; stop
+  adb logcat -c; launch 10
+  if [ -z "$(adb shell pidof $PKG | tr -d '\r')" ] || adb logcat -d | grep -q "FATAL EXCEPTION"; then say "FAIL bản cũ không mở được trên máy ảo này (môi trường) – không kiểm được"; adb logcat -d | grep -A3 "FATAL EXCEPTION" | head -5; FAIL=1; return; fi
+  stop
   snap "out/$name-0"; shift
   for mid in "$@"; do step "cài đè $(basename $mid)"; A install -r -g "$mid" >/dev/null || { say "FAIL cài đè $mid"; FAIL=1; return; }; launch 10; stop; done
   adb logcat -c
