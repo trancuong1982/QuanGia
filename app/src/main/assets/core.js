@@ -111,6 +111,7 @@
     (d.lpays || []).concat(d.lints || []).forEach(function (p) { if (!L[p.loan]) lb++; });
     if (lb) errs.push(lb + " lần trả/lãi trỏ tới khoản vay không tồn tại");
     // trường bắt buộc + quy tắc từng dòng
+    var vd = function (s) { return !!s && validD(s); };
     var need = function (k, f, name) { var n = (d[k] || []).filter(function (x) { return x[f] == null || x[f] === ""; }).length; if (n) errs.push(n + " " + name + " thiếu " + (f === "amt" || f === "total" ? "số tiền" : f === "date" ? "ngày" : f === "kind" ? "loại" : f)); };
     need("exps", "amt", "khoản chi"); need("exps", "date", "khoản chi");
     need("incs", "amt", "khoản thu"); need("incs", "date", "khoản thu"); need("incs", "kind", "khoản thu");
@@ -120,7 +121,41 @@
     var badItem = 0; (d.orders || []).forEach(function (o) { (o.items || []).forEach(function (it) {
       var q = +it.qty, p = +it.price; if (!(q > 0) || !isFinite(q) || !(p >= 0) || !isFinite(p) || p !== Math.round(p)) badItem++; }); });
     if (badItem) errs.push(badItem + " dòng hàng có số lượng ≤ 0 hoặc đơn giá âm / không hợp lệ");
-    var vd = function (s) { return !!s && validD(s); };
+    // đơn: phải có dòng hàng hoặc tổng tiền > 0; giảm giá / phí giao không âm; điều chỉnh (trả hàng / giảm giá / hủy) đúng trường con
+    var oNoVal = 0, oNeg = 0, aBad = 0, aDate = 0, aOver = 0, aAfterCx = 0, aQty = 0, aEx = "";
+    var nInt = function (v) { return typeof v === "number" && isFinite(v) && v === Math.round(v) && v >= 0; };
+    (d.orders || []).forEach(function (o) {
+      if (!o || typeof o !== "object") return;
+      var its = Array.isArray(o.items) ? o.items : [];
+      if (o.items != null && !Array.isArray(o.items)) { oNoVal++; return; }
+      if (!its.length && !(nInt(o.total) && o.total > 0)) { oNoVal++; return; }
+      if ((o.disc != null && o.disc !== "" && !nInt(+o.disc)) || (o.ship != null && o.ship !== "" && !nInt(+o.ship))) oNeg++;
+      var base = its.length ? its.reduce(function (t, l) { return t + Math.round((+l.qty || 0) * (+l.price || 0)); }, 0) : o.total;
+      var g = base - Math.round(+o.disc || 0) + Math.round(+o.ship || 0);
+      if (!(g > 0)) { oNoVal++; return; }
+      if (o.adjs == null) return;
+      if (!Array.isArray(o.adjs)) { aBad++; return; }
+      var sum = 0, cx = false, sold = {}, back = {};
+      its.forEach(function (l) { if (l.item) sold[l.item] = (sold[l.item] || 0) + (+l.qty || 0); });
+      o.adjs.forEach(function (a) {
+        var ok = a && typeof a === "object" && (a.kind === "ret" || a.kind === "disc" || a.kind === "cancel") && nInt(a.amt) && (a.kind === "cancel" || a.amt > 0);
+        if (!ok) { aBad++; if (!aEx) aEx = (o.code || o.id) + ": điều chỉnh " + (a && a.amt != null ? a.amt : "thiếu số tiền"); return; }
+        if (!vd(a.date) || (vd(o.date) && a.date < o.date)) aDate++;
+        if (cx) aAfterCx++;
+        if (a.kind === "cancel") cx = true;
+        sum += a.amt;
+        (Array.isArray(a.lines) ? a.lines : []).forEach(function (l) { var q = +l.qty; if (!l.item || !(q > 0) || !sold[l.item]) { aQty++; return; } back[l.item] = (back[l.item] || 0) + q; if (back[l.item] > sold[l.item]) aQty++; });
+        if (a.lines != null && !Array.isArray(a.lines)) aBad++;
+      });
+      if (sum > g) { aOver++; if (!aEx) aEx = (o.code || o.id) + ": giảm " + fmt(sum) + "đ > giá trị " + fmt(g) + "đ"; }
+    });
+    if (oNoVal) errs.push(oNoVal + " đơn không có dòng hàng và không có tổng tiền (giá trị đơn ≤ 0)");
+    if (oNeg) errs.push(oNeg + " đơn có giảm giá / phí giao âm hoặc không hợp lệ");
+    if (aBad) errs.push(aBad + " điều chỉnh đơn sai loại hoặc số tiền âm / thiếu (vd. " + aEx + ")");
+    if (aDate) errs.push(aDate + " điều chỉnh đơn có ngày không hợp lệ hoặc trước ngày bán");
+    if (aAfterCx) errs.push(aAfterCx + " điều chỉnh ghi sau khi đơn đã hủy");
+    if (aOver) errs.push(aOver + " đơn có tổng điều chỉnh lớn hơn giá trị đơn (vd. " + aEx + ")");
+    if (aQty) errs.push(aQty + " dòng trả hàng không có trong đơn hoặc trả vượt số đã bán");
     var preR = 0, preO = 0, rfX = 0, rfD = 0;
     (d.allocs || []).forEach(function (a) { var o = O[a.order], r = R[a.rcpt]; if (!o || !r) return;
       if (vd(a.eff) && vd(r.date) && a.eff < r.date) preR++;
@@ -149,10 +184,15 @@
         var cl = 0, clx = "";
         cp.loans.forEach(function (Lx) {
           var e = QL.check(cp, Lx); if (e.length) { lv++; if (!lx) lx = (Lx.code || Lx.id) + ": " + e[0]; }
-          if (Lx.closed && !Lx.void) { var pl = QL.prinLeft(cp, Lx); if (pl > 0) { cl++; if (!clx) clx = (Lx.code || Lx.id) + " còn gốc " + fmt(pl) + "đ"; } }
+          if (Lx.closed && !Lx.void) {
+            var cd = vd(Lx.closed.date) ? Lx.closed.date : undefined;
+            var pl = Math.max(QL.prinLeft(cp, Lx), cd ? QL.prinLeft(cp, Lx, cd) : 0);
+            var il = cd ? QL.intConfirmed(cp, Lx, cd) - QL.intPaid(cp, Lx, cd) : 0;
+            if (pl > 0 || il > 0) { cl++; if (!clx) clx = (Lx.code || Lx.id) + " còn " + (pl > 0 ? "gốc " + fmt(pl) + "đ" : "") + (pl > 0 && il > 0 ? ", " : "") + (il > 0 ? "lãi " + fmt(il) + "đ" : "") + (cd ? " tại ngày tất toán " + dmy(cd) : ""); }
+          }
         });
         if (lv) errs.push(lv + " khoản vay có số trả vượt gốc/lãi (vd. " + lx + ")");
-        if (cl) errs.push(cl + " khoản vay ghi đã tất toán nhưng còn gốc (vd. " + clx + ")");
+        if (cl) errs.push(cl + " khoản vay ghi đã tất toán nhưng còn gốc/lãi (vd. " + clx + ")");
       }
     }
     return { errs: errs, warns: warns, counts: counts };
