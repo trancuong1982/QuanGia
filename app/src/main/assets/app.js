@@ -574,7 +574,7 @@
     h += tabHead(D.set.name ? "Chào " + esc(D.set.name) : "Quản Gia", dateLine(now));
     h += bookBanner();
     if (updBanner) h += '<button class="warn row" data-a="settings">' + ico("download") + "<span>" + esc(updBanner) + "</span></button>";
-    var fresh = !D.exps.length && !(D.incs || []).length;
+    var fresh = !D.exps.length && !(D.incs || []).length && bookState !== "broken" && bookState !== "stuck";   // sổ hỏng: không mời nhập mới (sẽ không lưu được)
     // 1. Cần chú ý: tối đa 3 việc, quá hạn và hôm nay trước
     var at = attention(m);
     h += '<div class="row between hhead"><h2>Cần chú ý</h2>' + (at.length > 3 ? '<button class="link" data-a="attnAll">Xem tất cả (' + at.length + ")</button>" : "") + "</div>";

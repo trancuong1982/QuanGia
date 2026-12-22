@@ -1246,7 +1246,9 @@
         (err ? '<div class="s rerr">⚠ ' + esc(err) + (from && err.indexOf("thanh toán đủ") >= 0 ? " Ngày có thể áp từ " + dmy(from) + " – anh tự chọn lại ngày nếu đồng ý." : "") + "</div>" : "") +
         '</div><input class="in" style="width:120px;text-align:right" inputmode="numeric" data-money="al_' + o.id + '" aria-label="Số áp vào ' + esc(o.code) + '" value="' + (f["al_" + o.id] ? fmt(f["al_" + o.id]) : "") + '" placeholder="0"></div>';
     }).join("") : '<div class="item"><div class="grow s">Không có đơn nào của khách bán trước ngày này</div></div>') + "</div>";
-    var other = errs.filter(function (e) { return !list.some(function (o) { return e.indexOf(o.code) >= 0; }); });
+    var capX = QB.rcptAvail(d, r, X), totX = lines.reduce(function (t, l) { return t + l.amt; }, 0);
+    var other = errs.filter(function (e) { return !list.some(function (o) { return e.indexOf(o.code) >= 0; }); })
+      .filter(function (e) { return !(totX > capX && /vượt số tiền phiếu|vượt số phiếu/.test(e)); });   // vượt tiền phiếu: đã có dòng tóm tắt chi tiết bên dưới
     if (other.length) h += '<div class="mhint bad">⚠ ' + other.map(esc).join("<br>") + "</div>";
     // 3. tóm tắt sát nút Lưu
     var amt = QB.amtAt(r, X), rf = QB.rcptRefunded(d, r, X), cap = QB.rcptAvail(d, r, X), tot = lines.reduce(function (t, l) { return t + l.amt; }, 0);

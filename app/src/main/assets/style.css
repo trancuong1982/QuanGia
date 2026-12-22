@@ -780,3 +780,4 @@ body.dark .ledger2 .lr b.up{color:#FFB340}
 .realloc-row .rerr{color:var(--red);font-weight:600;white-space:normal}
 .c3 b.red{color:var(--red)}
 .ar3 .bv.ok{color:var(--grn)}
+.warn.bad{background:var(--redC);color:var(--red)}
