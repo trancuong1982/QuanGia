@@ -600,7 +600,8 @@
     if (x.refund) h += '<div class="row" style="gap:8px;flex-wrap:wrap">' + (x.refund ? badge("red", "Cần hoàn " + vnd(x.refund)) : "") + "</div>";
     h += "</div>";
     var need = Math.max(0, x.owe - x.credit);            // số khách cần chuyển thêm
-    var act = x.credit && x.owe ? ["useCredit", "Cấn tiền trả trước vào đơn", "arrows", ' data-v="' + c.id + '"'] : x.owe ? ["newRcpt", "Nhận tiền", "cash", ' data-cust="' + c.id + '"'] : ["newOrder", "Ghi bán", "receipt", ' data-cust="' + c.id + '"'];
+    // MỘT nút chính theo tình trạng: cần hoàn → Xử lý hoàn · có trả trước và còn nợ → Cấn · còn nợ → Nhận tiền · còn lại → Ghi bán
+    var act = x.refund ? ["custRefundGo", "Xử lý hoàn " + vnd(x.refund), "cash", ' data-v="' + c.id + '"'] : x.credit && x.owe ? ["useCredit", "Cấn tiền trả trước vào đơn", "arrows", ' data-v="' + c.id + '"'] : x.owe ? ["newRcpt", "Nhận tiền", "cash", ' data-cust="' + c.id + '"'] : ["newOrder", "Ghi bán", "receipt", ' data-cust="' + c.id + '"'];
     var sec = [];
     if (act[0] !== "newOrder") sec.push('<button class="btn out" data-a="newOrder" data-cust="' + c.id + '">' + ico("receipt", 18) + "Ghi bán</button>");
     if (act[0] !== "newRcpt") sec.push('<button class="btn out" data-a="newRcpt" data-cust="' + c.id + '">' + ico("cash", 18) + (x.owe ? "Nhận tiền" : "Nhận trả trước") + "</button>");
@@ -642,7 +643,7 @@
       var ss = d.stmts.filter(function (s2) { return s2.cust === c.id; }).sort(function (a, b) { return b.at - a.at; });
       if (ss.length) h += '<div class="cap">Bản đã phát hành (bất biến)</div><div class="list">' + ss.map(function (s2) { return '<button class="item" data-a="openStmt" data-v="' + s2.id + '">' + tile("doc", "#8E8E93") + '<div class="grow"><div class="t">' + esc(s2.code) + " · " + esc(s2.title) + '</div><div class="s">Phát hành ' + new Date(s2.at).toLocaleString("vi-VN") + " · " + money(s2.total) + " · " + (s2.sent ? "đã gửi " + dmy(s2.sent.date) : "chưa đánh dấu gửi") + "</div></div></button>"; }).join("") + "</div>";
     }
-    return layer(c.name, c.code, h, '<button class="btn ghost bmore" data-a="custMore" aria-label="Khác"><span class="bm-ic">•••</span><span class="bm-tx">Khác…</span></button><button class="btn grow" data-a="editCust">Sửa hồ sơ</button>');
+    return layer(c.name, c.code, h, '<button class="btn ghost bmore" data-a="custMore" aria-label="Khác"><span class="bm-ic">•••</span><span class="bm-tx">Khác…</span></button><button class="btn out grow" data-a="editCust">Sửa hồ sơ</button>');   // nút chính duy nhất nằm ở thân trang
   };
   /** Nhắc nợ: nếu khách còn tiền trả trước chưa cấn thì cho cấn trước, không đòi thêm */
   A.remind = function (dd) {
@@ -655,6 +656,12 @@
   };
   A.custCall = function () { var c = cust(top().p.id); if (c && c.phone && window.Q && Q.dial) Q.dial(c.phone); };
   A.custTab = function (dd) { top().p.tab = dd.v; G.renderTop(false); };
+  /** Cần hoàn: mở đơn thu dư đầu tiên của khách và đưa thẳng tới lựa chọn xử lý */
+  A.custRefundGo = function (dd) {
+    var d = ensure(), o = d.orders.filter(function (o) { return o.cust === dd.v && QB.paid(d, o) > QB.value(o); }).sort(function (a, b) { return a.date < b.date ? -1 : 1; })[0];
+    if (!o) return toast("Không còn đơn thu dư");
+    A.openOrder({ v: o.id }); A.overMenu();
+  };
   A.custMore = function () {
     var d = ensure(), c = cust(top().p.id), has = d.orders.some(function (o) { return o.cust === c.id; }) || d.rcpts.some(function (r) { return r.cust === c.id; });
     var x = custStats(d)[c.id], bal = x.owe > 0 || x.credit > 0 || x.refund > 0;

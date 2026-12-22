@@ -733,6 +733,7 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public void backupDiscard() { if (!BUSY.get()) Backup.discard(MainActivity.this); }
+        @JavascriptInterface public int bkFiles() { return Store.prefs(MainActivity.this).getInt("bk_files", -1); }
         @JavascriptInterface public long lastBackup() { return Store.prefs(MainActivity.this).getLong("bk_last", 0); }
 
         /* cập nhật */

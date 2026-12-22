@@ -830,7 +830,7 @@
     D.docs.forEach(function (d) { (by[d.asset] = by[d.asset] || []).push(d); });
     Object.keys(by).forEach(function (aid) {
       var a = QG.byId(D.assets, aid);
-      h += '<div class="cap">' + esc(a ? a.name : "Khác") + '</div><div class="list">' + by[aid].map(function (d) {
+      h += '<div class="cap">' + esc(a ? a.name : "Giấy tờ chung") + '</div><div class="list">' + by[aid].map(function (d) {
         var f = (d.files || [])[0], img = f && /^image/.test(f.mime);
         var left = d.expiry ? QG.daysBetween(QG.today(), QG.parseD(d.expiry)) : null;
         return '<button class="item" data-a="openDoc" data-v="' + d.id + '">' + (img ? '<img src="' + esc(fileUrl(f.file)) + '" alt="" style="width:32px;height:32px;border-radius:8px;object-fit:cover">' : tile("doc", "#30B0C7")) +
@@ -2367,7 +2367,7 @@
   function todoRow(u) {
     var r = u.kind === "rem" ? QG.byId(D.rems, u.id) : null;
     if (!r || r.off) return upItem(u);
-    var btn = r.cat ? '<button class="btn sm" data-a="payRem" data-v="' + r.id + '">Đã trả</button>' : '<button class="btn sm tint" data-a="remDoneBtn" data-v="' + r.id + '">Đã xong</button>';
+    var btn = r.cat || +r.amt > 0 ? '<button class="btn sm" data-a="payRem" data-v="' + r.id + '">Ghi khoản trả</button>' : '<button class="btn sm tint" data-a="remDoneBtn" data-v="' + r.id + '">Đã xong</button>';
     return '<div class="item pay"><button class="grow plain" data-a="openUp" data-k="' + u.kind + '" data-v="' + esc(u.id) + '">' + upTile(u) + '<div class="grow"><div class="t">' + esc(u.title) +
       '</div><div class="s">' + esc(u.sub || "") + '</div><div class="s lv-' + u.level + '">' + esc(u.text) + "</div></div></button>" + btn + "</div>";
   }
@@ -3119,36 +3119,83 @@
     };
     var h = "";
     h += '<div class="f"><label class="lab" for="sname">Tên hiển thị ở trang Hôm nay</label><input class="in" id="sname" data-set="name" value="' + esc(D.set.name || "") + '" placeholder="Ví dụ: anh Cường"></div>';
-    h += '<div class="list">' + row("bizSet", tile("briefcase", "#0A84FF"), "Kinh doanh", D.biz && D.biz.on ? "Đang bật – bán hàng, khách, công nợ, đối soát" : "Đang tắt – bật khi cần ghi bán hàng, công nợ khách") + "</div>";
     var th = themeMode(), thName = { light: "Sáng", dark: "Tối", system: "Theo hệ thống" }[th];
     var lock = Q && Q.lockOn(), nok = Q ? Q.notifOk() : true, lb = Q ? Q.lastBackup() : 0, ver = Q ? Q.version() : "web";
-    h += '<div class="cap">Hiển thị & bảo mật</div><div class="list">' +
-      row("themeSheet", tile(th === "dark" ? "moon" : th === "light" ? "sun" : "phone2", "#5856D6"), "Giao diện", "", '<span class="muted">' + thName + '</span><span class="chev">' + ico("chev", 18) + "</span>") +
-      '<div class="item">' + tile("lock", "#8E8E93") + '<div class="grow"><div class="t">Khóa app</div><div class="s">Vân tay, khuôn mặt hoặc mật khẩu máy</div></div><button class="switch' + (lock ? " on" : "") + '" role="switch" aria-checked="' + (lock ? "true" : "false") + '" aria-label="Khóa app" data-a="toggleLock"><i></i></button></div>' +
-      (lock && Q && Q.showPriv ? '<div class="item">' + tile("lock", "#8E8E93") + '<div class="grow"><div class="t">Hiện số tiền ngoài app</div><div class="s">' + (Q.showPriv() ? "Widget và màn hình khóa đang HIỆN số tiền, tên việc" : "Đang che số tiền, tên khách, tên việc trên widget và màn hình khóa") + '</div></div><button class="switch' + (Q.showPriv() ? " on" : "") + '" role="switch" aria-checked="' + Q.showPriv() + '" aria-label="Hiện số tiền ngoài app" data-a="togglePriv"><i></i></button></div>' : "") + "</div>";
-    h += '<div class="cap">Ghi chi phí nhanh từ mọi nơi</div><div class="list">' +
-      row("addTile", tile("receipt", "#0A7D5F"), "Thêm ô vào bảng kéo thông báo", "Đang dùng app nào cũng kéo xuống, chạm “Ghi chi phí”") +
-      row("pinShortcut", tile("plus", "#0A7D5F"), "Ghim nút ra màn hình chính", "Hoặc nhấn giữ biểu tượng Quản Gia → Ghi chi phí") +
-      row("widgetHelp", tile("grid", "#30B0C7"), "Widget ngoài màn hình chính", "Tổng chi tháng + nút ghi nhanh") + "</div>";
-    h += '<div class="cap">Thông báo</div><div class="list">' +
+    var bkN = Q && Q.bkFiles ? Q.bkFiles() : -1;
+    h += bookBanner();
+    // 1. Giao diện
+    h += '<div class="cap">Giao diện</div><div class="list">' + row("themeSheet", tile(th === "dark" ? "moon" : th === "light" ? "sun" : "phone2", "#5856D6"), "Giao diện", "", '<span class="muted">' + thName + '</span><span class="chev">' + ico("chev", 18) + "</span>") + "</div>";
+    // 2. Nhắc & quyền
+    h += '<div class="cap">Nhắc việc & quyền</div><div class="list">' +
       row(nok ? "testNotif" : "askNotif", tile("bell", "#FF3B30"), "Thông báo nhắc việc", nok ? "Đang bật · chạm để gửi thử" : "Cần bật quyền – app không báo được nhắc việc. Chạm để bật", nok ? '<span class="badge b-green">Bật</span>' : '<span class="badge b-red">Tắt</span>') +
       '<div class="item">' + tile("bell", "#FF9500") + '<div class="grow"><div class="t">Đổ chuông ngày đến hạn</div><div class="s">Chuông kêu tối đa 2 phút + hiện toàn màn hình, kể cả khi khóa máy</div></div><button class="switch' + (D.set.ring !== "off" ? " on" : "") + '" role="switch" aria-checked="' + (D.set.ring !== "off") + '" aria-label="Đổ chuông" data-a="toggleRing"><i></i></button></div>' +
       (Q && Q.exactOk && !Q.exactOk() ? row("askExact", tile("clock", "#FF3B30"), "Cần bật quyền báo đúng giờ", "Máy đang tắt “Báo thức & lời nhắc” – nhắc có thể trễ. Chạm để bật", '<span class="badge b-red">Tắt</span>') : "") +
       (D.set.ring !== "off" && Q && Q.fsOk && !Q.fsOk() ? row("askFs", tile("phone2", "#FF3B30"), "Cho phép hiện toàn màn hình", "Máy đang chặn – chạm để bật", '<span class="badge b-red">Tắt</span>') : "") +
       (D.set.ring !== "off" ? row("testRing", tile("bell", "#5856D6"), "Thử chuông báo", "Đổ chuông ngay để nghe thử") : "") +
       '<div class="item">' + tile("calendar", "#34C759") + '<div class="grow t">Giờ nhắc mặc định</div><input class="in" type="time" data-set="notifyAt" value="' + esc(D.set.notifyAt || "08:00") + '" style="width:120px;height:36px;background:var(--fill)"></div></div>';
-    h += bookBanner();
-    h += '<div class="cap">Dữ liệu</div><div class="list">' +
-      row("bkSave", tile("cloud", "#007AFF"), "Sao lưu ngay", "Lưu lên Google Drive hoặc vào máy") +
-      row("bkOpen", tile("download", "#34C759"), "Khôi phục từ file sao lưu", "") +
-      row("cats", tile("tag", "#FF2D55"), "Danh mục chi phí", "Thêm, đổi tên, ẩn loại chi phí") + "</div>";
-    h += '<div class="foot-note">' + (lb ? "Sao lưu gần nhất: " + new Date(lb).toLocaleString("vi-VN") : "Chưa sao lưu lần nào") + ". File sao lưu gồm toàn bộ dữ liệu, ảnh và file hồ sơ.</div>";
-    h += '<div class="cap">Ứng dụng</div><div class="list">' +
-      '<button class="item" data-a="updCheck" id="updRow">' + tile("download", "#0A7D5F") + '<div class="grow"><div class="t">' + (updInfo && updInfo.available ? "Cập nhật lên " + esc(updInfo.latest) : "Kiểm tra cập nhật") + '</div><div class="s" id="updTxt">Phiên bản ' + esc(ver) + "</div></div>" + (updInfo && updInfo.available ? '<span class="badge b-red">Mới</span>' : '<span class="chev">' + ico("chev", 18) + "</span>") + "</button></div>";
+    // 3. Bảo mật
+    h += '<div class="cap">Bảo mật</div><div class="list">' +
+      '<div class="item">' + tile("lock", "#8E8E93") + '<div class="grow"><div class="t">Khóa app</div><div class="s">Vân tay, khuôn mặt hoặc mật khẩu máy</div></div><button class="switch' + (lock ? " on" : "") + '" role="switch" aria-checked="' + (lock ? "true" : "false") + '" aria-label="Khóa app" data-a="toggleLock"><i></i></button></div>' +
+      (lock && Q && Q.showPriv ? '<div class="item">' + tile("lock", "#8E8E93") + '<div class="grow"><div class="t">Hiện số tiền ngoài app</div><div class="s">' + (Q.showPriv() ? "Widget và màn hình khóa đang HIỆN số tiền, tên việc" : "Đang che số tiền, tên khách, tên việc trên widget và màn hình khóa") + '</div></div><button class="switch' + (Q.showPriv() ? " on" : "") + '" role="switch" aria-checked="' + Q.showPriv() + '" aria-label="Hiện số tiền ngoài app" data-a="togglePriv"><i></i></button></div>' : "") + "</div>";
+    // 4. Sao lưu & khôi phục
+    h += '<div class="cap">Sao lưu & khôi phục</div><div class="list">' +
+      row("bkSave", tile("cloud", "#007AFF"), "Sao lưu ngay", lb ? "Gần nhất " + new Date(lb).toLocaleString("vi-VN") + (bkN >= 0 ? " · " + bkN + " ảnh/chứng từ" : "") + " · đã đọc lại kiểm tra" : "Chưa sao lưu lần nào – nên sao lưu ngay", lb ? null : '<span class="badge b-red">Chưa có</span>') +
+      row("bkOpen", tile("download", "#34C759"), "Khôi phục từ file sao lưu", "Xem trước số liệu, ảnh rồi mới thay") +
+      row("bkHelp", tile("info", "#8E8E93"), "Cách sao lưu & thử khôi phục an toàn", "Mật khẩu, nháp, kiểm tra bản sao lưu") + "</div>";
+    // 5. Danh mục · Kinh doanh · Ghi nhanh
+    h += '<div class="cap">Quản lý danh mục</div><div class="list">' + row("cats", tile("tag", "#FF2D55"), "Danh mục chi phí", "Thêm, đổi tên, ẩn loại chi phí") + "</div>";
+    h += '<div class="cap">Kinh doanh</div>' + '<div class="list">' + row("bizSet", tile("briefcase", "#0A84FF"), "Kinh doanh", D.biz && D.biz.on ? "Đang bật – bán hàng, khách, công nợ, đối soát" : "Đang tắt – bật khi cần ghi bán hàng, công nợ khách") + "</div>";
+    h += '<div class="cap">Ghi chi phí nhanh từ mọi nơi</div><div class="list">' +
+      row("addTile", tile("receipt", "#0A7D5F"), "Thêm ô vào bảng kéo thông báo", "Đang dùng app nào cũng kéo xuống, chạm “Ghi chi phí”") +
+      row("pinShortcut", tile("plus", "#0A7D5F"), "Ghim nút ra màn hình chính", "Hoặc nhấn giữ biểu tượng Quản Gia → Ghi chi phí") +
+      row("widgetHelp", tile("grid", "#30B0C7"), "Widget ngoài màn hình chính", "Tổng chi tháng + nút ghi nhanh") + "</div>";
+    // 6. Cập nhật & trợ giúp
+    h += '<div class="cap">Cập nhật & trợ giúp</div><div class="list">' +
+      '<button class="item" data-a="updCheck" id="updRow">' + tile("download", "#0A7D5F") + '<div class="grow"><div class="t">' + (updInfo && updInfo.available ? "Cập nhật lên " + esc(updInfo.latest) : "Kiểm tra cập nhật") + '</div><div class="s" id="updTxt">Phiên bản ' + esc(ver) + "</div></div>" + (updInfo && updInfo.available ? '<span class="badge b-red">Mới</span>' : '<span class="chev">' + ico("chev", 18) + "</span>") + "</button>" + row("help", tile("book", "#5856D6"), "Hướng dẫn sử dụng", "Ngắn gọn theo từng tính năng") + row("whatsNew", tile("sparkle", "#FF9500"), "Có gì mới", "Các thay đổi theo phiên bản") + "</div>";
     if (updInfo && updInfo.available && updInfo.notes) h += '<div class="card small" style="white-space:pre-wrap;line-height:1.45">' + esc(updInfo.notes) + "</div>";
-    h += '<div class="small muted" style="text-align:center;line-height:1.6;padding:6px 0">Quản Gia · tác giả Tom Tom<br>Dữ liệu chỉ lưu trên máy của anh, không gửi đi đâu.</div>';
+    h += '<div class="small muted" style="text-align:center;line-height:1.6;padding:6px 0">Quản Gia ' + esc(ver) + ' · tác giả Tom Tom<br>Bản chính thức chỉ tải từ github.com/trancuong1982/QuanGia (nút Kiểm tra cập nhật ở trên)<br>Dữ liệu chỉ lưu trên máy của anh, không gửi đi đâu.</div>';
     return layer("Cài đặt", "", h);
   };
+  /* ---------- Hướng dẫn · Có gì mới · Sao lưu an toàn ---------- */
+  var HELP = [
+    ["Ghi chi, ghi thu", "receipt", ["Bấm + hoặc nút mic. Chỉ cần số tiền, loại và ngày; phần nâng cao (chia nhiều tháng, ảnh, ghi chú) mở khi cần.", "Gõ số kiểu 850k, 1,5tr, 1tr5 đều được. “1.500 triệu” là mơ hồ – app sẽ hỏi lại.", "Khoản trả trước cho nhiều tháng: tiền thực chi chỉ tính tháng trả; “Chi phí tính cho tháng” chia đều các tháng."]],
+    ["Lịch thu chi", "calendar", ["Thu – Chi › Lịch: số theo ngày thực trả / thực nhận. Chạm một ngày để xem các khoản và tổng của ngày đó.", "Ghi từ màn ngày: form điền sẵn đúng ngày, lưu xong quay lại đúng ngày đó."]],
+    ["Nhắc việc", "bell", ["Quá hạn / Hôm nay / Sắp tới. Việc có tiền (hóa đơn): bấm “Đã trả” để ghi khoản chi. Việc không có tiền: “Đã xong” – không tạo khoản chi.", "Thông báo cần quyền của máy; nếu tắt, Cài đặt sẽ báo “Cần bật quyền”."]],
+    ["Tài sản & hồ sơ", "house", ["Nhà, xe, thiết bị: bảo hành, giấy tờ, việc sắp hạn, lịch sử chi.", "Xe: km và mức tiêu hao chỉ tính từ các lần ghi đã phát sinh; km giảm bất thường sẽ được báo."]],
+    ["Sổ vay & cho vay", "loan", ["Tôi cho vay / Tôi đi vay tính riêng. Gốc vay/cho vay không phải thu/chi – chỉ tiền lãi mới tính.", "Tất toán không ghi thêm tiền. Miễn lãi không được làm lãi xác nhận thấp hơn lãi đã nhận."]],
+    ["Kinh doanh (bật khi cần)", "briefcase", ["Cài đặt › Kinh doanh › Bật. Sổ kinh doanh tách hẳn sổ gia đình.", "Ghi bán → Nhận tiền → app áp vào đơn (gợi ý đơn cũ trước, anh chọn lại được). Tiền dư là trả trước của khách.", "Nhắc nợ / đối soát: xuất PDF, ảnh Zalo, có QR khi còn phải chuyển; app không tự gửi."]],
+    ["Bảo mật", "lock", ["Khóa app bằng vân tay/khuôn mặt/mật khẩu máy. Khi khóa, widget và màn hình khóa che số tiền, tên việc (có thể chọn hiện).", "Cập nhật chỉ nhận bản chính thức từ github.com/trancuong1982/QuanGia, có kiểm mã SHA-256 và chữ ký."]]
+  ];
+  PAGES.help = function () {
+    return layer("Hướng dẫn sử dụng", "", HELP.map(function (x) {
+      return '<div class="card"><div class="row" style="gap:10px;align-items:center">' + tile(x[1], "#0A7D5F") + "<b>" + esc(x[0]) + '</b></div><ul class="small" style="margin:8px 0 0 18px;padding:0;line-height:1.55">' + x[2].map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul></div>";
+    }).join("") + '<button class="btn out" data-a="bkHelp">Sao lưu & khôi phục an toàn</button>');
+  };
+  var NEWS = [
+    ["2.13", ["Cài đặt nhóm lại: Giao diện, Nhắc & quyền, Bảo mật, Sao lưu (hiện lần sao lưu gần nhất), Danh mục, Kinh doanh, Cập nhật.", "Thêm Hướng dẫn sử dụng, Có gì mới.", "Lịch ngày: thêm Chênh lệch; nút Ghi thu điền đúng ngày.", "Chi tiết khách: một nút chính theo tình trạng (Nhận tiền / Cấn trả trước / Xử lý hoàn / Ghi bán).", "Nút bấm tối thiểu 44px, dễ chạm hơn."]],
+    ["2.12", ["Khôi phục sao lưu an toàn: xem trước, tắt ngang vẫn giữ trọn dữ liệu cũ, từ chối file hỏng.", "Sổ hỏng không bị ghi đè; có xuất bản cứu hộ.", "Cập nhật chỉ nhận tệp chính thức (SHA-256 + chữ ký).", "Phân bổ phiếu đã hoàn, Thu ròng sau hoàn, lọc khách, QR cũ khi đã trả đủ, miễn lãi hồi tố, km tương lai."]],
+    ["2.11.2", ["Chặn áp tiền trùng trong quá khứ; nháp cũ không ghi đè đơn đã đổi; QR trả một phần."]],
+    ["2.11.1", ["Khóa xóa đơn có điều chỉnh/đối soát; điều chỉnh không sửa kỳ đã chốt."]],
+    ["2.11", ["Sửa ngày không hợp lệ, lịch thu chi, sổ vay, đối soát đã phát hành."]]
+  ];
+  PAGES.whatsNew = function () {
+    return layer("Có gì mới", "Đang dùng " + (Q ? Q.version() : "web"), NEWS.map(function (x) {
+      return '<div class="card"><b>Quản Gia ' + esc(x[0]) + '</b><ul class="small" style="margin:8px 0 0 18px;padding:0;line-height:1.55">' + x[1].map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul></div>";
+    }).join(""));
+  };
+  PAGES.bkHelp = function () {
+    var L = ["Sao lưu ngay: chọn Google Drive hoặc thư mục máy. App ghi xong sẽ ĐỌC LẠI file để kiểm tra rồi mới báo “Đã sao lưu”.",
+      "Mật khẩu (khuyên dùng vì có giấy tờ cá nhân) mã hóa toàn bộ file. QUÊN MẬT KHẨU LÀ KHÔNG MỞ LẠI ĐƯỢC – ghi lại ở nơi an toàn.",
+      "File sao lưu gồm sổ, ảnh, chứng từ, PDF đối soát. KHÔNG gồm bản nháp đang nhập dở (nháp chỉ ở trên máy này).",
+      "Khôi phục: app mở và kiểm tra file trước (ngày, phiên bản, số khoản, khách, công nợ, số ảnh), anh xem rồi mới bấm Khôi phục. File hỏng / sai mật khẩu: dữ liệu hiện tại giữ nguyên.",
+      "Sau khôi phục: nhắc việc và widget theo sổ mới; nháp của sổ cũ được cất riêng để xem / sao chép.",
+      "Thử khôi phục an toàn: dùng một máy khác (hoặc máy mượn) cài Quản Gia, khôi phục file sao lưu và so số liệu – không thử trên máy đang dùng thật."];
+    return layer("Sao lưu & khôi phục an toàn", "", '<div class="card"><ol class="small" style="margin:0 0 0 18px;padding:0;line-height:1.6">' + L.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ol></div>" +
+      '<div class="grid2"><button class="btn" data-a="bkSave">Sao lưu ngay</button><button class="btn out" data-a="bkOpen">Khôi phục</button></div>');
+  };
+  A.help = function () { push("help", {}); };
+  A.whatsNew = function () { push("whatsNew", {}); };
+  A.bkHelp = function () { closeSheet(); push("bkHelp", {}); };
   PAGES.cats = function () {
     var h = '<div class="tiny muted" style="padding:0 4px;line-height:1.5">Bấm vào từng loại để đổi tên, đổi nhóm, gộp hoặc xóa. Trước khi đổi, app báo rõ ảnh hưởng tới các khoản chi, lịch nhắc và ngân sách.</div>';
     h += QG.GROUPS.map(function (g) {
@@ -3378,24 +3425,36 @@
     push("assetForm", { id: a.id, f: f });
   };
   A.saveAsset = saveAsset;
+  /** Xóa tài sản: xem trước hậu quả; GIỮ giấy tờ + ảnh (chuyển sang Giấy tờ chung) và mọi khoản chi đã ghi; có Hoàn tác */
   A.delAsset = function () {
     var id = top().p.id, a = QG.byId(D.assets, id);
-    var ne = D.exps.filter(function (e) { return e.asset === id; }).length;
-    confirmBox("Xóa “" + a.name + "”? Các lịch nhắc và hồ sơ của mục này sẽ bị xóa. " + (ne ? ne + " khoản chi đã ghi vẫn giữ trong thống kê (không gắn tài sản)." : ""), "Xóa", function () {
-      var gone = a.photo ? [a.photo] : [];
-      D.docs.filter(function (x) { return x.asset === id; }).forEach(function (x) { (x.files || []).forEach(function (f) { gone.push(f.file); }); });
-      D.rems = D.rems.filter(function (r) { return r.asset !== id; });
-      D.docs = D.docs.filter(function (x) { return x.asset !== id; });
-      D.exps.forEach(function (e) { if (e.asset === id) e.asset = ""; });
-      D.assets.forEach(function (x) { if (x.house === id) delete x.house; });
-      D.assets = D.assets.filter(function (x) { return x.id !== id; });
-      if (!save()) return;
-      purgeFiles(gone);
-      closeSheet();
-      while (S.stack.length && (top().p.id === id || top().name === "assetForm")) S.stack.pop();
-      renderTop(true); renderTab();
-      toast("Đã xóa");
-    }, true);
+    var ne = D.exps.filter(function (e) { return e.asset === id; }).length, nr = D.rems.filter(function (r) { return r.asset === id; }).length;
+    var ds = D.docs.filter(function (x) { return x.asset === id; }), nf = ds.reduce(function (t, x) { return t + (x.files || []).length; }, 0);
+    var kids = D.assets.filter(function (x) { return x.house === id; }).length;
+    var L = [];
+    if (nr) L.push("Xóa " + nr + " lịch nhắc của “" + a.name + "”");
+    if (ds.length) L.push("Giữ " + ds.length + " giấy tờ" + (nf ? " (" + nf + " ảnh/tệp)" : "") + " – chuyển sang Giấy tờ chung, không mất");
+    if (ne) L.push("Giữ " + ne + " khoản chi đã ghi – vẫn tính trong thống kê, chỉ bỏ gắn tài sản");
+    if (kids) L.push(kids + " thiết bị đang thuộc nhà này sẽ thành thiết bị không gắn nhà");
+    if (a.photo) L.push("Xóa ảnh đại diện của mục này");
+    sheet("Xóa “" + a.name + "”?", '<div class="small" style="line-height:1.55">' + (L.length ? "<ul style=\"margin:0 0 0 18px;padding:0\">" + L.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>" : "Mục này chưa có dữ liệu liên quan.") + "</div>" +
+      '<button class="btn danger" data-a="sheetFn" data-v="ok">Xóa ' + esc(a.name) + '</button><button class="btn ghost" data-a="sheetFn" data-v="no">Không xóa</button>', {
+      no: function () { closeSheet(); },
+      ok: function () {
+        var before = lastGood;
+        D.rems = D.rems.filter(function (r) { return r.asset !== id; });
+        D.docs.forEach(function (x) { if (x.asset === id) { x.asset = ""; x.note = (x.note ? x.note + " · " : "") + "Từ " + a.name; } });
+        D.exps.forEach(function (e) { if (e.asset === id) e.asset = ""; });
+        D.assets.forEach(function (x) { if (x.house === id) delete x.house; });
+        D.assets = D.assets.filter(function (x) { return x.id !== id; });
+        if (!save()) return;
+        closeSheet();
+        while (S.stack.length && (top().p.id === id || top().name === "assetForm")) S.stack.pop();
+        renderTop(true); renderTab();
+        var after = lastGood;                                            // ảnh đại diện chỉ xóa khỏi máy khi anh không hoàn tác (giữ tệp để Hoàn tác trả lại đủ)
+        snack("Đã xóa " + a.name + (ds.length ? " · giấy tờ giữ ở Giấy tờ chung" : ""), [["Hoàn tác", function () { undoTo(before, after, [], "Đã khôi phục " + a.name); }]]);
+      }
+    });
   };
   A.tplSheet = function (d) { tplSheet(d.v); };
 

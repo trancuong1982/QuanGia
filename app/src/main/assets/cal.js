@@ -141,12 +141,12 @@
   A.calDay = function (x) { S.calSel = x.v; push("calDay", { day: x.v }); };
   PAGES.calDay = function (p) {
     var day = p.day, both = !!S.calInc, x = dayTx(day), fut = day > td();
-    var h = fut || (!x.spent && !x.income) ? "" : '<div class="caltot"><div><span>Tổng chi</span><b class="neg">' + sg("−", x.spent) + "</b></div>" + (both ? '<div><span>Tổng thu</span><b class="pos">' + sg("+", x.income) + "</b></div>" : "") + "</div>";
+    var h = fut || (!x.spent && !x.income) ? "" : '<div class="caltot"><div><span>Tổng chi</span><b class="neg">' + sg("−", x.spent) + "</b></div>" + (both ? '<div><span>Tổng thu</span><b class="pos">' + sg("+", x.income) + "</b></div>" + '<div><span>Chênh lệch</span><b class="' + (x.income - x.spent >= 0 ? "pos" : "neg") + '">' + (x.income - x.spent >= 0 ? sg("+", x.income - x.spent) : sg("−", x.spent - x.income)) + "</b></div>" : "") + '</div><div class="tiny muted" style="padding:0 4px">Theo ngày thực trả / thực nhận</div>';
     var rows = fut ? "" : dayRows(x, both, false);
     if (fut) h += '<div class="empty"><b>Ngày chưa tới</b>Không ghi là đã thu / chi cho ngày chưa tới. Muốn nhớ khoản sẽ trả, đặt nhắc.<button class="btn out" data-a="calRem" style="margin-top:10px">' + ico("bell", 18) + " Đặt nhắc ngày " + dmy(day) + "</button></div>";
     else if (!rows) h += '<div class="empty"><b>Chưa có giao dịch</b><div class="row" style="gap:8px;justify-content:center;margin-top:10px"><button class="btn" data-a="calAddExp">Ghi chi</button>' + (both ? '<button class="btn out" data-a="calAddInc">Ghi thu</button>' : "") + "</div></div>";
     else h += rows;
-    var foot = fut || !rows ? "" : '<button class="btn ' + (both ? "out" : "grow") + '" data-a="calAddExp">+ Ghi chi ngày ' + dmy(day).slice(0, 5) + "</button>" + (both ? '<button class="btn grow" data-a="calAddInc">+ Ghi thu</button>' : "");
+    var foot = fut || !rows ? "" : '<button class="btn ' + (both ? "out" : "grow") + '" data-a="calAddExp">+ Ghi chi ngày ' + dmy(day).slice(0, 5) + "</button>" + (both ? '<button class="btn grow" data-a="calAddInc">+ Ghi thu ngày ' + dmy(day).slice(0, 5) + "</button>" : "");
     return layer(dmy(day), WDF[QG.parseD(day).getDay()] + " · Sổ Gia đình", h, foot);
   };
   /** Ghi từ ngày đang xem: form điền đúng ngày đó (kể cả tháng cũ), không tự nhảy về hôm nay */
