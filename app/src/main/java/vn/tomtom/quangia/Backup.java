@@ -107,9 +107,16 @@ public final class Backup {
 
     /** Bước 2 (sau khi anh xác nhận xem trước): thay sổ + hồ sơ nguyên khối, rồi dọn nhắc/hàng đợi của sổ cũ. */
     static void commit(Context c) throws Exception {
-        Store.vault(c).commit();
+        // tăng thế hệ sổ TRƯỚC khi thay: app bị tắt giữa chừng thì lần mở sau vẫn biết nháp / nhắc / "Đã xong" là của sổ cũ
+        long g0 = Notify.gen(c);
+        Store.prefs(c).edit().putLong("bk_gen", g0 + 1).commit();
+        try { Store.vault(c).commit(); }
+        catch (Exception e) {
+            if (!"stuck".equals(Store.vault(c).recover())) Store.prefs(c).edit().putLong("bk_gen", g0).commit();   // đã trả bộ cũ → giữ thế hệ cũ
+            throw e;
+        }
         tmpFile(c).delete();
-        Notify.resetForNewBook(c);
+        Notify.resetForNewBook(c, false);
     }
 
     static void discard(Context c) { Store.vault(c).discardStage(); tmpFile(c).delete(); }
@@ -117,7 +124,7 @@ public final class Backup {
     /** Gọi khi mở app. Trả none | finished | rolled_back | stuck. */
     static String recover(Context c) {
         String r = Store.vault(c).recover();
-        if ("finished".equals(r)) Notify.resetForNewBook(c);
+        if ("finished".equals(r)) Notify.resetForNewBook(c, false);
         Store.prefs(c).edit().putString("rs_state", r).apply();
         return r;
     }

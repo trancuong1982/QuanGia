@@ -36,32 +36,28 @@
       else if (x.kind === "refund") { r.ref.push(x); r.refund += +x.amt || 0; }
       else r.other.push(x);                                        // chuyển nội bộ / tiền vay ghi kiểu cũ: không tính thu
     });
-    if (window.QL) QL.txns(d, day).forEach(function (t) {
-      r.loan.push(t);
-      var it = t.voided ? 0 : lSign(t) * t.int;
-      if (lIsInc(t)) r.income += it; else r.spent += it;           // chỉ phần lãi; hủy lãi = điều chỉnh giảm đúng bên Thu / Chi của giao dịch gốc
-    });
+    if (window.QL) QL.txns(d, day).forEach(function (t) { r.loan.push(t); });
+    var f = QG.flow(d, day);                                       // TỔNG theo công thức chung (giống Tổng quan / Sổ Thu–Chi)
+    r.spent = f.spent; r.income = f.inc; r.refund = f.refund; r.net = f.net; r.diff = f.diff;
     return r;
   }
   /** Tổng theo ngày cho cả kỳ [from, to] – một lần duyệt */
   function sums(from, to) {
-    var d = D(), m = {}, t0 = td(), get = function (k) { return m[k] || (m[k] = { s: 0, i: 0 }); };
-    d.exps.forEach(function (e) { if (e.book !== "biz" && !QG.isFuture(e) && e.date >= from && e.date <= to) get(e.date).s += +e.amt || 0; });
-    (d.incs || []).forEach(function (x) {
-      if (x.book === "biz" || x.date < from || x.date > to || x.date > t0) return;
-      if (x.kind === "income") get(x.date).i += +x.amt || 0; else if (x.kind === "refund") get(x.date).r = (get(x.date).r || 0) + (+x.amt || 0);
-    });
-    if (window.QL) {
-      var ms = {}; for (var k = from.slice(0, 7); k <= to.slice(0, 7); k = QG.ymAdd(k, 1)) ms[k] = 1;
-      Object.keys(ms).forEach(function (mm) {
-        QL.txns(d, mm).forEach(function (t) {
-          if (t.d < from || t.d > to || t.voided) return;
-          var v = lSign(t) * t.int; if (!v) return;
-          if (lIsInc(t)) get(t.d).i += v; else get(t.d).s += v;
-        });
-      });
+    var d = D(), m = {}, t0 = td();
+    for (var k = from; k <= to && k <= t0; k = addD(k, 1)) {
+      var f = QG.flow(d, k);                                      // cùng công thức với chi tiết ngày và Tổng quan
+      if (f.spent || f.inc || f.refund) m[k] = { s: f.spent, i: f.inc, r: f.refund };
     }
     return m;
+  }
+
+  /** Hộp tổng dùng chung cho Lịch tháng/tuần và chi tiết ngày: Chi đã trả · Hoàn tiền · Thực chi · Thực thu · Chênh lệch */
+  function totBox(sp, rf, inc, both) {
+    var net = sp - rf, diff = inc - net, c = function (k, v, cls) { return '<div><span>' + k + '</span><b class="' + cls + '">' + v + "</b></div>"; };
+    var h = '<div class="caltot">' + (rf ? c("Chi đã trả", sg("−", sp), "neg") + c("Hoàn tiền", sg("+", rf), "pos") : "") +
+      c("Thực chi", net >= 0 ? sg("−", net) : sg("+", -net), net > 0 ? "neg" : "pos") +
+      (both ? c("Thực thu", sg("+", inc), "pos") + c("Chênh lệch", diff >= 0 ? sg("+", diff) : sg("−", -diff), diff >= 0 ? "pos" : "neg") : "") + "</div>";
+    return h + '<div class="tiny muted" style="padding:0 4px">Theo ngày thực trả / thực nhận · Thực chi = chi đã trả − hoàn tiền</div>';
   }
 
   /* ================= Trang Lịch ================= */
@@ -80,15 +76,15 @@
       '<div class="seg calseg">' + [["0", "Chỉ chi"], ["1", "Thu và chi"]].map(function (x) { return '<button class="' + (String(+both) === x[0] ? "on" : "") + '" data-a="calInc" data-v="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div></div>";
     h += '<div class="calnav"><button class="round" data-a="calStep" data-v="-1" aria-label="Kỳ trước">' + ico("back", 20) + '</button><b>' + title + '</b><button class="round" data-a="calStep" data-v="1" aria-label="Kỳ sau">' + ico("chev", 20) + "</button>" +
       (sel !== t0 || (mode === "month" ? from.slice(0, 7) !== t0.slice(0, 7) : false) ? '<button class="chip" data-a="calToday">Hôm nay</button>' : "") + "</div>";
-    h += '<div class="caltot"><div><span>Đã chi</span><b class="neg">' + sg("−", totS) + "</b></div>" + (both ? '<div><span>Đã thu</span><b class="pos">' + sg("+", totI) + "</b></div>" : "") + "</div>";
-    if (totR) h += '<div class="tiny muted" style="padding:0 4px;margin-top:-6px">Có hoàn tiền ' + fmt(totR) + " đ trong kỳ → chi ròng " + fmt(totS - totR) + " đ (xem dòng hoàn trong chi tiết ngày).</div>";
+    h += totBox(totS, totR, totI, both);
     // lưới: T2 → CN
     var head = '<div class="calhd">' + [1, 2, 3, 4, 5, 6, 0].map(function (w) { return "<span>" + WD[w] + "</span>"; }).join("") + "</div>";
     var cell = function (day, inMonth) {
       if (!inMonth) return '<div class="cday out"></div>';
       var v = m[day] || { s: 0, i: 0 }, fut = day > t0;
       // âm = chỉ có điều chỉnh giảm (vd. hủy lãi) → ký hiệu ↺, không đảo dấu sang bên kia
-      var lines = (both && v.i ? '<i class="pos">' + (v.i < 0 ? "↺" : "+") + short(v.i) + "</i>" : "") + (v.s ? '<i class="neg">' + (v.s < 0 ? "↺" : "−") + short(v.s) + "</i>" : "");
+      var net = v.s - (v.r || 0), mk = v.r || v.s < 0 ? "↺" : "";   // ô ngày = Thực chi (chi đã trả − hoàn); ↺ = có hoàn tiền / điều chỉnh giảm
+      var lines = (both && v.i ? '<i class="pos">' + (v.i < 0 ? "↺" : "+") + short(v.i) + "</i>" : "") + (net || v.r ? '<i class="' + (net > 0 ? "neg" : "pos") + '">' + mk + (net > 0 ? "−" + short(net) : net < 0 ? "+" + short(-net) : "0") + "</i>" : "");
       return '<button class="cday' + (day === sel ? " sel" : "") + (fut ? " fut" : "") + '" data-a="calDay" data-v="' + day + '" aria-label="' + dmy(day) + (v.s ? ", chi " + fmt(v.s) + " đồng" : "") + (both && v.i ? ", thu " + fmt(v.i) + " đồng" : "") + '"><span class="dn' + (day === t0 ? " today" : "") + '">' + (+day.slice(8)) + "</span>" + lines + "</button>";
     };
     if (mode === "month") {
@@ -102,11 +98,11 @@
       h += '<div class="calg">' + head + '<div class="calgrid">' + w + "</div></div>";
       for (var j = 0; j < 7; j++) {
         var day = addD(from, j), x = dayTx(day), rows = dayRows(x, both, true);
-        if (rows) list += '<button class="cap calcap" data-a="calDay" data-v="' + day + '">' + WDF[QG.parseD(day).getDay()] + ", " + dmy(day) + (x.spent ? " · " + sg("−", x.spent) : "") + (both && x.income ? " · " + sg("+", x.income) : "") + "</button>" + rows;
+        if (rows) list += '<button class="cap calcap" data-a="calDay" data-v="' + day + '">' + WDF[QG.parseD(day).getDay()] + ", " + dmy(day) + (x.net ? " · " + (x.net > 0 ? sg("−", x.net) : sg("+", -x.net)) : "") + (both && x.income ? " · " + sg("+", x.income) : "") + "</button>" + rows;
       }
       h += list || '<div class="empty">Tuần này chưa có giao dịch' + (both ? "" : " chi") + ".</div>";
     }
-    h += '<div class="tiny muted" style="padding:0 4px;line-height:1.45">↺ = chỉ có điều chỉnh giảm trong ngày (vd. hủy lãi đã ghi). Theo ngày tiền thực trả / thực nhận (như Sổ Thu–Chi, chế độ Đã trả). Gốc vay / cho vay không tính – chỉ phần lãi. Không gồm sổ Kinh doanh.</div>';
+    h += '<div class="tiny muted" style="padding:0 4px;line-height:1.45">Số chi trên ô = Thực chi (chi đã trả − hoàn tiền). ↺ = ngày có hoàn tiền hoặc điều chỉnh giảm (vd. hủy lãi đã ghi). Theo ngày tiền thực trả / thực nhận (như Sổ Thu–Chi, chế độ Đã trả). Gốc vay / cho vay không tính – chỉ phần lãi. Không gồm sổ Kinh doanh.</div>';
     return layer("Lịch thu chi", "Sổ Gia đình", h);
   };
   /** Các dòng giao dịch của một ngày; dùng lại dòng sẵn có (chạm → xem / sửa qua luồng hiện có) */
@@ -141,7 +137,7 @@
   A.calDay = function (x) { S.calSel = x.v; push("calDay", { day: x.v }); };
   PAGES.calDay = function (p) {
     var day = p.day, both = !!S.calInc, x = dayTx(day), fut = day > td();
-    var h = fut || (!x.spent && !x.income) ? "" : '<div class="caltot"><div><span>Tổng chi</span><b class="neg">' + sg("−", x.spent) + "</b></div>" + (both ? '<div><span>Tổng thu</span><b class="pos">' + sg("+", x.income) + "</b></div>" + '<div><span>Chênh lệch</span><b class="' + (x.income - x.spent >= 0 ? "pos" : "neg") + '">' + (x.income - x.spent >= 0 ? sg("+", x.income - x.spent) : sg("−", x.spent - x.income)) + "</b></div>" : "") + '</div><div class="tiny muted" style="padding:0 4px">Theo ngày thực trả / thực nhận</div>';
+    var h = fut || (!x.spent && !x.income && !x.refund) ? "" : totBox(x.spent, x.refund, x.income, both);
     var rows = fut ? "" : dayRows(x, both, false);
     if (fut) h += '<div class="empty"><b>Ngày chưa tới</b>Không ghi là đã thu / chi cho ngày chưa tới. Muốn nhớ khoản sẽ trả, đặt nhắc.<button class="btn out" data-a="calRem" style="margin-top:10px">' + ico("bell", 18) + " Đặt nhắc ngày " + dmy(day) + "</button></div>";
     else if (!rows) h += '<div class="empty"><b>Chưa có giao dịch</b><div class="row" style="gap:8px;justify-content:center;margin-top:10px"><button class="btn" data-a="calAddExp">Ghi chi</button>' + (both ? '<button class="btn out" data-a="calAddInc">Ghi thu</button>' : "") + "</div></div>";

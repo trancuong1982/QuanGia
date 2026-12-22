@@ -46,52 +46,86 @@
   var SCHEMA_MAX = 1;
   var ARRS = ["assets", "cats", "exps", "rems", "docs", "trips", "incs", "incTpl", "buys", "budgets", "notes",
     "bizExps", "custs", "orders", "rcpts", "allocs", "rfOut", "stmts", "items", "stockIns", "xfers", "lpeople", "loans", "lpays", "lints"];
+  var REQ = ["assets", "cats", "exps", "rems", "docs"];          // sổ Quản Gia luôn có các mục này (kể cả bản 1.0)
+  var MONEY = { exps: ["amt"], incs: ["amt"], rcpts: ["amt"], allocs: ["amt"], rfOut: ["amt"], bizExps: ["amt"], loans: ["amt"], lpays: ["tot", "prin", "int"], lints: ["amt"], orders: ["total"] };
   function checkBook(d) {
-    var errs = [], warns = [], counts = {};
-    if (!d || typeof d !== "object" || Array.isArray(d)) return { errs: ["Không phải sổ Quản Gia"], warns: warns, counts: counts };
+    try { return checkBook0(d); }
+    catch (e) { return { errs: ["Dữ liệu không đọc được (" + String(e && e.message || e).slice(0, 80) + ")"], warns: [], counts: {} }; }
+  }
+  function checkBook0(d) {
+    var errs = [], warns = [], counts = {}, A = Array.isArray;
+    if (!d || typeof d !== "object" || A(d)) return { errs: ["Không phải sổ Quản Gia"], warns: warns, counts: counts };
+    if (d.v != null && (typeof d.v !== "number" || !isFinite(d.v))) errs.push("Phiên bản dữ liệu không hợp lệ");
     if ((+d.v || 1) > SCHEMA_MAX) errs.push("Sổ từ phiên bản app mới hơn – cập nhật app trước");
-    if (!Array.isArray(d.assets)) errs.push("Thiếu danh sách tài sản");
+    REQ.forEach(function (k) { if (!A(d[k])) errs.push(d[k] == null ? "Thiếu mục “" + k + "”" : "Mục “" + k + "” sai kiểu"); });
+    if (A(d.cats) && !d.cats.length) errs.push("Sổ không có danh mục chi phí nào");
+    if (d.set != null && (typeof d.set !== "object" || A(d.set))) errs.push("Phần cài đặt sai kiểu");
+    if (d.biz != null && (typeof d.biz !== "object" || A(d.biz))) errs.push("Phần kinh doanh sai kiểu");
+    if (errs.length) return { errs: errs, warns: warns, counts: counts };          // khung sai: không kiểm tiếp (tránh lỗi dây chuyền)
     ARRS.forEach(function (k) {
       if (d[k] == null) return;
-      if (!Array.isArray(d[k])) { errs.push("Mục “" + k + "” sai kiểu"); return; }
-      var seen = {}, dup = 0, noid = 0;
+      if (!A(d[k])) { errs.push("Mục “" + k + "” sai kiểu"); return; }
+      var seen = {}, dup = 0, noid = 0, bad = 0;
       d[k].forEach(function (x) {
-        if (!x || typeof x !== "object") { noid++; return; }
-        if (x.id == null || x.id === "") { if (k !== "cats" && k !== "incTpl") noid++; return; }
+        if (!x || typeof x !== "object" || A(x)) { bad++; return; }
+        if (x.id == null || x.id === "") { if (k !== "incTpl") noid++; return; }
         if (seen[x.id]) dup++; seen[x.id] = 1;
       });
+      if (bad) errs.push(bad + " dòng sai kiểu trong “" + k + "”");
       if (dup) errs.push(dup + " mã trùng trong “" + k + "”");
       if (noid) errs.push(noid + " dòng không có mã trong “" + k + "”");
       counts[k] = d[k].length;
     });
-    function money(list, f, name) {
-      (list || []).forEach(function (x) {
-        if (!x || x[f] == null || x[f] === "") return;
+    if (errs.length) return { errs: errs, warns: warns, counts: counts };
+    // số tiền: số nguyên hữu hạn, không âm, không quá giới hạn 1 khoản
+    Object.keys(MONEY).forEach(function (k) {
+      var n = 0; (d[k] || []).forEach(function (x) { MONEY[k].forEach(function (f) {
+        if (x[f] == null || x[f] === "") return;
         var v = x[f];
-        if (typeof v !== "number" || !isFinite(v) || !Number.isSafeInteger(Math.round(v))) errs.push(name + " có số tiền không hợp lệ (" + String(v).slice(0, 20) + ")");
-        else if (v < 0) warns.push(name + " có số tiền âm");
-      });
-    }
-    money(d.exps, "amt", "Khoản chi"); money(d.incs, "amt", "Khoản thu"); money(d.rcpts, "amt", "Phiếu thu");
-    money(d.allocs, "amt", "Phân bổ"); money(d.rfOut, "amt", "Hoàn tiền"); money(d.lpays, "amt", "Lần trả vay");
+        if (typeof v !== "number" || !isFinite(v) || v !== Math.round(v) || v < 0 || v > MAX_AMT) n++;
+      }); });
+      if (n) errs.push(n + " số tiền không hợp lệ trong “" + k + "” (phải là số nguyên đồng, không âm, tối đa 100 tỷ)");
+    });
     var badD = 0;
-    ["exps", "incs", "orders", "rcpts"].forEach(function (k) { (d[k] || []).forEach(function (x) { if (x && x.date && !validD(x.date)) badD++; }); });
+    ["exps", "incs", "orders", "rcpts", "loans", "lpays"].forEach(function (k) { (d[k] || []).forEach(function (x) { if (x.date && !validD(x.date)) badD++; }); });
     if (badD) warns.push(badD + " dòng có ngày không hợp lệ – sẽ hiện ở mục Cần rà soát");
-    if (Array.isArray(d.exps) && Array.isArray(d.cats)) {
-      var cs = {}; d.cats.forEach(function (c) { if (c) cs[c.id] = 1; });
-      var lost = d.exps.filter(function (e) { return e && e.cat && !cs[e.cat]; }).length;
-      if (lost) warns.push(lost + " khoản chi thuộc loại đã mất – hiện ở nhóm Khác");
-    }
-    var ix = function (k) { var m = {}; (d[k] || []).forEach(function (x) { if (x) m[x.id] = 1; }); return m; };
-    var O = ix("orders"), R = ix("rcpts"), brk = 0;
-    (d.allocs || []).forEach(function (a) { if (a && (!O[a.order] || !R[a.rcpt])) brk++; });
+    var ix = function (k) { var m = {}; (d[k] || []).forEach(function (x) { m[x.id] = x; }); return m; };
+    var C = ix("cats"), lost = d.exps.filter(function (e) { return e.cat && !C[e.cat]; }).length;
+    if (lost) warns.push(lost + " khoản chi thuộc loại đã mất – hiện ở nhóm Khác");
+    var AS = ix("assets"), noA = d.exps.filter(function (e) { return e.asset && !AS[e.asset]; }).length + d.docs.filter(function (x) { return x.asset && !AS[x.asset]; }).length;
+    if (noA) warns.push(noA + " dòng gắn tài sản không còn – hiện không gắn tài sản");
+    // liên kết khách – đơn – phiếu – phân bổ – hoàn
+    var O = ix("orders"), R = ix("rcpts"), K = ix("custs"), brk = 0, cross = 0, rfb = 0, ock = 0;
+    (d.allocs || []).forEach(function (a) {
+      var o = O[a.order], r = R[a.rcpt];
+      if (!o || !r) { brk++; return; }
+      if ((o.cust || "") !== (r.cust || "")) cross++;
+    });
+    (d.rfOut || []).forEach(function (f) { if (f.rcpt && !R[f.rcpt]) rfb++; });
+    (d.orders || []).concat(d.rcpts || []).forEach(function (x) { if (x.cust && !K[x.cust]) ock++; });
     if (brk) errs.push(brk + " phân bổ trỏ tới đơn/phiếu không tồn tại");
+    if (cross) errs.push(cross + " phân bổ áp phiếu thu của khách này vào đơn của khách khác");
+    if (rfb) errs.push(rfb + " khoản hoàn trỏ tới phiếu thu không tồn tại");
+    if (ock) errs.push(ock + " đơn/phiếu thu trỏ tới khách không tồn tại");
     var L = ix("loans"), lb = 0;
-    (d.lpays || []).concat(d.lints || []).forEach(function (p) { if (p && p.loan && !L[p.loan]) lb++; });
+    (d.lpays || []).concat(d.lints || []).forEach(function (p) { if (!L[p.loan]) lb++; });
     if (lb) errs.push(lb + " lần trả/lãi trỏ tới khoản vay không tồn tại");
+    // kiểm sâu bằng đúng quy tắc của app (trên bản sao – không sửa dữ liệu đang xem trước)
+    if (!errs.length) {
+      var cp = JSON.parse(JSON.stringify(d));
+      if (window.QB && (cp.rcpts || []).length) {
+        QB.ensure(cp); var over = 0, ex = "";
+        cp.rcpts.forEach(function (r) { var e = QB.rcptCheck(cp, r); if (e.length) { over++; if (!ex) ex = (r.code || r.id) + ": " + e[0]; } });
+        if (over) errs.push(over + " phiếu thu phân bổ/hoàn vượt số tiền phiếu (vd. " + ex + ")");
+      }
+      if (window.QL && (cp.loans || []).length) {
+        QL.ensure(cp); var lv = 0, lx = "";
+        cp.loans.forEach(function (Lx) { var e = QL.check(cp, Lx); if (e.length) { lv++; if (!lx) lx = (Lx.code || Lx.id) + ": " + e[0]; } });
+        if (lv) errs.push(lv + " khoản vay có số trả vượt gốc/lãi (vd. " + lx + ")");
+      }
+    }
     return { errs: errs, warns: warns, counts: counts };
   }
-
   function emptyData() {
     var cats = DEF_CATS.map(function (c, i) {
       var o = { id: "c" + i, g: c[0], name: c[1] };
@@ -176,6 +210,30 @@
   /** Số tiền của khoản chi tính cho tháng m theo cách xem: 'alloc' (phân bổ) hoặc 'cash' (tiền thực chi). */
   /** Khoản có ngày trả sau hôm nay (dữ liệu cũ) – giữ nguyên nhưng không cộng vào báo cáo, đưa vào Cần rà soát */
   function isFuture(e) { return (e && e.date || "") > ymd(new Date()); }
+
+  /** DÒNG TIỀN THỰC của kỳ – MỘT công thức cho Tổng quan, Sổ Thu–Chi, Lịch tháng, chi tiết ngày.
+   *  per = "2026" (năm) | "2026-12" (tháng) | "2026-12-16" (ngày). Theo ngày thực trả / thực nhận; bỏ sổ Kinh doanh, bỏ ngày chưa tới.
+   *  Thực thu = thu nhập + lãi nhận · Chi đã trả = chi + lãi trả · Thực chi = chi đã trả − hoàn tiền · Chênh lệch = Thực thu − Thực chi.
+   *  Gốc vay / cho vay, chuyển nội bộ: chỉ là tiền, không tính thu – chi. skipBig(e) (tùy chọn): bỏ khoản mua lớn và khoản hoàn của nó. */
+  function flow(D, per, skipBig) {
+    var r = { inc: 0, spent: 0, refund: 0, est: 0, other: 0, fut: 0, refEst: 0, loanInt: 0, loanIntOut: 0, loanIn: 0, loanOut: 0 };
+    var td0 = ymd(new Date()), inP = function (d) { return (d || "").slice(0, per.length) === per; };
+    (D.incs || []).forEach(function (x) {
+      if (!inP(x.date) || x.date > td0 || x.book === "biz") return;
+      if (x.kind === "income") r.inc += +x.amt || 0;
+      else if (x.kind === "refund") { var e = byId(D.exps, x.ref); if (!(skipBig && e && skipBig(e))) { r.refund += +x.amt || 0; if (e && e.fx && e.fx.est) r.refEst += +x.amt || 0; } }
+      else r.other += +x.amt || 0;
+    });
+    (D.exps || []).forEach(function (e) {
+      if (!inP(e.date) || e.book === "biz" || (skipBig && skipBig(e))) return;
+      if (isFuture(e)) { r.fut++; return; }
+      r.spent += +e.amt || 0; if (e.fx && e.fx.est) r.est += +e.amt || 0;
+    });
+    if (window.QL && D.loans) { var lf = QL.flows(D, per); r.inc += lf.intIn; r.spent += lf.intOut; r.loanInt = lf.intIn; r.loanIntOut = lf.intOut; r.loanIn = lf.prinIn; r.loanOut = lf.prinOut; }
+    r.net = r.spent - r.refund; r.diff = r.inc - r.net;
+    r.netEst = r.est - r.refEst; r.netConf = r.net - r.netEst;
+    return r;
+  }
   function amtIn(e, m, mode) {
     if (isFuture(e)) return 0;
     if (e.book === "biz") return 0;                       // chi của sổ Kinh doanh không tính vào sổ Gia đình
@@ -512,7 +570,7 @@
 
   root.QG = {
     GROUPS: GROUPS, DOC_KINDS: DOC_KINDS, TYPES: TYPES, REP: REP, MAX_MONTHS: MAX_MONTHS, checkPeriod: checkPeriod,
-    uid: uid, emptyData: emptyData, checkBook: checkBook, SCHEMA_MAX: SCHEMA_MAX, validYm: validYm, MAX_AMT: MAX_AMT, pad: pad, ymd: ymd, ym: ym, parseD: parseD, validD: validD, today: today, addDays: addDays, addMonths: addMonths,
+    uid: uid, emptyData: emptyData, checkBook: checkBook, flow: flow, SCHEMA_MAX: SCHEMA_MAX, validYm: validYm, MAX_AMT: MAX_AMT, pad: pad, ymd: ymd, ym: ym, parseD: parseD, validD: validD, today: today, addDays: addDays, addMonths: addMonths,
     daysBetween: daysBetween, ymAdd: ymAdd, ymDiff: ymDiff, dmy: dmy, dm: dm, myLabel: myLabel,
     fmt: fmt, fmtShort: fmtShort, num1: num1, byId: byId, group: group, catOf: catOf, assetName: assetName,
     shares: shares, monthsOf: monthsOf, amtIn: amtIn, isFuture: isFuture, monthTotal: monthTotal, ownerOf: ownerOf,

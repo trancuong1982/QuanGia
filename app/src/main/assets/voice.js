@@ -243,7 +243,7 @@
     [/\b(duoc hoan|nhan hoan|duoc tra lai tien|duoc refund)\b/, "khac", "refund"],
     [/\b(duoc tra luong|nhan luong|lanh luong|linh luong|luong ve)\b/, "luong", "income"],
     [/\b(cho thue|thu tien thue|thu tien phong|thu tien nha|tien phong tro|tien nha tro)\b/, "thue", "income"],
-    [/\b(khach tra|khach chuyen|khach thanh toan|thu tien khach|thu no|duoc tra tien|nguoi ta tra)\b/, "them", "income"]
+    [/\b(khach tra|khach chuyen|khach thanh toan|thu tien khach|nhan tien khach|nhan tien cua khach|khach gui tien|thu no|duoc tra tien|nguoi ta tra)\b/, "them", "income"]
   ];
   // Chi chắc chắn: tiền đi ra (kể cả "hoàn tiền cho khách", "trả lương giúp việc")
   var EXP_OUT = /\b(hoan (tien |lai )?cho|tra lai (tien )?cho|refund cho|tra luong|tra tien|dong tien|cho vay|cho muon|li xi cho|mat tien|ton tien)\b/;
