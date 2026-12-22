@@ -810,3 +810,33 @@ body.dark .ledger2 .lr b.up{color:#FFB340}
 .mhero .hgrid.h3 b{font-size:18px;margin-left:auto}
 .mhero .hgrid.h3 button>span:nth-child(3){flex-basis:100%;text-align:right;font-size:12px}
 .mhero .hgrid.h3 button>span:nth-child(3){justify-content:flex-end}
+
+/* ===== 2.14 – chữ lớn (cỡ chữ theo máy, tới 200%): tự xuống dòng thay vì cắt số / tràn ngang ===== */
+.top h1{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.top .ttl .sub{white-space:normal;overflow-wrap:anywhere}
+.item{flex-wrap:wrap;row-gap:4px}
+.item>.grow,.item>button.grow,.item>.plain.grow{flex:1 1 9em}
+.item .amt,.item b.amt,.item .r,.item .cr{max-width:100%;overflow-wrap:anywhere;margin-left:auto}
+.kv{flex-wrap:wrap;column-gap:8px}
+.kv>*{overflow-wrap:anywhere}
+.btn{white-space:normal;overflow-wrap:anywhere;height:auto;min-height:44px}
+.item>button.grow,.item>.plain.grow{min-width:0}
+.item .grow .t,.item .grow .s{overflow-wrap:anywhere}
+.item.pay>.plain{flex:1 1 9em;min-width:0;white-space:normal}
+.item.pay>.plain .grow{flex:1 1 0;min-width:0}
+.lsum>div:first-child{flex-wrap:wrap}
+.cpay .ph,.cpay .pa,.c3>div{flex-wrap:wrap}
+.c3>div>b,.cpay .ph b{margin-left:auto}
+/* sổ khách / sổ vay: chữ lớn → cột số tự xuống dưới phần chữ (không phụ thuộc bề rộng màn hình) */
+.ledger2 .lrow{display:flex;flex-wrap:wrap;align-items:center;column-gap:12px;row-gap:2px}
+.ledger2 .lrow>.lmid{flex:1 1 9em;min-width:0}
+.ledger2 .lrow>.lr{margin-left:auto}
+.chips:not(.scroll) .chip{white-space:normal;max-width:100%;text-align:left}
+.pvseg{flex-wrap:wrap}
+.item.pay>.grow.plain{min-width:0;flex:1 1 9em}
+.cpay .ph b,.c3 b,.lsum b{white-space:normal;overflow-wrap:anywhere;text-align:right}
+.tsub{flex-wrap:wrap;white-space:normal;overflow:visible;text-overflow:clip}
+.stcards svg,.card svg.qr,.bigqr svg{max-width:100%;height:auto}
+.grid2{grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5em),1fr))}
+.item>.grow,.item>button.grow,.item>.plain.grow,.item.pay>.grow.plain,.ledger2 .lrow>.lmid{flex-basis:5.5em}
+.row.between>.pvseg{flex:0 1 auto;justify-content:flex-end}

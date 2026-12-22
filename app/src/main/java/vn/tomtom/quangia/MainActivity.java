@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(true);            // để hiện ảnh hồ sơ lưu trong bộ nhớ riêng của app
         s.setAllowContentAccess(false);
-        s.setTextZoom(100);
+        s.setTextZoom(zoom());                 // cỡ chữ: theo máy (mặc định) hoặc anh chọn trong Cài đặt – không cố định 100%
         web.setBackgroundColor(dark() ? 0xFF000000 : 0xFFF2F2F7);
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, String url) { return true; }   // không mở trang web ngoài
@@ -223,7 +223,15 @@ public class MainActivity extends Activity {
         try { startOwn(i, REQ_CRED); } catch (Exception e) { unlocked(); }
     }
 
+    /** Cỡ chữ WebView (%): 0 = theo cỡ chữ của máy (giới hạn 85–200), hoặc giá trị anh chọn */
+    int zoom() {
+        int z = Store.prefs(this).getInt("zoom", 0);
+        if (z <= 0) z = Math.round(getResources().getConfiguration().fontScale * 100);
+        return Math.max(85, Math.min(200, z));
+    }
+
     @Override protected void onResume() {
+        if (web != null) { int z = zoom(); if (web.getSettings().getTextZoom() != z) web.getSettings().setTextZoom(z); }   // đổi cỡ chữ máy khi app đang mở
         super.onResume();
         boolean wasOwn = ownIntent;
         ownIntent = false;
@@ -733,6 +741,14 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public void backupDiscard() { if (!BUSY.get()) Backup.discard(MainActivity.this); }
+        /** Thế hệ sổ: tăng mỗi lần khôi phục – JS dùng để cách ly nháp của sổ cũ */
+        @JavascriptInterface public int zoomPref() { return Store.prefs(MainActivity.this).getInt("zoom", 0); }
+        @JavascriptInterface public int zoomNow() { return zoom(); }
+        @JavascriptInterface public void setZoom(int z) {
+            Store.prefs(MainActivity.this).edit().putInt("zoom", z <= 0 ? 0 : Math.max(85, Math.min(200, z))).apply();
+            main.post(() -> { if (web != null) web.getSettings().setTextZoom(zoom()); });
+        }
+        @JavascriptInterface public long bookGen() { return Notify.gen(MainActivity.this); }
         @JavascriptInterface public int bkFiles() { return Store.prefs(MainActivity.this).getInt("bk_files", -1); }
         @JavascriptInterface public long lastBackup() { return Store.prefs(MainActivity.this).getLong("bk_last", 0); }
 

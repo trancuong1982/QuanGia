@@ -43,7 +43,7 @@
     try { s = Q ? Q.load() : (localStorage.getItem("qg_data") || ""); } catch (e) {}
     try { if (Q && Q.loadSrc) src = Q.loadSrc() || "main"; } catch (e) {}
     try { D = s ? JSON.parse(s) : null; } catch (e) { D = null; if (s) src = "broken"; }
-    if (D && QG.checkBook(D).errs.length && !(D.assets && Array.isArray(D.assets))) { D = null; src = "broken"; }
+    if (D && (typeof D !== "object" || !Array.isArray(D.assets))) { D = null; src = "broken"; }
     bookState = src === "broken" ? "broken" : src === "prev" ? "prev" : "";
     try { if (Q && Q.recoverState && Q.recoverState() === "stuck") bookState = "stuck"; } catch (e) {}
     normalize();
@@ -1668,25 +1668,7 @@
   function futureExps() { return D.exps.filter(function (e) { return QG.isFuture(e); }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }); }
   function inPer(d, per) { return (d || "").slice(0, per.length) === per; }
   /** Dòng tiền của kỳ (tháng "2026-12" hoặc năm "2026") theo ngày trả / ngày nhận thực tế */
-  function flowOf(per, hideBig) {
-    var r = { inc: 0, spent: 0, refund: 0, est: 0, other: 0, fut: 0, refEst: 0 };
-    var td0 = QG.ymd(new Date());
-    (D.incs || []).forEach(function (x) {
-      if (!inPer(x.date, per) || x.date > td0 || x.book === "biz") return;          // thu ngày chưa tới (dữ liệu cũ) không tính vào thực thu
-      if (x.kind === "income") r.inc += +x.amt;
-      else if (x.kind === "refund") { var e = QG.byId(D.exps, x.ref); if (!(hideBig && e && isBig(e))) { r.refund += +x.amt; if (e && e.fx && e.fx.est) r.refEst += +x.amt; } }
-      else r.other += +x.amt;
-    });
-    D.exps.forEach(function (e) {
-      if (!inPer(e.date, per) || (hideBig && isBig(e))) return;
-      if (QG.isFuture(e)) { r.fut++; return; }
-      r.spent += +e.amt; if (e.fx && e.fx.est) r.est += +e.amt;
-    });
-    if (window.QL) { var lf = QL.flows(D, per); r.inc += lf.intIn; r.spent += lf.intOut; r.loanInt = lf.intIn; r.loanIntOut = lf.intOut; r.loanIn = lf.prinIn; r.loanOut = lf.prinOut; }   // lãi = thu/chi; gốc = chỉ là tiền vào/ra
-    r.net = r.spent - r.refund; r.diff = r.inc - r.net;
-    r.netEst = r.est - r.refEst; r.netConf = r.net - r.netEst;           // chi ròng tách: đã xác nhận / ước tính
-    return r;
-  }
+  function flowOf(per, hideBig) { return QG.flow(D, per, hideBig ? isBig : null); }   // công thức chung trong lõi (QG.flow)
   function perLabel(per) { return per.length === 4 ? "năm " + per : "tháng " + (+per.slice(5)) + "/" + per.slice(0, 4); }
   /** 3 con số: Thực thu · Thực chi · Chênh lệch (bấm để xem khoản cấu thành) */
   function flowCard(per, compact) {
@@ -3129,7 +3111,8 @@
     var bkN = Q && Q.bkFiles ? Q.bkFiles() : -1;
     h += bookBanner();
     // 1. Giao diện
-    h += '<div class="cap">Giao diện</div><div class="list">' + row("themeSheet", tile(th === "dark" ? "moon" : th === "light" ? "sun" : "phone2", "#5856D6"), "Giao diện", "", '<span class="muted">' + thName + '</span><span class="chev">' + ico("chev", 18) + "</span>") + "</div>";
+    var zp = Q && Q.zoomPref ? Q.zoomPref() : 0, zn = Q && Q.zoomNow ? Q.zoomNow() : 100;
+    h += '<div class="cap">Giao diện</div><div class="list">' + row("zoomSheet", tile("book", "#0A7D5F"), "Cỡ chữ", zp ? "" : "Theo cỡ chữ của máy", '<span class="muted">' + zn + '%</span><span class="chev">' + ico("chev", 18) + "</span>") + row("themeSheet", tile(th === "dark" ? "moon" : th === "light" ? "sun" : "phone2", "#5856D6"), "Giao diện", "", '<span class="muted">' + thName + '</span><span class="chev">' + ico("chev", 18) + "</span>") + "</div>";
     // 2. Nhắc & quyền
     h += '<div class="cap">Nhắc việc & quyền</div><div class="list">' +
       row(nok ? "testNotif" : "askNotif", tile("bell", "#FF3B30"), "Thông báo nhắc việc", nok ? "Đang bật · chạm để gửi thử" : "Cần bật quyền – app không báo được nhắc việc. Chạm để bật", nok ? '<span class="badge b-green">Bật</span>' : '<span class="badge b-red">Tắt</span>') +
@@ -3949,6 +3932,12 @@
     if (r.date && QG.ymd(r.date) > td) return futurePrompt(r, r.kind === "inc", false);
     openVoiceNew(r);
   };
+  /** Mở form sổ Kinh doanh với số tiền + NGÀY đã nghe (ngày đã kiểm không ở tương lai) */
+  function openBizVoice(r, text, isInc, amt, dd) {
+    if (isInc) { A.newRcpt({}); var t = top(); if (t && t.name === "rcptForm") { if (amt) t.p.f.amt = amt; t.p.f.date = dd; t.p.heard = text; renderTop(false); } }
+    else { A.newBizExp(); var t2 = top(); if (t2 && t2.name === "bizExp") { if (amt) t2.p.f.amt = amt; t2.p.f.date = dd; t2.p.heard = text; renderTop(false); } }
+    toast("Ngày " + QG.dmy(dd) + (r.badDate ? " (ngày “" + r.badDate + "” không có thật – em giữ hôm nay)" : "") + " – anh kiểm tra rồi Lưu");
+  }
   /** Đang ở sổ Kinh doanh: hỏi rõ ghi vào đâu – không tự phát sinh thu gia đình / phiếu thu khách theo phỏng đoán */
   function askVoiceBook(r, text) {
     var amt = r.amt || 0, isInc = r.kind === "inc", td = QG.ymd(new Date());
@@ -3959,8 +3948,15 @@
     sheet("Ghi vào sổ nào?", h, {
       biz: function () {
         closeSheet();
-        if (isInc) { A.newRcpt({}); var t = top(); if (t && t.name === "rcptForm" && amt) { t.p.f.amt = amt; t.p.heard = text; renderTop(false); } }
-        else { A.newBizExp(); var t2 = top(); if (t2 && t2.name === "bizExp") { if (amt) t2.p.f.amt = amt; if (r.date && QG.ymd(r.date) <= td) t2.p.f.date = QG.ymd(r.date); t2.p.heard = text; renderTop(false); } }
+        var dd = r.date ? QG.ymd(r.date) : td;
+        if (dd > td) {                                  // ngày chưa tới: KHÔNG ghi tiền, không lặng lẽ đổi thành hôm nay
+          return sheet("Ngày " + QG.dmy(dd) + " chưa tới", '<div class="small" style="line-height:1.5">' + (isInc ? "Tiền khách chưa nhận" : "Khoản chi chưa trả") + " không ghi vào sổ cho ngày chưa tới.</div>" +
+            '<button class="btn" data-a="sheetFn" data-v="rem">' + ico("bell", 18) + " Đặt nhắc ngày " + QG.dmy(dd) + '</button><button class="btn out" data-a="sheetFn" data-v="today">Thực ra đã ' + (isInc ? "nhận" : "trả") + " – ghi hôm nay</button>", {
+            rem: function () { closeSheet(); var f = newRemDraft({ title: (isInc ? "Thu tiền khách" : "Chi kinh doanh") + (amt ? " " + QG.fmt(amt) + "đ" : ""), due: dd }); f.rep = "none"; push("rem", { f: f, heard: text }); },
+            today: function () { closeSheet(); var x = {}; for (var k in r) x[k] = r[k]; x.date = null; openBizVoice(x, text, isInc, amt, td); }
+          });
+        }
+        openBizVoice(r, text, isInc, amt, dd);
       },
       fam: function () { closeSheet(); if (r.date && QG.ymd(r.date) > td) return futurePrompt(r, isInc, false); openVoiceNew(r); }
     });
@@ -4052,6 +4048,13 @@
   };
   A.askNotif = function () { if (Q) Q.askNotif(); };
   A.toggleRing = function () { D.set.ring = D.set.ring === "off" ? "on" : "off"; if (!save()) return; refresh(); };
+  A.zoomSheet = function () {
+    if (!Q || !Q.setZoom) return toast("Chỉ chỉnh được trên điện thoại");
+    var cur = Q.zoomPref(), L = [[0, "Theo cỡ chữ của máy (" + Q.zoomNow() + "%)"], [100, "100% – mặc định"], [115, "115%"], [130, "130% – lớn"], [150, "150%"], [175, "175%"], [200, "200% – rất lớn"]], o = {};
+    sheet("Cỡ chữ", '<div class="small muted" style="line-height:1.5">Áp dụng ngay cho mọi màn. Số tiền dài sẽ tự xuống dòng, không bị cắt.</div><div class="list">' + L.map(function (x) {
+      o["z" + x[0]] = function () { Q.setZoom(x[0]); closeSheet(); setTimeout(refresh, 150); };
+      return '<button class="item" data-a="sheetFn" data-v="z' + x[0] + '"><div class="grow t">' + x[1] + "</div>" + (cur === x[0] ? ico("check", 18) : "") + "</button>"; }).join("") + "</div>", o);
+  };
   A.togglePriv = function () { if (Q && Q.setShowPriv) { Q.setShowPriv(!Q.showPriv()); schedule(); refresh(); } };
   A.askExact = function () { if (Q && Q.askExact) Q.askExact(); };
   A.askFs = function () { if (Q && Q.askFs) Q.askFs(); };
@@ -4085,20 +4088,24 @@
       Q.backupDiscard();
       return sheet("Không khôi phục được", '<div class="mhint bad" role="alert">Bản sao lưu không hợp lệ – dữ liệu hiện tại giữ nguyên.</div><div class="small" style="line-height:1.6">' + ck.errs.slice(0, 8).map(esc).join("<br>") + "</div>", {});
     }
-    var ar = 0, lo = 0;
-    try { if (window.QB && d.orders) { QB.ensure(d); d.orders.forEach(function (o) { var b = QB.bal(d, o); if (b > 0) ar += b; }); } } catch (e) {}
-    try { if (window.QL && d.loans) { QL.ensure(d); d.loans.forEach(function (L) { var s = QL.state ? QL.state(d, L) : null; if (s && s.prin > 0) lo += s.prin; }); } } catch (e) {}
+    // số liệu xem trước tính bằng ĐÚNG hàm của app trên bản sao (không đụng sổ đang dùng)
+    var cp = JSON.parse(JSON.stringify(d)), ar = 0, cr = 0, lout = 0, lin = 0, nOut = 0, nIn = 0, sumE = 0, sumI = 0;
+    cp.exps.forEach(function (e) { sumE += +e.amt || 0; }); (cp.incs || []).forEach(function (x) { if (x.kind === "income") sumI += +x.amt || 0; });
+    try { if (window.QB && (cp.orders || []).length) { QB.ensure(cp); var t = QB.ar(cp); ar = t.total; cr = t.credit; } } catch (e) {}
+    try { if (window.QL && (cp.loans || []).length) { QL.ensure(cp); cp.loans.forEach(function (L) { if (L.void || L.closed) return; var p = QL.prinLeft(cp, L); if (p <= 0) return; if (L.dir === "out") { lout += p; nOut++; } else { lin += p; nIn++; } }); } } catch (e) {}
     var row2 = function (k, v) { return '<div class="kv"><span>' + k + "</span><b>" + v + "</b></div>"; };
     var h = '<div class="small muted" style="margin-bottom:6px">Kiểm tra xong – chưa thay gì. Xem lại rồi mới khôi phục.</div><div class="card small">' +
       row2("Ngày sao lưu", m.ts ? fd(QG.ymd(new Date(m.ts))) + " " + new Date(m.ts).toTimeString().slice(0, 5) : "Không rõ (bản cũ)") +
       row2("Phiên bản app", esc(m.ver || "Không rõ")) + (m.device ? row2("Máy", esc(m.device)) : "") +
-      row2("Khoản chi / thu", (c.exps || 0) + " / " + (c.incs || 0)) + row2("Nhắc việc · tài sản", (c.rems || 0) + " · " + (c.assets || 0)) +
-      (c.custs || c.orders ? row2("Khách · đơn", (c.custs || 0) + " · " + (c.orders || 0)) + row2("Còn phải thu (theo đơn)", money(ar)) : "") +
-      (c.loans ? row2("Khoản vay · còn gốc", c.loans + " · " + money(lo)) : "") +
-      row2("Ảnh / chứng từ", (r.files || 0) + (r.missing ? ' · <span class="red">thiếu ' + r.missing + "</span>" : "")) + "</div>" +
+      row2("Khoản chi · tổng", (c.exps || 0) + " · " + money(sumE)) + row2("Khoản thu nhập · tổng", (c.incs || 0) + " · " + money(sumI)) +
+      row2("Nhắc việc · tài sản · giấy tờ", (c.rems || 0) + " · " + (c.assets || 0) + " · " + (c.docs || 0)) +
+      (c.custs || c.orders ? row2("Khách · đơn · phiếu thu", (c.custs || 0) + " · " + (c.orders || 0) + " · " + (c.rcpts || 0)) + row2("Nợ theo đơn", money(ar)) + (cr ? row2("Trả trước chưa cấn", money(cr)) : "") : "") +
+      (c.loans ? row2("Cho vay còn gốc", nOut + " khoản · " + money(lout)) + row2("Đi vay còn gốc", nIn + " khoản · " + money(lin)) : "") +
+      row2("Ảnh / chứng từ", (r.files || 0) + " tệp" + (r.missing ? ' · <span class="red">thiếu ' + r.missing + "</span>" : " · đủ")) + "</div>" +
+      (r.missing ? '<div class="mhint bad" role="alert">Sổ nhắc tới ' + r.missing + " ảnh/chứng từ không có trong bản sao lưu (đã thiếu từ máy cũ). Khôi phục thì các mục đó sẽ không có ảnh.</div>" : "") +
       (ck.warns.length ? '<div class="mhint">' + ck.warns.slice(0, 5).map(esc).join("<br>") + "</div>" : "") +
       '<div class="mhint bad">Toàn bộ dữ liệu hiện tại trên máy (sổ, ảnh, chứng từ) sẽ được thay bằng bản này. Nháp đang dở được cất riêng, không áp vào sổ mới.</div>' +
-      '<button class="btn" data-a="sheetFn" data-v="ok">Khôi phục bản này</button><button class="btn out" data-a="sheetFn" data-v="bk">Sao lưu dữ liệu hiện tại trước</button><button class="btn ghost" data-a="sheetFn" data-v="no">Hủy</button>';
+      '<button class="btn" data-a="sheetFn" data-v="ok">' + (r.missing ? "Vẫn khôi phục (thiếu " + r.missing + " ảnh)" : "Khôi phục bản này") + '</button><button class="btn out" data-a="sheetFn" data-v="bk">Sao lưu dữ liệu hiện tại trước</button><button class="btn ghost" data-a="sheetFn" data-v="no">Hủy</button>';
     bkPrev = r;
     sheet("Xem trước bản sao lưu", h, {
       ok: function () { closeSheet(); toast("Đang khôi phục… không thoát app"); Q.backupCommit(); },
@@ -4108,14 +4115,13 @@
   }
   /** Sau khôi phục: nạp lại toàn bộ, đặt lại nhắc/widget theo sổ mới, cất nháp của sổ cũ (không tự áp vào sổ mới). */
   function afterRestore() {
-    var old = readDrafts();
-    if (old.length) { try { localStorage.setItem("qg_drafts_prev", JSON.stringify(old)); } catch (e) {} }
-    writeDrafts([]); S.drafts = [];
+    var n = isolateOldDrafts();                   // bên máy đã tăng thế hệ sổ → nháp cũ được cất riêng
+    S.drafts = readDrafts();
     load(); S.stack = []; S.sel = null;
     S.month = QG.ym(new Date()); S.aFilter = "all"; S.eFilter = "all";         // bộ lọc của sổ cũ không còn nghĩa với sổ mới
     schedule();                                   // nhắc/widget theo sổ mới (bên máy đã hủy toàn bộ nhắc cũ)
     renderTop(); setTab("home");
-    snack("Đã khôi phục dữ liệu" + (old.length ? " · " + old.length + " nháp của sổ trước đã được cất riêng" : ""), old.length ? [["Xem nháp cũ", function () { A.oldDrafts(); }]] : []);
+    snack("Đã khôi phục dữ liệu" + (n ? " · " + n + " nháp của sổ trước đã được cất riêng" : ""), n ? [["Xem nháp cũ", function () { A.oldDrafts(); }]] : []);
   }
   A.oldDrafts = function () {
     var a = []; try { a = JSON.parse(localStorage.getItem("qg_drafts_prev") || "[]") || []; } catch (e) {}
@@ -4292,7 +4298,22 @@
     try { var old = JSON.parse(localStorage.getItem("qg_draft") || "null"); if (old && old.p && old.p.f) { if (!old.p.did) old.p.did = QG.uid("dr"); a.push(old); } localStorage.removeItem("qg_draft"); } catch (e) {}
     return a.filter(function (x) { return x && x.p && x.p.f && x.p.did; }).map(function (x) { x.name = draftName(x); return x; });
   }
-  function writeDrafts(a) { try { localStorage.setItem("qg_drafts", JSON.stringify(a)); } catch (e) {} }
+  function bookGen() { try { return Q && Q.bookGen ? String(Q.bookGen()) : "0"; } catch (e) { return "0"; } }
+  var draftGen = null;                              // thế hệ sổ mà nháp đang mở thuộc về (không đọc trực tiếp từ máy khi ghi – tránh lệch giữa lúc khôi phục)
+  function writeDrafts(a) { try { localStorage.setItem("qg_drafts", JSON.stringify(a)); localStorage.setItem("qg_drafts_gen", draftGen == null ? bookGen() : draftGen); } catch (e) {} }
+  /** Nháp thuộc sổ có thế hệ khác (đã khôi phục sổ khác, kể cả khi app bị tắt giữa chừng) → cất sang "nháp của sổ trước", không áp vào sổ hiện tại */
+  function isolateOldDrafts() {
+    var g = null; try { g = localStorage.getItem("qg_drafts_gen"); } catch (e) {}
+    var cur = bookGen();
+    if (g == null) { draftGen = cur; try { localStorage.setItem("qg_drafts_gen", cur); } catch (e) {} return 0; }
+    if (g === cur) { draftGen = cur; return 0; }
+    var a = readDrafts(), prev = [];
+    try { prev = JSON.parse(localStorage.getItem("qg_drafts_prev") || "[]") || []; } catch (e) {}
+    if (a.length) { try { localStorage.setItem("qg_drafts_prev", JSON.stringify(prev.concat(a))); } catch (e) {} }
+    draftGen = cur;
+    try { localStorage.setItem("qg_drafts", "[]"); localStorage.setItem("qg_drafts_gen", cur); } catch (e) {}
+    return a.length;
+  }
   function saveDraftStore(t) {
     var a = readDrafts().filter(function (x) { return x.p.did !== t.p.did; });
     a.push({ name: t.name, p: t.p, at: Date.now() }); writeDrafts(a);
@@ -4396,7 +4417,9 @@
 
   /* =============================== khởi động =============================== */
   load();
+  var isoN = isolateOldDrafts();
   S.drafts = readDrafts(); writeDrafts(S.drafts);
+  if (isoN) setTimeout(function () { snack(isoN + " nháp của sổ trước (trước lần khôi phục) đã được cất riêng", [["Xem", function () { A.oldDrafts(); }]]); }, 600);
   applyDone();
   setTab("home");
   schedule();
