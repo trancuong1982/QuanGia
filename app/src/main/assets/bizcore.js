@@ -663,22 +663,23 @@
   /* ---------------- tổng hợp ---------------- */
   /** Doanh thu theo ngày bán (không gồm nợ đầu kỳ) − giảm trừ theo ngày điều chỉnh; tiền thực thu theo ngày nhận */
   function period(D, from, to) {
+    var inP = function (d) { return !!d && d >= from && d <= to && QG.validD(d); };   // ngày không hợp lệ: không vào báo cáo cho tới khi sửa (mục Cần rà soát)
     var o = { sales: 0, adj: 0, cash: 0, refundOut: 0, n: 0 };
     D.orders.forEach(function (x) {
       if (x.opening) return;
-      if (x.date >= from && x.date <= to) { o.sales += gross(x); o.n++; }
-      (x.adjs || []).forEach(function (a) { if (a.date >= from && a.date <= to) o.adj += r0(a.amt); });
+      if (inP(x.date)) { o.sales += gross(x); o.n++; }
+      (x.adjs || []).forEach(function (a) { if (inP(a.date)) o.adj += r0(a.amt); });
     });
     // tiền thu theo ngày nhận (kể cả phiếu hủy sau này); phiếu hủy ghi khoản trừ ở kỳ có ngày hiệu lực hủy
     o.voidOut = 0; o.rcptAdj = 0;
     D.rcpts.forEach(function (r) {
       if (RESTATE && r.void) return;
-      if (r.date >= from && r.date <= to) o.cash += RESTATE ? amtAt(r) : r0(r.amt);
-      if (!RESTATE) (r.adjs || []).forEach(function (j) { if (j.eff >= from && j.eff <= to) o.rcptAdj += r0(j.delta); });
+      if (inP(r.date)) o.cash += RESTATE ? amtAt(r) : r0(r.amt);
+      if (!RESTATE) (r.adjs || []).forEach(function (j) { if (inP(j.eff)) o.rcptAdj += r0(j.delta); });
       var ve = voidEff(r);
-      if (!RESTATE && ve && ve >= from && ve <= to) o.voidOut += amtAt(r, ve);
+      if (!RESTATE && ve && inP(ve)) o.voidOut += amtAt(r, ve);
     });
-    D.rfOut.forEach(function (f) { if (f.date >= from && f.date <= to) o.refundOut += r0(f.amt); });
+    D.rfOut.forEach(function (f) { if (inP(f.date)) o.refundOut += r0(f.amt); });
     o.revenue = o.sales - o.adj;
     o.cashNet = o.cash + o.rcptAdj - o.voidOut;              // tiền thu vào ròng (chưa trừ hoàn) – giữ nghĩa cũ
     o.netAfterRefund = o.cashNet - o.refundOut;              // thu ròng SAU hoàn tiền cho khách

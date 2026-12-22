@@ -51,6 +51,14 @@ public final class Vault {
     File journal() { return new File(base, "restore.journal"); }
     File rsNew() { return new File(base, "rs_new"); }
     File rsOld() { return new File(base, "rs_old"); }
+    File genFile() { return new File(base, "book.gen"); }
+
+    /** Thế hệ sổ (tăng mỗi lần thay sổ bằng khôi phục). -1 = chưa có tệp (máy cũ chưa chuyển). Nháp / nhắc / "Đã xong" gắn thế hệ này. */
+    public synchronized long gen() {
+        String s = read(genFile()).trim();
+        try { return s.isEmpty() ? -1 : Long.parseLong(s); } catch (Exception e) { return -1; }
+    }
+    public synchronized void setGen(long g) throws IOException { writeAtomic(genFile(), String.valueOf(g).getBytes(StandardCharsets.UTF_8)); }
 
     private void hit(String step) throws IOException { if (crash != null) crash.at(step); }
 
@@ -247,9 +255,11 @@ public final class Vault {
         boolean hadDocs = docs().isDirectory();
         writeSync(new File(old, "data.json"), cur[0].getBytes(StandardCharsets.UTF_8));
         writeSync(new File(old, "manifest.json"), manifest(docs(), cur[0]).toString().getBytes(StandardCharsets.UTF_8));
-        JSONObject j = new JSONObject().put("gen", System.currentTimeMillis()).put("hadDocs", hadDocs).put("oldSrc", cur[1]);
+        long g0 = Math.max(0, gen());
+        JSONObject j = new JSONObject().put("gen", System.currentTimeMillis()).put("hadDocs", hadDocs).put("oldSrc", cur[1]).put("oldGen", g0);
         try {
             phase(j, "PREP"); hit("c.prep");
+            setGen(g0 + 1); hit("c.gen");                 // thế hệ mới TRƯỚC khi đụng sổ/hồ sơ: tắt ngang từ đây vẫn biết nháp/nhắc cũ là của sổ trước
             phase(j, "SWAP"); hit("c.swap0");
             if (hadDocs && !docs().renameTo(new File(old, "docs"))) throw new IOException("Không thay được thư mục hồ sơ");
             hit("c.swap1");
@@ -299,7 +309,7 @@ public final class Vault {
             JSONObject om = jsonOr(new File(old, "manifest.json"));
             String od = read(new File(old, "data.json"));
             if (om == null) {                                  // chưa kịp chụp bộ cũ = chưa đụng gì
-                if ("PREP".equals(ph) || ph.isEmpty()) { deleteTree(old); deleteTree(st); jf.delete(); return "rolled_back"; }
+                if ("PREP".equals(ph) || ph.isEmpty()) { if (j.has("oldGen")) setGen(j.getLong("oldGen")); deleteTree(old); deleteTree(st); jf.delete(); return "rolled_back"; }
                 return "stuck";
             }
             File oldDocs = new File(old, "docs");
@@ -325,6 +335,7 @@ public final class Vault {
                 // máy chưa có sổ (hoặc sổ cũ hỏng – đã giữ bản .broken_) → cất sổ vừa khôi phục dở sang tệp riêng, không xóa
                 if (!data().renameTo(new File(base, "data.rolledback_" + System.currentTimeMillis() + ".json"))) return "stuck";
             }
+            if (j.has("oldGen")) setGen(j.getLong("oldGen"));   // trả bộ cũ → trả cả thế hệ cũ (nháp của sổ cũ vẫn dùng tiếp)
             deleteTree(old); deleteTree(st);
             if (!jf.delete()) return "stuck";
             return "rolled_back";

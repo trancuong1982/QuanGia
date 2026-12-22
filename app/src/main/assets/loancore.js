@@ -313,7 +313,7 @@
   function flows(D, per) {
     ensure(D);
     var r = { intIn: 0, intOut: 0, prinIn: 0, prinOut: 0 }, t = today();
-    var inP = function (d) { return d && d <= t && d.slice(0, per.length) === per; };
+    var inP = function (d) { return d && d <= t && d.slice(0, per.length) === per && QG.validD(d); };   // ngày sai: không vào báo cáo
     var addTx = function (dir, prin, it, sign) {   // dir: "in" = tiền vào túi mình
       if (dir === "in") { r.prinIn += sign * prin; r.intIn += sign * it; } else { r.prinOut += sign * prin; r.intOut += sign * it; }
     };
@@ -335,7 +335,7 @@
   /** Các giao dịch tiền (để hiện ở sổ Thu–Chi, nhãn Vay/cho vay) trong kỳ per */
   function txns(D, per) {
     ensure(D);
-    var out = [], t = today(), inP = function (d) { return d && d <= t && d.slice(0, per.length) === per; };
+    var out = [], t = today(), inP = function (d) { return d && d <= t && d.slice(0, per.length) === per && QG.validD(d); };
     D.loans.forEach(function (L) {
       var pn = (person(D, L.person) || {}).name || "";
       if (L.mode !== "carry" && inP(L.date)) out.push({ id: L.id, loan: L, d: L.date, ts: L.ts, kind: "start", io: L.dir === "out" ? "out" : "in", tot: r0(L.amt), prin: r0(L.amt), int: 0, who: pn, voided: !!L.void });

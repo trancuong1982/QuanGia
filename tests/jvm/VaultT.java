@@ -35,7 +35,7 @@ public class VaultT {
   /** Sổ A: dữ liệu + 2 tệp. */
   static File setupA(String data) throws Exception {
     File b = tmp().toFile();
-    Vault v = new Vault(b); v.save(data);
+    Vault v = new Vault(b); v.save(data); v.setGen(5);                 // sổ A đang ở thế hệ 5 (nháp đang mở gắn thế hệ 5)
     w(new File(b, "docs/a1.jpg"), "ANH-A1-" + "x".repeat(3000)); w(new File(b, "docs/a2.pdf"), "PDF-A2");
     return b;
   }
@@ -74,9 +74,10 @@ public class VaultT {
       Vault.read(new File(base, "data.json")).equals(B) && new File(base, "docs/b1.jpg").isFile() && !new File(base, "docs/a1.jpg").exists()
       && !new File(base, "restore.journal").exists() && !new File(base, "rs_new").exists() && !new File(base, "rs_old").exists(), snap(base));
     t("R3", "Bản trước (data.prev.json) = sổ A – còn đường lui", Vault.read(new File(base, "data.prev.json")).equals(A), "");
+    t("R4", "Khôi phục xong: thế hệ sổ 5 → 6 (nháp sổ A được cất riêng khi mở app)", new Vault(base).gen() == 6, new Vault(base).gen());
 
     // ---------- ngắt ngang từng bước: JSON KHÁC và JSON GIỐNG (lỗi cũ 2.11.2) ----------
-    String[] steps = {"c.prep", "c.swap0", "c.swap1", "c.swap2", "c.data0", "save.tmp", "save.rotated", "c.data1", "c.done", "f.0", "f.1"};
+    String[] steps = {"c.prep", "c.gen", "c.swap0", "c.swap1", "c.swap2", "c.data0", "save.tmp", "save.rotated", "c.data1", "c.done", "f.0", "f.1"};
     for (int same = 0; same < 2; same++) {
       String dataB = same == 1 ? A : B;                       // same=1: bản sao lưu có sổ GIỐNG HỆT sổ hiện tại nhưng hồ sơ khác
       byte[] z = zipOf(dataB, Bf);
@@ -90,8 +91,10 @@ public class VaultT {
         boolean doneSide = st.equals("c.done") || st.startsWith("f.");
         boolean good = doneSide ? now.equals(after) : now.equals(before);
         boolean clean = !new File(bs, "restore.journal").exists() && !new File(bs, "rs_new").exists() && !new File(bs, "rs_old").exists();
-        t("K" + same + "." + st, (same == 1 ? "[sổ giống, ảnh khác] " : "") + "Tắt ngang tại " + st + " → mở lại còn trọn " + (doneSide ? "bộ MỚI" : "bộ CŨ") + ", không lẫn, dọn sạch",
-          r.equals("killed") && good && clean && !rec.equals("stuck"), r + " " + rec + " " + now + " clean=" + clean);
+        long g = new Vault(bs).gen();
+        boolean genOk = doneSide ? g == 6 : g == 5;                     // thế hệ khớp bộ dữ liệu: nháp sổ cũ dùng tiếp (5) hoặc được cất riêng (6)
+        t("K" + same + "." + st, (same == 1 ? "[sổ giống, ảnh khác] " : "") + "Tắt ngang tại " + st + " → mở lại còn trọn " + (doneSide ? "bộ MỚI (thế hệ 6: nháp cũ cất riêng)" : "bộ CŨ (thế hệ 5: nháp giữ nguyên)") + ", không lẫn, dọn sạch",
+          r.equals("killed") && good && clean && genOk && !rec.equals("stuck"), r + " " + rec + " gen=" + g + " " + now + " clean=" + clean);
       }
     }
     // tắt ngang 2 lần (lúc khôi phục, rồi recover chạy lại nhiều lần) – idempotent
@@ -105,8 +108,8 @@ public class VaultT {
       Vault vv = new Vault(bs); vv.stage(new ByteArrayInputStream(zB));
       vv.crash = s -> { if (s.equals(st)) throw new IOException("giả lập lỗi đĩa"); };
       String msg = ""; try { vv.commit(); } catch (Exception e) { msg = e.getMessage(); }
-      t("E." + st, "Lỗi ghi tại " + st + ": báo lỗi rõ, sổ + hồ sơ cũ nguyên vẹn, không nhật ký treo",
-        msg.contains("đã trả dữ liệu cũ") && live(bs).equals(before) && !new File(bs, "restore.journal").exists(), msg);
+      t("E." + st, "Lỗi ghi tại " + st + ": báo lỗi rõ, sổ + hồ sơ cũ nguyên vẹn, thế hệ sổ giữ 5, không nhật ký treo",
+        msg.contains("đã trả dữ liệu cũ") && live(bs).equals(before) && new Vault(bs).gen() == 5 && !new File(bs, "restore.journal").exists(), msg);
     }
     // máy chưa có thư mục hồ sơ
     { File bs = tmp().toFile(); Vault vv = new Vault(bs); vv.save(A); TreeMap<String, String> before = live(bs);

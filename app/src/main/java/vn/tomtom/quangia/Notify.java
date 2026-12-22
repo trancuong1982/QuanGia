@@ -163,13 +163,19 @@ public class Notify extends BroadcastReceiver {
         catch (Exception e) { return "{}"; }
     }
 
-    static long gen(Context c) { return Store.prefs(c).getLong("bk_gen", 0); }
+    /** Thế hệ sổ: lấy từ tệp của Vault (nằm trong giao dịch khôi phục). Máy cũ chưa có tệp → chuyển từ cài đặt cũ (bk_gen). */
+    static long gen(Context c) {
+        Vault v = Store.vault(c);
+        long g = v.gen();
+        if (g < 0) { g = Store.prefs(c).getLong("bk_gen", 0); try { v.setGen(g); } catch (Exception ignored) {} }
+        return g;
+    }
 
     /** Sau khi khôi phục sổ khác: hủy toàn bộ nhắc + thông báo + hàng đợi "Đã xong" của sổ cũ, tăng thế hệ sổ. JS đặt lại nhắc từ sổ mới. */
     static synchronized void resetForNewBook(Context c, boolean bump) {
         schedule(c, "[]");
         SharedPreferences.Editor e = Store.prefs(c).edit().remove("done_q").remove("alarms_all").remove("widget");
-        if (bump) e.putLong("bk_gen", gen(c) + 1);
+        if (bump) try { Store.vault(c).setGen(gen(c) + 1); } catch (Exception ignored) {}
         e.commit();
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) try { nm.cancelAll(); } catch (Exception ignored) {}

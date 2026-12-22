@@ -50,18 +50,18 @@
   var MONEY = { exps: ["amt"], incs: ["amt"], rcpts: ["amt"], allocs: ["amt"], rfOut: ["amt"], bizExps: ["amt"], loans: ["amt"], lpays: ["tot", "prin", "int"], lints: ["amt"], orders: ["total"] };
   function checkBook(d) {
     try { return checkBook0(d); }
-    catch (e) { return { errs: ["Dữ liệu không đọc được (" + String(e && e.message || e).slice(0, 80) + ")"], warns: [], counts: {} }; }
+    catch (e) { return { errs: ["Dữ liệu không đọc được (" + String(e && e.message || e).slice(0, 80) + ")"], warns: [], counts: {}, frame: true }; }
   }
   function checkBook0(d) {
     var errs = [], warns = [], counts = {}, A = Array.isArray;
-    if (!d || typeof d !== "object" || A(d)) return { errs: ["Không phải sổ Quản Gia"], warns: warns, counts: counts };
+    if (!d || typeof d !== "object" || A(d)) return { errs: ["Không phải sổ Quản Gia"], warns: warns, counts: counts, frame: true };
     if (d.v != null && (typeof d.v !== "number" || !isFinite(d.v))) errs.push("Phiên bản dữ liệu không hợp lệ");
     if ((+d.v || 1) > SCHEMA_MAX) errs.push("Sổ từ phiên bản app mới hơn – cập nhật app trước");
     REQ.forEach(function (k) { if (!A(d[k])) errs.push(d[k] == null ? "Thiếu mục “" + k + "”" : "Mục “" + k + "” sai kiểu"); });
     if (A(d.cats) && !d.cats.length) errs.push("Sổ không có danh mục chi phí nào");
     if (d.set != null && (typeof d.set !== "object" || A(d.set))) errs.push("Phần cài đặt sai kiểu");
     if (d.biz != null && (typeof d.biz !== "object" || A(d.biz))) errs.push("Phần kinh doanh sai kiểu");
-    if (errs.length) return { errs: errs, warns: warns, counts: counts };          // khung sai: không kiểm tiếp (tránh lỗi dây chuyền)
+    if (errs.length) return { errs: errs, warns: warns, counts: counts, frame: true };   // khung sai: không kiểm tiếp (tránh lỗi dây chuyền)
     ARRS.forEach(function (k) {
       if (d[k] == null) return;
       if (!A(d[k])) { errs.push("Mục “" + k + "” sai kiểu"); return; }
@@ -71,12 +71,12 @@
         if (x.id == null || x.id === "") { if (k !== "incTpl") noid++; return; }
         if (seen[x.id]) dup++; seen[x.id] = 1;
       });
-      if (bad) errs.push(bad + " dòng sai kiểu trong “" + k + "”");
+      if (bad) { errs.push(bad + " dòng sai kiểu trong “" + k + "”"); counts.__frame = 1; }
       if (dup) errs.push(dup + " mã trùng trong “" + k + "”");
       if (noid) errs.push(noid + " dòng không có mã trong “" + k + "”");
       counts[k] = d[k].length;
     });
-    if (errs.length) return { errs: errs, warns: warns, counts: counts };
+    if (errs.length) return { errs: errs, warns: warns, counts: counts, frame: true };
     // số tiền: số nguyên hữu hạn, không âm, không quá giới hạn 1 khoản
     Object.keys(MONEY).forEach(function (k) {
       var n = 0; (d[k] || []).forEach(function (x) { MONEY[k].forEach(function (f) {
@@ -110,6 +110,32 @@
     var L = ix("loans"), lb = 0;
     (d.lpays || []).concat(d.lints || []).forEach(function (p) { if (!L[p.loan]) lb++; });
     if (lb) errs.push(lb + " lần trả/lãi trỏ tới khoản vay không tồn tại");
+    // trường bắt buộc + quy tắc từng dòng
+    var need = function (k, f, name) { var n = (d[k] || []).filter(function (x) { return x[f] == null || x[f] === ""; }).length; if (n) errs.push(n + " " + name + " thiếu " + (f === "amt" || f === "total" ? "số tiền" : f === "date" ? "ngày" : f === "kind" ? "loại" : f)); };
+    need("exps", "amt", "khoản chi"); need("exps", "date", "khoản chi");
+    need("incs", "amt", "khoản thu"); need("incs", "date", "khoản thu"); need("incs", "kind", "khoản thu");
+    need("rcpts", "amt", "phiếu thu"); need("rcpts", "date", "phiếu thu"); need("allocs", "amt", "phân bổ"); need("allocs", "eff", "phân bổ");
+    need("rfOut", "amt", "khoản hoàn"); need("rfOut", "date", "khoản hoàn"); need("orders", "date", "đơn");
+    need("loans", "amt", "khoản vay"); need("loans", "date", "khoản vay"); need("lpays", "date", "lần trả vay"); need("lpays", "tot", "lần trả vay");
+    var badItem = 0; (d.orders || []).forEach(function (o) { (o.items || []).forEach(function (it) {
+      var q = +it.qty, p = +it.price; if (!(q > 0) || !isFinite(q) || !(p >= 0) || !isFinite(p) || p !== Math.round(p)) badItem++; }); });
+    if (badItem) errs.push(badItem + " dòng hàng có số lượng ≤ 0 hoặc đơn giá âm / không hợp lệ");
+    var vd = function (s) { return !!s && validD(s); };
+    var preR = 0, preO = 0, rfX = 0, rfD = 0;
+    (d.allocs || []).forEach(function (a) { var o = O[a.order], r = R[a.rcpt]; if (!o || !r) return;
+      if (vd(a.eff) && vd(r.date) && a.eff < r.date) preR++;
+      if (vd(a.eff) && vd(o.date) && a.eff < o.date) preO++; });
+    (d.rfOut || []).forEach(function (f) { var r = R[f.rcpt]; if (!r) return;
+      if ((f.cust || "") !== (r.cust || "")) rfX++;
+      if (vd(f.date) && vd(r.date) && f.date < r.date) rfD++; });
+    if (preR) errs.push(preR + " phân bổ có ngày hiệu lực trước ngày nhận tiền của phiếu");
+    if (preO) errs.push(preO + " phân bổ có ngày hiệu lực trước ngày bán của đơn");
+    if (rfX) errs.push(rfX + " khoản hoàn gắn khách khác với khách của phiếu thu gốc");
+    if (rfD) errs.push(rfD + " khoản hoàn có ngày trước ngày nhận tiền của phiếu");
+    var lpBad = 0; (d.lpays || []).forEach(function (p) { var t = +p.tot || 0, pr = +p.prin || 0, it = +p.int || 0; if (t !== pr + it) lpBad++; });
+    if (lpBad) errs.push(lpBad + " lần trả vay có tổng khác gốc + lãi (vd. tổng 80k nhưng gốc 20k, lãi 0)");
+    var dirBad = (d.loans || []).filter(function (Lx) { return Lx.dir !== "out" && Lx.dir !== "in"; }).length;
+    if (dirBad) errs.push(dirBad + " khoản vay không rõ là cho vay hay đi vay");
     // kiểm sâu bằng đúng quy tắc của app (trên bản sao – không sửa dữ liệu đang xem trước)
     if (!errs.length) {
       var cp = JSON.parse(JSON.stringify(d));
@@ -120,8 +146,13 @@
       }
       if (window.QL && (cp.loans || []).length) {
         QL.ensure(cp); var lv = 0, lx = "";
-        cp.loans.forEach(function (Lx) { var e = QL.check(cp, Lx); if (e.length) { lv++; if (!lx) lx = (Lx.code || Lx.id) + ": " + e[0]; } });
+        var cl = 0, clx = "";
+        cp.loans.forEach(function (Lx) {
+          var e = QL.check(cp, Lx); if (e.length) { lv++; if (!lx) lx = (Lx.code || Lx.id) + ": " + e[0]; }
+          if (Lx.closed && !Lx.void) { var pl = QL.prinLeft(cp, Lx); if (pl > 0) { cl++; if (!clx) clx = (Lx.code || Lx.id) + " còn gốc " + fmt(pl) + "đ"; } }
+        });
         if (lv) errs.push(lv + " khoản vay có số trả vượt gốc/lãi (vd. " + lx + ")");
+        if (cl) errs.push(cl + " khoản vay ghi đã tất toán nhưng còn gốc (vd. " + clx + ")");
       }
     }
     return { errs: errs, warns: warns, counts: counts };
@@ -216,16 +247,18 @@
    *  Thực thu = thu nhập + lãi nhận · Chi đã trả = chi + lãi trả · Thực chi = chi đã trả − hoàn tiền · Chênh lệch = Thực thu − Thực chi.
    *  Gốc vay / cho vay, chuyển nội bộ: chỉ là tiền, không tính thu – chi. skipBig(e) (tùy chọn): bỏ khoản mua lớn và khoản hoàn của nó. */
   function flow(D, per, skipBig) {
-    var r = { inc: 0, spent: 0, refund: 0, est: 0, other: 0, fut: 0, refEst: 0, loanInt: 0, loanIntOut: 0, loanIn: 0, loanOut: 0 };
+    var r = { inc: 0, spent: 0, refund: 0, est: 0, other: 0, fut: 0, refEst: 0, loanInt: 0, loanIntOut: 0, loanIn: 0, loanOut: 0, badN: 0, badAmt: 0 };
     var td0 = ymd(new Date()), inP = function (d) { return (d || "").slice(0, per.length) === per; };
+    // ngày không hợp lệ (vd. 31/02): KHÔNG tính vào bất kỳ tổng nào; đếm riêng để báo "chưa tính – sửa ở Cần rà soát"
+    var bad = function (x) { if (validD(x.date)) return false; if (inP(x.date) && x.book !== "biz") { r.badN++; r.badAmt += +x.amt || 0; } return true; };
     (D.incs || []).forEach(function (x) {
-      if (!inP(x.date) || x.date > td0 || x.book === "biz") return;
+      if (bad(x) || !inP(x.date) || x.date > td0 || x.book === "biz") return;
       if (x.kind === "income") r.inc += +x.amt || 0;
       else if (x.kind === "refund") { var e = byId(D.exps, x.ref); if (!(skipBig && e && skipBig(e))) { r.refund += +x.amt || 0; if (e && e.fx && e.fx.est) r.refEst += +x.amt || 0; } }
       else r.other += +x.amt || 0;
     });
     (D.exps || []).forEach(function (e) {
-      if (!inP(e.date) || e.book === "biz" || (skipBig && skipBig(e))) return;
+      if (bad(e) || !inP(e.date) || e.book === "biz" || (skipBig && skipBig(e))) return;
       if (isFuture(e)) { r.fut++; return; }
       r.spent += +e.amt || 0; if (e.fx && e.fx.est) r.est += +e.amt || 0;
     });
@@ -236,6 +269,7 @@
   }
   function amtIn(e, m, mode) {
     if (isFuture(e)) return 0;
+    if (!validD(e.date)) return 0;                        // ngày không hợp lệ: không vào báo cáo cho tới khi sửa (mục Cần rà soát)
     if (e.book === "biz") return 0;                       // chi của sổ Kinh doanh không tính vào sổ Gia đình
     if (mode === "cash") return (e.date || "").slice(0, 7) === m ? (+e.amt || 0) : 0;
     var s = shares(e);

@@ -107,14 +107,8 @@ public final class Backup {
 
     /** Bước 2 (sau khi anh xác nhận xem trước): thay sổ + hồ sơ nguyên khối, rồi dọn nhắc/hàng đợi của sổ cũ. */
     static void commit(Context c) throws Exception {
-        // tăng thế hệ sổ TRƯỚC khi thay: app bị tắt giữa chừng thì lần mở sau vẫn biết nháp / nhắc / "Đã xong" là của sổ cũ
-        long g0 = Notify.gen(c);
-        Store.prefs(c).edit().putLong("bk_gen", g0 + 1).commit();
-        try { Store.vault(c).commit(); }
-        catch (Exception e) {
-            if (!"stuck".equals(Store.vault(c).recover())) Store.prefs(c).edit().putLong("bk_gen", g0).commit();   // đã trả bộ cũ → giữ thế hệ cũ
-            throw e;
-        }
+        Notify.gen(c);                       // bảo đảm đã có tệp thế hệ sổ (chuyển từ bản cũ) trước giao dịch
+        Store.vault(c).commit();             // tăng thế hệ sổ nằm TRONG giao dịch; trả bộ cũ thì trả cả thế hệ cũ
         tmpFile(c).delete();
         Notify.resetForNewBook(c, false);
     }
