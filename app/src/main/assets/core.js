@@ -45,7 +45,7 @@
    *  warns: điều cần biết nhưng không chặn (ngày lạ, loại chi đã mất…)  · counts: số liệu để xem trước. */
   var SCHEMA_MAX = 1;
   var ARRS = ["assets", "cats", "exps", "rems", "docs", "trips", "incs", "incTpl", "buys", "budgets", "notes",
-    "custs", "orders", "rcpts", "allocs", "rfOut", "stmts", "items", "stockIns", "xfers", "lpeople", "loans", "lpays", "lints"];
+    "bizExps", "custs", "orders", "rcpts", "allocs", "rfOut", "stmts", "items", "stockIns", "xfers", "lpeople", "loans", "lpays", "lints"];
   function checkBook(d) {
     var errs = [], warns = [], counts = {};
     if (!d || typeof d !== "object" || Array.isArray(d)) return { errs: ["Không phải sổ Quản Gia"], warns: warns, counts: counts };
@@ -151,8 +151,11 @@
   /** Giới hạn số tháng một khoản chi được chia – dùng chung cho biểu mẫu (chặn khi nhập) và phần tính. */
   var MAX_MONTHS = 120;
   /** Kiểm tra khoảng tháng: trả "" nếu hợp lệ, hoặc câu báo lỗi. */
+  /** Tháng thật: YYYY-MM, tháng 01–12, năm 2000–2100 */
+  function validYm(s) { var m = /^(\d{4})-(\d{2})$/.exec(s || ""); return !!m && +m[2] >= 1 && +m[2] <= 12 && +m[1] >= 2000 && +m[1] <= 2100; }
   function checkPeriod(from, to) {
     if (!/^\d{4}-\d{2}$/.test(from || "") || !/^\d{4}-\d{2}$/.test(to || "")) return "Anh chọn tháng bắt đầu và tháng kết thúc";
+    if (!validYm(from) || !validYm(to)) return "Tháng không hợp lệ (tháng phải từ 01 đến 12)";
     var n = ymDiff(from, to) + 1;
     if (n < 1) return "Tháng kết thúc phải từ tháng bắt đầu trở đi";
     if (n > MAX_MONTHS) return "Tối đa " + MAX_MONTHS + " tháng (10 năm) – khoảng anh chọn là " + n + " tháng";
@@ -163,7 +166,7 @@
   function shares(e) {
     var from = e.from || (e.date || "").slice(0, 7), to = e.to || from;
     var n = ymDiff(from, to) + 1;
-    if (!(n >= 1)) { n = 1; to = from; }
+    if (!(n >= 1) || n > MAX_MONTHS || !validYm(from)) { n = 1; to = from; }   // dữ liệu cũ hỏng: không lặp khổng lồ – tính 1 tháng, mục Cần rà soát sẽ báo
     var amt = Math.round(+e.amt || 0), each = Math.floor(amt / n), rest = amt - each * n, out = [];
     for (var i = 0; i < n; i++) out.push({ m: ymAdd(from, i), amt: each + (i === 0 ? rest : 0) });
     return out;
@@ -200,9 +203,18 @@
     var r = [];
     var a = byId(D.assets, vid);
     if (a && +a.odo0 > 0) r.push({ date: a.created ? a.created.slice(0, 10) : "", odo: +a.odo0 });
-    D.exps.forEach(function (e) { if (e.asset === vid && +e.odo > 0) r.push({ date: e.date, odo: +e.odo }); });
+    D.exps.forEach(function (e) { if (e.asset === vid && +e.odo > 0 && happened(e)) r.push({ date: e.date, odo: +e.odo }); });
     r.sort(function (x, y) { return x.odo - y.odo; });
     return r;
+  }
+  /** Chỉ số liệu đã phát sinh thật: ngày hợp lệ và không ở tương lai (dữ liệu cũ/nhập lỗi ngày 2099 không được làm km/tiêu hao) */
+  function happened(e) { return !!e.date && validD(e.date) && e.date <= ymd(today()); }
+  /** Km giảm theo thời gian (thay đồng hồ / nhập nhầm) → báo, không tự sửa */
+  function odoIssues(D, vid) {
+    var r = D.exps.filter(function (e) { return e.asset === vid && +e.odo > 0 && happened(e); })
+      .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }), out = [], mx = 0, at = "";
+    r.forEach(function (e) { if (+e.odo < mx) out.push({ e: e, prev: mx, at: at }); else { mx = +e.odo; at = e.date; } });
+    return out;
   }
   function curOdo(D, vid) { var r = odoReadings(D, vid); return r.length ? r[r.length - 1].odo : 0; }
 
@@ -220,7 +232,7 @@
 
   /** Các lần đổ nhiên liệu của xe, kèm mức tiêu hao tính từ lần đổ trước (quãng đường ÷ số lít lần này). */
   function fuelLog(D, vid) {
-    var list = D.exps.filter(function (e) { return e.asset === vid && e.fuel && +e.fuel.liters > 0; })
+    var list = D.exps.filter(function (e) { return e.asset === vid && e.fuel && +e.fuel.liters > 0 && happened(e); })
       .slice().sort(function (a, b) { return (+a.odo || 0) - (+b.odo || 0) || (a.date < b.date ? -1 : 1); });
     var prev = null;
     return list.map(function (e) {
@@ -377,6 +389,8 @@
   function fmtAmt(v) { return fmt(Math.round(v)) + " đ"; }
   function shortHint(v) { return v >= 1e9 ? fmt1(v / 1e9) + " tỷ" : v >= 1e6 ? fmt1(v / 1e6) + "tr" : v >= 1e3 ? fmt1(v / 1e3) + "k" : String(v); }
   function fmt1(x) { return String(Math.round(x * 1000) / 1000).replace(".", ","); }
+  /** Giới hạn một khoản: 100 tỷ đồng – dưới Number.MAX_SAFE_INTEGER rất xa nên cộng dồn nhiều năm vẫn chính xác từng đồng. */
+  var MAX_AMT = 1e11, TOO_BIG = "Số tiền quá lớn (tối đa 100 tỷ đồng một khoản) – anh kiểm tra lại";
   function parseAmount(raw) {
     var s = String(raw == null ? "" : raw).toLowerCase().replace(/ /g, " ").trim();
     if (!s) return { ok: true, v: 0, empty: true };
@@ -387,10 +401,10 @@
     // chỉ có số (và dấu nhóm nghìn)
     if (/^[\d.,\s]+$/.test(s)) {
       var t = s.replace(/\s+/g, " ");
-      if (/^\d+$/.test(t)) return { ok: true, v: +t };
+      if (/^\d+$/.test(t)) { if (t.replace(/^0+/, "").length > 12 || +t > MAX_AMT) return bad(TOO_BIG); return { ok: true, v: +t }; }
       if (/^\d{1,3}([.,\s]\d{3})+$/.test(t) && !/[.,].*[.,]/.test(t.replace(/(\d)([.,])(\d{3})(?=([.,]\d{3})*$)/g, "$1$3")) ) {
         var seps = t.replace(/\d/g, "");
-        if (/^(\.+|,+| +)$/.test(seps)) return { ok: true, v: +t.replace(/\D/g, "") };
+        if (/^(\.+|,+| +)$/.test(seps)) { var dv = t.replace(/\D/g, ""); if (dv.replace(/^0+/, "").length > 12 || +dv > MAX_AMT) return bad(TOO_BIG); return { ok: true, v: +dv }; }
       }
       return bad("“" + String(raw).trim() + "” chưa rõ là bao nhiêu. Nếu là 1,5 triệu anh gõ 1,5tr; nếu là 1.500 đồng anh gõ 1500");
     }
@@ -424,7 +438,7 @@
     if (Math.abs(v - Math.round(v)) > 1e-6) return bad("“" + String(raw).trim() + "” ra số lẻ dưới 1 đồng – anh kiểm tra lại");
     v = Math.round(v);
     if (v <= 0) return bad();
-    if (v > 1e11) return bad("Số tiền quá lớn – anh kiểm tra lại");
+    if (!isFinite(v) || v > MAX_AMT) return bad(TOO_BIG);
     return { ok: true, v: v };
   }
   function doneTag(r) { return r.id + "|" + (r.rep === "km" ? "km" + (+r.kmLast || 0) : (r.due || "")); }
@@ -498,11 +512,11 @@
 
   root.QG = {
     GROUPS: GROUPS, DOC_KINDS: DOC_KINDS, TYPES: TYPES, REP: REP, MAX_MONTHS: MAX_MONTHS, checkPeriod: checkPeriod,
-    uid: uid, emptyData: emptyData, checkBook: checkBook, SCHEMA_MAX: SCHEMA_MAX, pad: pad, ymd: ymd, ym: ym, parseD: parseD, validD: validD, today: today, addDays: addDays, addMonths: addMonths,
+    uid: uid, emptyData: emptyData, checkBook: checkBook, SCHEMA_MAX: SCHEMA_MAX, validYm: validYm, MAX_AMT: MAX_AMT, pad: pad, ymd: ymd, ym: ym, parseD: parseD, validD: validD, today: today, addDays: addDays, addMonths: addMonths,
     daysBetween: daysBetween, ymAdd: ymAdd, ymDiff: ymDiff, dmy: dmy, dm: dm, myLabel: myLabel,
     fmt: fmt, fmtShort: fmtShort, num1: num1, byId: byId, group: group, catOf: catOf, assetName: assetName,
     shares: shares, monthsOf: monthsOf, amtIn: amtIn, isFuture: isFuture, monthTotal: monthTotal, ownerOf: ownerOf,
-    odoReadings: odoReadings, curOdo: curOdo, kmPerDay: kmPerDay, fuelLog: fuelLog, efficiency: efficiency,
+    odoReadings: odoReadings, odoIssues: odoIssues, curOdo: curOdo, kmPerDay: kmPerDay, fuelLog: fuelLog, efficiency: efficiency,
     lunarNext: lunarNext, lunarMonthlyNext: lunarMonthlyNext, lunarStr: lunarStr,
     DEF_CATS: DEF_CATS, advance: advance, doneTag: doneTag, parseAmount: parseAmount, anchorOf: anchorOf, addMonthsAnchor: addMonthsAnchor, remStatus: remStatus, virtualItems: virtualItems, upcoming: upcoming, notifications: notifications,
     templates: templates, norm: norm

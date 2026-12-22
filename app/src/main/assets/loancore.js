@@ -78,7 +78,9 @@
   }
 
   /** Kiểm tại mọi mốc: gốc đã thu/trả ≤ gốc ban đầu (không âm gốc); lãi đã thanh toán ≤ lãi đã xác nhận (khi đã nhập lãi) */
-  function check(D, L) {
+  /** Ảnh chụp lần trả/lãi của 1 khoản TRƯỚC khi sửa – để chỉ chặn vi phạm MỚI (dữ liệu cũ đã lệch không khóa cứng khoản) */
+  function pre(D, L) { return { lpays: JSON.parse(JSON.stringify(pays(D, L))), lints: JSON.parse(JSON.stringify(ints(D, L))) }; }
+  function check(D, L, before) {
     var ms = {}, errs = [];
     ms[L.date] = 1;
     pays(D, L).forEach(function (p) { ms[p.date] = 1; if (p.void) ms[p.void.eff] = 1; });
@@ -100,6 +102,12 @@
         if (errs.length || x.kind !== "waive" || !live(x)) return;
         var icW = intConfirmed(D, L, x.date), ipW = intPaid(D, L, x.date);
         if (ipW > icW) errs.push("Tại ngày " + QG.dmy(x.date) + " lãi đã thanh toán " + QG.fmt(ipW) + "đ – chỉ còn " + QG.fmt(Math.max(0, icW + r0(x.amt) - ipW)) + "đ để miễn");
+      });
+      // tại MỌI mốc (cuối ngày): lãi đã thanh toán không vượt lãi đã xác nhận – miễn lãi hồi tố không được "cắt" dưới phần đã thu/trả trong quá khứ
+      keys.forEach(function (X) {
+        if (errs.length) return;
+        var ex = intPaid(D, L, X) - intConfirmed(D, L, X), ex0 = before ? intPaid(before, L, X) - intConfirmed(before, L, X) : 0;
+        if (ex > 0 && ex > ex0) errs.push("Tại ngày " + QG.dmy(X) + " đã " + (L.dir === "out" ? "nhận" : "trả") + " " + QG.fmt(intPaid(D, L, X)) + "đ lãi nhưng lãi xác nhận chỉ còn " + QG.fmt(Math.max(0, intConfirmed(D, L, X))) + "đ – không áp được thay đổi này từ ngày đó. Chọn ngày hiệu lực sau các lần đã " + (L.dir === "out" ? "nhận" : "trả") + " lãi, hoặc lập điều chỉnh ở kỳ hiện tại");
       });
       var ic = intConfirmed(D, L), ip = intPaid(D, L);
       if (!errs.length && ip > ic) errs.push("Lãi đã thanh toán " + QG.fmt(ip) + "đ vượt lãi đã xác nhận " + QG.fmt(ic) + "đ – điều chỉnh số lãi đã xác nhận trước");
@@ -160,6 +168,7 @@
   function addPay(D, L, x) {
     ensure(D);
     var dup = findDup(D, x.idem); if (dup) return { ok: true, p: dup, again: true };
+    var B0 = pre(D, L);
     return atomic(D, function () {
       var errs = [], t = today(), prin = r0(x.prin), it = r0(x.int), tot = r0(x.tot);
       if (isVoid(L)) errs.push("Khoản đã hủy");
@@ -176,7 +185,7 @@
       if (errs.length) return { ok: false, errs: errs };
       var p = { id: uid("lt"), loan: L.id, date: x.date, tot: tot, prin: prin, int: it, note: String(x.note || "").trim(), files: (x.files || []).slice(), ts: Date.now(), idem: x.idem || "" };
       D.lpays.push(p);
-      var bad = check(D, L); if (bad.length) return { ok: false, errs: bad };
+      var bad = check(D, L, B0); if (bad.length) return { ok: false, errs: bad };
       log(L, "pay", (L.dir === "out" ? "Nhận " : "Trả ") + QG.fmt(tot) + "đ ngày " + QG.dmy(x.date) + " = gốc " + QG.fmt(prin) + "đ + lãi " + QG.fmt(it) + "đ");
       return { ok: true, p: p, left: prinLeft(D, L) };
     });
@@ -184,6 +193,7 @@
   /** Hủy một lần trả đã ghi (có lý do). Tháng đã qua → hiệu lực ở kỳ đang mở; không viết lại tháng cũ */
   function voidPay(D, p, reason, eff) {
     ensure(D);
+    var L0 = QG.byId(D.loans, p.loan), B0 = L0 ? pre(D, L0) : null;
     return atomic(D, function () {
       var L = QG.byId(D.loans, p.loan), t = today(); eff = eff || t;
       var min = p.date < monthStart() ? monthStart() : p.date;
@@ -192,7 +202,7 @@
       if (!okDate(eff) || eff < min || eff > t) return { ok: false, errs: ["Ngày hiệu lực hủy phải từ " + QG.dmy(min) + " đến hôm nay" + (p.date < monthStart() ? " (tháng cũ giữ nguyên số)" : "")] };
       p.void = { eff: eff, reason: String(reason).trim(), ts: Date.now() };
       if (L && L.closed) { delete L.closed; log(L, "reopen", "Mở lại khoản vì hủy lần trả"); }
-      if (L) { var bad = check(D, L); if (bad.length) return { ok: false, errs: bad }; log(L, "void", "Hủy lần " + QG.fmt(p.tot) + "đ ngày " + QG.dmy(p.date) + " – " + p.void.reason + " (hiệu lực " + QG.dmy(eff) + ")"); }
+      if (L) { var bad = check(D, L, B0); if (bad.length) return { ok: false, errs: bad }; log(L, "void", "Hủy lần " + QG.fmt(p.tot) + "đ ngày " + QG.dmy(p.date) + " – " + p.void.reason + " (hiệu lực " + QG.dmy(eff) + ")"); }
       return { ok: true };
     });
   }
@@ -200,6 +210,7 @@
   function addInt(D, L, x) {
     ensure(D);
     var dup = findDup(D, x.idem); if (dup) return { ok: true, again: true };
+    var B0 = pre(D, L);
     return atomic(D, function () {
       var amt = r0(x.amt), kind = x.kind === "waive" ? "waive" : "charge", t = today();
       if (isVoid(L) || isClosed(L)) return { ok: false, errs: ["Khoản đã " + (isVoid(L) ? "hủy" : "tất toán")] };
@@ -214,7 +225,7 @@
         if (amt > Math.min(il, ilX)) return { ok: false, errs: ["Chỉ miễn được tối đa " + QG.fmt(Math.min(il, ilX)) + "đ (phần lãi còn phải thanh toán tại ngày " + QG.dmy(x.date) + ")"] };
       }
       D.lints.push({ id: uid("li"), loan: L.id, kind: kind, date: x.date, amt: amt, note: String(x.note || "").trim(), ts: Date.now(), idem: x.idem || "" });
-      var bad = check(D, L); if (bad.length) return { ok: false, errs: bad };
+      var bad = check(D, L, B0); if (bad.length) return { ok: false, errs: bad };
       log(L, kind, (kind === "waive" ? "Miễn / bỏ lãi " : "Xác nhận lãi phải " + (L.dir === "out" ? "thu " : "trả ")) + QG.fmt(amt) + "đ" + (x.note ? " – " + x.note : ""));
       return { ok: true };
     });
