@@ -100,22 +100,27 @@ public class Notify extends BroadcastReceiver {
             JSONArray old = new JSONArray(Store.prefs(c).getString("alarms", "[]"));
             for (int i = 0; i < old.length(); i++) am.cancel(firePi(c, old.getJSONObject(i)));
         } catch (Exception ignored) {}
-        JSONArray keep = new JSONArray();
+        JSONArray keep = new JSONArray(), all = new JSONArray();
         try {
             JSONArray a = new JSONArray(json == null ? "[]" : json);
             long now = System.currentTimeMillis();
-            for (int i = 0; i < a.length() && keep.length() < MAX; i++) {
-                JSONObject o = a.getJSONObject(i);
-                long at = o.optLong("at");
-                if (at <= now || o.optString("key").isEmpty()) continue;
-                setAlarm(c, am, at, firePi(c, o));
-                keep.put(o);
+            java.util.List<JSONObject> l = new java.util.ArrayList<>();
+            for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i); if (o.optLong("at") > now && !o.optString("key").isEmpty()) l.add(o); }
+            java.util.Collections.sort(l, (x, y) -> Long.compare(x.optLong("at"), y.optLong("at")));
+            for (JSONObject o : l) {
+                o.put("gen", gen(c));                      // gắn thế hệ sổ: nhắc của sổ cũ không tác động sổ mới sau khôi phục
+                all.put(o);
+                if (keep.length() < MAX) { setAlarm(c, am, o.optLong("at"), firePi(c, o)); keep.put(o); }
             }
         } catch (Exception ignored) {}
-        Store.prefs(c).edit().putString("alarms", keep.toString()).apply();
+        // Android giới hạn số báo thức: đặt MAX mốc gần nhất; danh sách đủ lưu lại để mỗi lần báo xong tự đặt tiếp – không bỏ nhắc im lặng
+        Store.prefs(c).edit().putString("alarms", keep.toString()).putString("alarms_all", all.toString()).apply();
     }
 
-    static void reschedule(Context c) { schedule(c, Store.prefs(c).getString("alarms", "[]")); }
+    /** Sau mỗi lần báo: đặt lại cửa sổ MAX mốc kế tiếp từ danh sách đầy đủ. */
+    static void refill(Context c) { schedule(c, Store.prefs(c).getString("alarms_all", Store.prefs(c).getString("alarms", "[]"))); }
+
+    static void reschedule(Context c) { refill(c); }
 
     @Override public void onReceive(Context c, Intent in) {
         String a = in.getAction();
@@ -125,7 +130,7 @@ public class Notify extends BroadcastReceiver {
         if (A_DONE.equals(a)) {
             if (nm != null) nm.cancel(code(key));
             AlarmActivity.close(c);
-            addDone(c, o.optString("rid"));
+            if (o.optLong("gen", 0) == gen(c)) addDone(c, o.optString("rid"));   // bấm "Đã xong" trên thông báo của sổ cũ: bỏ qua
             return;
         }
         if (A_SNOOZE.equals(a)) {
@@ -146,7 +151,27 @@ public class Notify extends BroadcastReceiver {
             return;
         }
         if (o.optString("title").isEmpty()) return;
+        if (o.has("gen") && o.optLong("gen", 0) != gen(c)) return;              // nhắc của sổ cũ (trước khôi phục)
         show(c, o);
+        if (A_FIRE.equals(a)) try { refill(c); } catch (Exception ignored) {}
+    }
+
+    /** Bản cho màn chuông toàn màn hình khi bật khóa app: không tên/số tiền, không nút Đã xong. */
+    static String safeAlarm(JSONObject o) {
+        try { return new JSONObject().put("key", o.optString("key")).put("title", "Quản Gia nhắc việc").put("text", "Mở khóa máy rồi mở app để xem chi tiết").put("gen", o.optLong("gen")).toString(); }
+        catch (Exception e) { return "{}"; }
+    }
+
+    static long gen(Context c) { return Store.prefs(c).getLong("bk_gen", 0); }
+
+    /** Sau khi khôi phục sổ khác: hủy toàn bộ nhắc + thông báo + hàng đợi "Đã xong" của sổ cũ, tăng thế hệ sổ. JS đặt lại nhắc từ sổ mới. */
+    static synchronized void resetForNewBook(Context c) {
+        schedule(c, "[]");
+        Store.prefs(c).edit().remove("done_q").remove("alarms_all").remove("widget").putLong("bk_gen", gen(c) + 1).commit();
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) try { nm.cancelAll(); } catch (Exception ignored) {}
+        try { AlarmActivity.close(c); } catch (Exception ignored) {}
+        try { Widgets.updateAll(c); } catch (Exception ignored) {}
     }
 
     /** Ghi nhận "Đã xong" để giao diện tự tính lần nhắc tới khi mở app. */
@@ -191,21 +216,27 @@ public class Notify extends BroadcastReceiver {
         Intent open = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra("open", "today");
         PendingIntent pi = PendingIntent.getActivity(c, code(key), open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        boolean priv = Store.prefs(c).getBoolean("lock", false) && !Store.prefs(c).getBoolean("n_show", false);
         Notification.Builder b = new Notification.Builder(c, ring ? CH_RING : o.optBoolean("quiet") ? CH_QUIET : CH).setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(title).setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setColor(0xFF0A7D5F)
                 .setCategory(ring ? Notification.CATEGORY_ALARM : Notification.CATEGORY_REMINDER)
-                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setVisibility(priv ? Notification.VISIBILITY_PRIVATE : Notification.VISIBILITY_PUBLIC)
                 .setShowWhen(true)
                 .setContentIntent(pi).setAutoCancel(true);
+        if (priv) b.setPublicVersion(new Notification.Builder(c, ring ? CH_RING : CH).setSmallIcon(R.drawable.ic_stat).setColor(0xFF0A7D5F)
+                .setContentTitle("Quản Gia nhắc việc").setContentText("Mở khóa máy để xem chi tiết").build());   // màn hình khóa: không lộ tên/số tiền
         if (o.optBoolean("quiet")) b.setOnlyAlertOnce(true);
-        if (!o.optString("rid").isEmpty())
-            b.addAction(new Notification.Action.Builder(null, "✓ Đã xong", actPi(c, A_DONE, o, 1)).build());
+        if (!o.optString("rid").isEmpty()) {
+            Notification.Action.Builder ab = new Notification.Action.Builder(null, "✓ Đã xong", actPi(c, A_DONE, o, 1));
+            if (priv && Build.VERSION.SDK_INT >= 31) ab.setAuthenticationRequired(true);   // bấm từ màn hình khóa phải mở khóa trước
+            if (!priv || Build.VERSION.SDK_INT >= 31) b.addAction(ab.build());          // máy cũ không hỗ trợ xác thực: chỉ cho đánh dấu trong app
+        }
         b.addAction(new Notification.Action.Builder(null, "Nhắc lại 10 phút", actPi(c, A_SNOOZE, o, 2)).build());
         if (ring) {
             Intent full = new Intent(c, AlarmActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION)
-                    .putExtra("json", o.toString());
+                    .putExtra("json", priv ? safeAlarm(o) : o.toString());
             PendingIntent fpi = PendingIntent.getActivity(c, code(key) + 3, full, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             b.setFullScreenIntent(fpi, true);
             b.setOngoing(true).setAutoCancel(false);

@@ -22,7 +22,8 @@ import java.net.URL;
 
 /** Cập nhật app từ trang phát hành GitHub (kho công khai, không cần đăng nhập, không gửi dữ liệu người dùng).
  *  - Kiểm tra: GET api.github.com/repos/.../releases/latest → so phiên bản với bản đang cài.
- *  - Tải: chỉ chấp nhận link HTTPS thuộc github.com / *.githubusercontent.com; kiểm tra gói đúng tên & bản mới hơn.
+ *  - Tải: chỉ đúng link kho/tag chính thức; chuyển hướng trong máy chủ tải của GitHub; kiểm dung lượng, SHA-256 (GitHub cấp),
+ *    gói, phiên bản, khóa ký đã duyệt và nối tiếp bản đang cài (UpdRules).
  *  - Cài: mở trình cài của Android (người dùng bấm "Cài đặt"); Android tự kiểm tra chữ ký trùng bản đang cài. */
 public final class Updater {
     private Updater() {}
@@ -56,28 +57,17 @@ public final class Updater {
         return 0;
     }
 
-    static boolean trusted(String url) {
-        try {
-            URL u = new URL(url);
-            String h = u.getHost().toLowerCase(java.util.Locale.US);
-            return "https".equals(u.getProtocol()) && (h.equals("github.com") || h.endsWith(".githubusercontent.com"));
-        } catch (Exception e) { return false; }
-    }
+    static boolean trusted(String url) { return UpdRules.hostOk(url); }
 
-    /** Kiểm tra (chạy nền). Trả JSON trạng thái. */
+    /** Kiểm tra (chạy nền). Trả JSON trạng thái. Lỗi kiểm tra KHÁC "đã mới nhất": giữ lý do, không báo có bản mới. */
     static synchronized String check(Context c) {
         try {
-            JSONObject r = new JSONObject(httpGet(API));
-            String tag = r.optString("tag_name", "").replaceFirst("^v", "");
-            String notes = r.optString("body", "");
-            String url = "";
-            JSONArray as = r.optJSONArray("assets");
-            if (as != null) for (int i = 0; i < as.length(); i++) {
-                JSONObject a = as.getJSONObject(i);
-                if (a.optString("name").endsWith(".apk")) { url = a.optString("browser_download_url"); break; }
-            }
-            sp(c).edit().putString("upd_ver", tag).putString("upd_notes", notes).putString("upd_url", url)
-                    .putLong("upd_ts", System.currentTimeMillis()).putString("upd_err", "").apply();
+            UpdRules.Rel x = UpdRules.parse(new JSONObject(httpGet(API)));
+            SharedPreferences.Editor e = sp(c).edit().putLong("upd_ts", System.currentTimeMillis());
+            if (!x.ok) e.putString("upd_ver", "").putString("upd_url", "").putString("upd_sha", "").putLong("upd_size", 0).putString("upd_err", x.err);
+            else e.putString("upd_ver", x.ver).putString("upd_notes", x.notes).putString("upd_url", x.url)
+                    .putString("upd_sha", x.sha).putLong("upd_size", x.size).putString("upd_err", "");
+            e.apply();
         } catch (Exception e) {
             sp(c).edit().putString("upd_err", "Không kiểm tra được (kiểm tra kết nối mạng)").apply();
         }
@@ -86,7 +76,8 @@ public final class Updater {
 
     static boolean available(Context c) {
         String v = sp(c).getString("upd_ver", "");
-        return !v.isEmpty() && cmp(v, curName(c)) > 0 && trusted(sp(c).getString("upd_url", ""));
+        return !v.isEmpty() && sp(c).getString("upd_err", "").isEmpty() && cmp(v, curName(c)) > 0
+                && sp(c).getString("upd_url", "").equals(UpdRules.expectedUrl("v" + v)) && sp(c).getString("upd_sha", "").length() == 64;
     }
 
     static String info(Context c) {
@@ -170,22 +161,22 @@ public final class Updater {
                     if (code != 200) throw new Exception("HTTP " + code);
                     break;
                 }
-                long total = con.getContentLengthLong(), got = 0;
+                long want = sp(a).getLong("upd_size", 0), got = 0;
+                java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
                 try (InputStream in = con.getInputStream(); FileOutputStream out = new FileOutputStream(tmp)) {
                     byte[] buf = new byte[16384];
                     int n;
                     while ((n = in.read(buf)) > 0) {
-                        out.write(buf, 0, n);
+                        if (got + n > want) throw new Exception("Tệp tải về lớn hơn khai báo");
+                        out.write(buf, 0, n); md.update(buf, 0, n);
                         got += n;
-                        if (total > 0) progress = (int) Math.min(99, got * 100 / total);
+                        if (want > 0) progress = (int) Math.min(99, got * 100 / want);
                     }
+                    out.getFD().sync();
                 }
                 con.disconnect();
-                // Kiểm tra gói: đúng tên app & bản mới hơn bản đang cài
-                PackageInfo pi = a.getPackageManager().getPackageArchiveInfo(tmp.getPath(), 0);
-                if (pi == null || !a.getPackageName().equals(pi.packageName)) throw new Exception("File tải về không phải Quản Gia");
-                long nc = Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
-                if (nc <= curCode(a)) throw new Exception("Bản tải về không mới hơn bản đang cài");
+                String why = check(a, tmp, got, hex(md.digest()));
+                if (!why.isEmpty()) throw new Exception(why);
                 if (f.exists()) f.delete();
                 if (!tmp.renameTo(f)) throw new Exception("Không lưu được file");
                 progress = 101;
@@ -197,10 +188,64 @@ public final class Updater {
         }).start();
     }
 
-    /** Mở trình cài. Trả "ok", "perm" (cần cho phép cài app không xác định) hoặc lỗi. */
+    static String hex(byte[] h) { StringBuilder b = new StringBuilder(); for (byte x : h) b.append(String.format("%02x", x)); return b.toString(); }
+
+    /** SHA-256 chứng chỉ ký: [0] = khóa hiện tại của tệp, [1] = lịch sử khóa (lineage), [2] = khóa của bản đang cài. */
+    @SuppressWarnings("deprecation")
+    static java.util.List<java.util.Set<String>> signers(Context c, PackageInfo apk) throws Exception {
+        java.util.Set<String> cur = new java.util.HashSet<>(), hist = new java.util.HashSet<>(), inst = new java.util.HashSet<>();
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+        PackageInfo me;
+        if (Build.VERSION.SDK_INT >= 28) {
+            me = c.getPackageManager().getPackageInfo(c.getPackageName(), android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
+            if (apk.signingInfo != null) {
+                if (apk.signingInfo.hasMultipleSigners()) for (android.content.pm.Signature s : apk.signingInfo.getApkContentsSigners()) cur.add(hex(md.digest(s.toByteArray())));
+                else {
+                    android.content.pm.Signature[] h = apk.signingInfo.getSigningCertificateHistory();
+                    if (h != null && h.length > 0) { cur.add(hex(md.digest(h[h.length - 1].toByteArray()))); for (android.content.pm.Signature s : h) hist.add(hex(md.digest(s.toByteArray()))); }
+                }
+            }
+            if (me.signingInfo != null) {
+                android.content.pm.Signature[] h = me.signingInfo.hasMultipleSigners() ? me.signingInfo.getApkContentsSigners() : me.signingInfo.getSigningCertificateHistory();
+                if (h != null && h.length > 0) inst.add(hex(md.digest(h[h.length - 1].toByteArray())));
+            }
+        } else {
+            me = c.getPackageManager().getPackageInfo(c.getPackageName(), android.content.pm.PackageManager.GET_SIGNATURES);
+            if (apk.signatures != null) for (android.content.pm.Signature s : apk.signatures) cur.add(hex(md.digest(s.toByteArray())));
+            if (me.signatures != null) for (android.content.pm.Signature s : me.signatures) inst.add(hex(md.digest(s.toByteArray())));
+            hist.addAll(cur);
+        }
+        return java.util.Arrays.asList(cur, hist, inst);
+    }
+
+    /** Kiểm toàn bộ tệp cài theo UpdRules. Trả "" nếu đạt. */
+    @SuppressWarnings("deprecation")
+    static String check(Context a, File f, long got, String sha) {
+        try {
+            int fl = Build.VERSION.SDK_INT >= 28 ? android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES : android.content.pm.PackageManager.GET_SIGNATURES;
+            PackageInfo pi = a.getPackageManager().getPackageArchiveInfo(f.getPath(), fl);
+            if (pi == null) return "Tệp tải về không phải gói cài Android hợp lệ";
+            long nc = Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
+            java.util.List<java.util.Set<String>> s = signers(a, pi);
+            return UpdRules.verify(pi.packageName, a.getPackageName(), nc, curCode(a), pi.versionName, sp(a).getString("upd_ver", ""),
+                    got, sp(a).getLong("upd_size", -1), sha, sp(a).getString("upd_sha", ""), s.get(0), s.get(1), s.get(2));
+        } catch (Exception e) { return "Không kiểm tra được tệp cài"; }
+    }
+
+    static String fileSha(File f) throws Exception {
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new java.io.FileInputStream(f)) { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) md.update(b, 0, n); }
+        return hex(md.digest());
+    }
+
+    /** Mở trình cài. Trả "ok", "perm" (cần cho phép cài app không xác định) hoặc lỗi. Kiểm lại tệp ngay trước khi mở trình cài. */
     static String install(MainActivity act) {
         File f = apkFile(act);
         if (!f.exists()) return "Chưa có file cài";
+        try {
+            String why = check(act, f, f.length(), fileSha(f));
+            if (!why.isEmpty()) { f.delete(); return why; }
+        } catch (Exception e) { f.delete(); return "Không kiểm tra được tệp cài"; }
         if (!act.getPackageManager().canRequestPackageInstalls()) {
             try {
                 act.startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + act.getPackageName())));

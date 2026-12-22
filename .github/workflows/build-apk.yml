@@ -38,6 +38,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VER=$(grep versionName app/build.gradle | sed 's/.*"\(.*\)".*/\1/')
+          case "$VER" in *-rc*) echo "main không phát hành bản -rc"; exit 1;; esac
           cp app/build/outputs/apk/debug/app-debug.apk QuanGia.apk
           # Ghi chú phát hành = nội dung commit (bỏ dòng ký tên) – hiện trong nút "Cập nhật" của app
           git log -1 --pretty=%B | grep -v -e '^Co-Authored-By' -e '^Claude-Session' | sed '/^$/d' > notes.txt
@@ -51,6 +52,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VER=$(grep versionName app/build.gradle | sed 's/.*"\(.*\)".*/\1/')
+          # Chốt an toàn: nhánh rc chỉ được ghi vào bản NHÁP có tên -rcN; không bao giờ đụng bản phát hành công khai
+          case "$VER" in *-rc[0-9]*) ;; *) echo "versionName '$VER' không có -rcN – dừng, không tạo/ghi bản phát hành"; exit 1;; esac
+          if gh release view "v$VER" >/dev/null 2>&1; then
+            [ "$(gh release view "v$VER" --json isDraft -q .isDraft)" = "true" ] || { echo "v$VER đã là bản công khai – dừng"; exit 1; }
+          fi
           cp app/build/outputs/apk/debug/app-debug.apk "QuanGia-$VER.apk"
           git log -1 --pretty=%B | grep -v -e '^Co-Authored-By' -e '^Claude-Session' | sed '/^$/d' > notes.txt
           gh release view "v$VER" >/dev/null 2>&1 || gh release create "v$VER" --draft --target "$GITHUB_SHA" --title "Quản Gia $VER (bản kiểm thử – chưa phát hành)" --notes-file notes.txt

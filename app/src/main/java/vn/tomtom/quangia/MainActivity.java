@@ -46,7 +46,7 @@ import java.util.ArrayList;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
-    static final int REQ_FILE = 201, REQ_CAM = 202, REQ_VOICE = 203, REQ_BK_SAVE = 204, REQ_BK_OPEN = 205, REQ_CRED = 206, REQ_NOTI = 207;
+    static final int REQ_FILE = 201, REQ_CAM = 202, REQ_VOICE = 203, REQ_BK_SAVE = 204, REQ_BK_OPEN = 205, REQ_CRED = 206, REQ_NOTI = 207, REQ_RESCUE = 208;
     static final long RELOCK_MS = 60_000;
 
     private WebView web;
@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         Notify.channel(this);
-        Backup.recover(this);      // lần khôi phục trước bị tắt ngang → đưa sổ và tệp về cùng một bộ
+        Backup.recover(this);      // lần khôi phục trước bị tắt ngang → trả bộ cũ / hoàn tất; không chắc chắn thì giữ nguyên mọi bản (stuck)
         FrameLayout root = new FrameLayout(this);
         try { WebView.enableSlowWholeDocumentDraw(); } catch (Throwable ignored) {}   // để chụp trọn bản đối soát thành ảnh
         web = new WebView(this);
@@ -268,9 +268,21 @@ public class MainActivity extends Activity {
             }).start();
             return;
         }
+        if (req == REQ_RESCUE) {
+            if (res != RESULT_OK || data == null || data.getData() == null) return;
+            final Uri u = data.getData();
+            new Thread(() -> {
+                try (java.io.OutputStream o = getContentResolver().openOutputStream(u, "wt")) {
+                    int n = Vault.rescueZip(getFilesDir(), o);
+                    js("window.toast2 && toast2(" + JSONObject.quote("Đã xuất bản cứu hộ: " + n + " tệp. Giữ file này, KHÔNG xóa app.") + ")");
+                } catch (Exception e) { js("window.toast2 && toast2(" + JSONObject.quote("Không xuất được bản cứu hộ") + ")"); }
+            }).start();
+            return;
+        }
         if (req == REQ_BK_SAVE || req == REQ_BK_OPEN) {
             if (res != RESULT_OK || data == null || data.getData() == null) { bkCb("{\"stage\":\"cancel\"}"); return; }
             final Uri u = data.getData();
+            if (!BUSY.compareAndSet(false, true)) { bkCb(err("Đang sao lưu/khôi phục – chờ xong")); return; }
             new Thread(() -> {
                 try {
                     if (req == REQ_BK_SAVE) {
@@ -286,10 +298,13 @@ public class MainActivity extends Activity {
                 } catch (Exception e) {
                     bkPw = "";
                     bkCb(err(e.getMessage()));
-                }
+                } finally { BUSY.set(false); }
             }).start();
         }
     }
+
+    /** Một khóa cho mọi giao dịch sao lưu/khôi phục: chặn ghi sổ, nhập ảnh, sao lưu/khôi phục lần 2 khi đang chạy. */
+    static final java.util.concurrent.atomic.AtomicBoolean BUSY = new java.util.concurrent.atomic.AtomicBoolean(false);
 
     static String err(String m) {
         try { return new JSONObject().put("stage", "error").put("msg", m == null ? "Có lỗi" : m).toString(); } catch (Exception e) { return "{\"stage\":\"error\"}"; }
@@ -387,6 +402,7 @@ public class MainActivity extends Activity {
 
     /** Chép file vào thư mục hồ sơ riêng của app. Ảnh được thu nhỏ (cạnh dài ≤ 2000px) và xoay đúng chiều. */
     JSONObject importFile(Uri u, boolean cam) throws Exception {
+        if (BUSY.get()) throw new Exception("Đang sao lưu/khôi phục – thử lại sau ít phút");
         String mime = cam ? "image/jpeg" : getContentResolver().getType(u);
         if (mime == null) mime = "";
         String orig = cam ? "Ảnh chụp" : displayName(u);
@@ -458,7 +474,19 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public String version() { return Updater.curName(MainActivity.this); }
         @JavascriptInterface public String load() { return Store.load(MainActivity.this); }
-        @JavascriptInterface public boolean save(String json) { return Store.save(MainActivity.this, json); }
+        /** Nguồn lần đọc: main | prev (bản chính hỏng, đang dùng bản trước) | none | broken. */
+        @JavascriptInterface public String loadSrc() { return Store.lastSrc; }
+        /** Kết quả xử lý khôi phục dở lần trước: none | finished | rolled_back | stuck. Đọc 1 lần. */
+        @JavascriptInterface public String recoverState() {
+            String r = Store.prefs(MainActivity.this).getString("rs_state", "none");
+            if (!"stuck".equals(r)) Store.prefs(MainActivity.this).edit().remove("rs_state").apply();
+            return r;
+        }
+        @JavascriptInterface public boolean busy() { return BUSY.get(); }
+        @JavascriptInterface public boolean save(String json) {
+            if (BUSY.get()) return false;                 // đang sao lưu/khôi phục: không ghi xen giữa giao dịch
+            return Store.save(MainActivity.this, json);
+        }
         @JavascriptInterface public String takeOpen() { String o = pendingOpen; pendingOpen = null; return o == null ? "" : o; }
         @JavascriptInterface public void toast(String m) { main.post(() -> Toast.makeText(MainActivity.this, m, Toast.LENGTH_SHORT).show()); }
 
@@ -575,6 +603,7 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public long freeSpace() { try { return getFilesDir().getUsableSpace(); } catch (Exception e) { return Long.MAX_VALUE; } }
         @JavascriptInterface public void deleteFile(String name) {
+            if (BUSY.get()) return;                          // không xóa tệp giữa giao dịch khôi phục
             File f = Store.doc(MainActivity.this, name);
             if (f != null) f.delete();
         }
@@ -635,6 +664,7 @@ public class MainActivity extends Activity {
 
         /* sao lưu */
         @JavascriptInterface public void backupSave(String pw) {
+            if (BUSY.get()) { bkCb(err("Đang sao lưu/khôi phục – chờ xong")); return; }
             main.post(() -> {
                 bkPw = pw == null ? "" : pw;
                 Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -643,24 +673,50 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public void backupOpen() {
+            if (BUSY.get()) { bkCb(err("Đang sao lưu/khôi phục – chờ xong")); return; }
             main.post(() -> {
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
                 try { startOwn(i, REQ_BK_OPEN); } catch (Exception e) { bkCb(err("Máy không có trình chọn file")); }
             });
         }
-        @JavascriptInterface public void backupRestore(String pw) {
+        /** Bước 1: giải nén + kiểm, trả dữ liệu để xem trước. Chưa thay gì. */
+        @JavascriptInterface public void backupPrepare(String pw) {
+            if (!BUSY.compareAndSet(false, true)) { bkCb(err("Đang sao lưu/khôi phục – chờ xong")); return; }
             new Thread(() -> {
                 try {
-                    JSONObject meta = Backup.restore(MainActivity.this, pw);
-                    bkCb(new JSONObject().put("stage", "restored").put("meta", meta).toString());
+                    JSONObject r = Backup.prepare(MainActivity.this, pw);
+                    bkCb(r.put("stage", "preview").toString());
                 } catch (Exception e) {
                     String m = e.getMessage();
                     if ("NEED_PW".equals(m)) bkCb("{\"stage\":\"needpw\"}");
                     else if ("BAD_PW".equals(m)) bkCb("{\"stage\":\"badpw\"}");
                     else bkCb(err(m));
+                } finally { BUSY.set(false); }
+            }).start();
+        }
+        /** Bước 2: anh đã xem trước + đồng ý → thay nguyên khối. */
+        @JavascriptInterface public void backupCommit() {
+            if (!BUSY.compareAndSet(false, true)) { bkCb(err("Đang sao lưu/khôi phục – chờ xong")); return; }
+            new Thread(() -> {
+                try {
+                    Backup.commit(MainActivity.this);
+                    BUSY.set(false);
+                    bkCb("{\"stage\":\"restored\"}");
+                } catch (Exception e) {
+                    BUSY.set(false);
+                    bkCb(err(e.getMessage()));
                 }
             }).start();
         }
+        /** Xuất bản cứu hộ: nén NGUYÊN TRẠNG mọi tệp dữ liệu (kể cả bản hỏng, bản dở) để chuyên gia/anh cứu sau. Không sửa gì. */
+        @JavascriptInterface public void rescueExport() {
+            main.post(() -> {
+                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("application/zip").putExtra(Intent.EXTRA_TITLE, "QuanGia_cuuho_" + System.currentTimeMillis() + ".zip");
+                try { startOwn(i, REQ_RESCUE); } catch (Exception ignored) {}
+            });
+        }
+        @JavascriptInterface public void backupDiscard() { if (!BUSY.get()) Backup.discard(MainActivity.this); }
         @JavascriptInterface public long lastBackup() { return Store.prefs(MainActivity.this).getLong("bk_last", 0); }
 
         /* cập nhật */

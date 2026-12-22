@@ -82,12 +82,22 @@ public final class Widgets {
     /** Số liệu tháng còn đúng không (widget được cập nhật trong tháng hiện tại). */
     static boolean fresh(JSONObject d) { return d.optInt("ym") == curYm(); }
 
+    /** Bật khóa app và chưa chọn "hiện số trên widget" → che số tiền, tên việc. */
+    static boolean hidden(Context c) { return Store.prefs(c).getBoolean("lock", false) && !Store.prefs(c).getBoolean("w_show", false); }
+
+    static String stamp(JSONObject d) {
+        long ts = d.optLong("ts", 0);
+        return ts <= 0 ? "" : "Cập nhật " + new java.text.SimpleDateFormat("HH:mm dd/MM", java.util.Locale.US).format(new java.util.Date(ts));
+    }
+
     static RemoteViews month(Context c, JSONObject d) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_month);
         boolean ok = fresh(d);
         int mo = Calendar.getInstance().get(Calendar.MONTH) + 1;
         v.setTextViewText(R.id.w_label, "CHI PHÍ TÍNH CHO THÁNG " + mo);
-        v.setTextViewText(R.id.w_total, fmt(ok ? d.optLong("total") : 0) + " đ");
+        boolean hide = hidden(c);
+        if (hide) ok = false;
+        v.setTextViewText(R.id.w_total, hide ? "••• đ" : ok ? fmt(d.optLong("total")) + " đ" : "—");   // chưa cập nhật: KHÔNG hiện 0đ như số thật
         long prev = d.optLong("prev");
         String upto = d.optString("upto", "");
         if (ok && !upto.isEmpty()) {
@@ -116,7 +126,9 @@ public final class Widgets {
             sb.setSpan(new ForegroundColorSpan(color(o.optString("c"))), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             sb.append(o.optString("n")).append(" ").append(o.optString("s"));
         }
-        if (!ok) sb.append("Mở app để cập nhật số liệu tháng " + mo);
+        if (hide) sb.append("Đang khóa – mở Quản Gia để xem");
+        else if (!ok) sb.append("Chưa cập nhật – mở Quản Gia");
+        else { String st = stamp(d); if (!st.isEmpty()) sb.append("   ").append(st); }
         v.setTextViewText(R.id.w_legend, sb);
         v.setOnClickPendingIntent(R.id.w_root, open(c, "stats", 1));
         v.setOnClickPendingIntent(R.id.w_add, open(c, "newExp", 2));
@@ -164,6 +176,7 @@ public final class Widgets {
         t.set(Calendar.HOUR_OF_DAY, 0); t.set(Calendar.MINUTE, 0); t.set(Calendar.SECOND, 0); t.set(Calendar.MILLISECOND, 0);
         long today = t.getTimeInMillis();
         int n = 0;
+        if (hidden(c)) ups = null;                              // khóa app: không lộ tên việc/số tiền trên màn hình chính
         if (ups != null) for (int i = 0; i < ups.length() && n < ROWS.length; i++) {
             JSONObject o = ups.optJSONObject(i);
             if (o == null) continue;
@@ -191,6 +204,7 @@ public final class Widgets {
         }
         for (int i = n; i < ROWS.length; i++) v.setViewVisibility(ROWS[i], View.GONE);
         v.setViewVisibility(R.id.w_empty, n == 0 ? View.VISIBLE : View.GONE);
+        if (hidden(c)) v.setTextViewText(R.id.w_empty, "Đang khóa – mở Quản Gia để xem");
         v.setOnClickPendingIntent(R.id.w_root, open(c, "due", 5));
         v.setOnClickPendingIntent(R.id.w_add, open(c, "newRem", 6));
         return v;
@@ -200,8 +214,8 @@ public final class Widgets {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_quick);
         int mo = Calendar.getInstance().get(Calendar.MONTH) + 1;
         v.setTextViewText(R.id.w_label, "Chi phí T" + mo);
-        long tot = fresh(d) ? d.optLong("total") : 0;
-        v.setTextViewText(R.id.w_total, tot >= 1_000_000 ? String.format(java.util.Locale.US, "%.1f tr", tot / 1e6).replace('.', ',').replace(",0 tr", " tr") : fmt(tot) + " đ");
+        long tot = d.optLong("total");
+        v.setTextViewText(R.id.w_total, hidden(c) ? "•••" : !fresh(d) ? "—" : tot >= 1_000_000 ? String.format(java.util.Locale.US, "%.1f tr", tot / 1e6).replace('.', ',').replace(",0 tr", " tr") : fmt(tot) + " đ");
         v.setOnClickPendingIntent(R.id.w_open, open(c, "stats", 7));
         v.setOnClickPendingIntent(R.id.w_root, open(c, "stats", 7));
         v.setOnClickPendingIntent(R.id.w_add, open(c, "newExp", 8));

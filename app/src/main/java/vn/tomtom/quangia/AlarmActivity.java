@@ -105,7 +105,7 @@ public class AlarmActivity extends Activity {
         root.addView(done, p3);
 
         bs.setOnClickListener(v -> { stopRing(); Notify.snooze(this, o, 10); finish(); });
-        done.setOnClickListener(v -> { stopRing(); Notify.addDone(this, o.optString("rid")); finish(); });
+        done.setOnClickListener(v -> { stopRing(); if (o.optLong("gen", 0) == Notify.gen(this)) Notify.addDone(this, o.optString("rid")); finish(); });
         bo.setOnClickListener(v -> {
             stopRing();
             startActivity(new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("open", "today"));
