@@ -6,24 +6,26 @@ OLD="$1"; NEW="$2"; PKG=vn.tomtom.quangia; FAIL=0
 cd "$(dirname "$0")"
 api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 say() { echo "[API $api] $*"; }
-runas() { adb shell "run-as $PKG sh -c '$1'"; }
-launch() { adb shell am start -W -n $PKG/.MainActivity >/dev/null 2>&1; sleep "${1:-10}"; }
-stop() { adb shell am force-stop $PKG; sleep 1; }
-snap() { rm -rf "$1"; mkdir -p "$1/docs"; adb exec-out run-as $PKG cat files/data.json > "$1/data.json"
-  for f in $(adb shell run-as $PKG ls files/docs 2>/dev/null | tr -d '\r'); do adb exec-out run-as $PKG cat "files/docs/$f" > "$1/docs/$f"; done; }
+step() { echo "  · $(date +%T) $*"; }
+A() { timeout 120 adb "$@"; local r=$?; [ $r = 124 ] && { echo "  !! adb $* quá 120s"; adb logcat -d -t 80 | tail -80; }; return $r; }
+runas() { A shell "run-as $PKG sh -c '$1'"; }
+launch() { step "mở app"; A shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep "${1:-10}"; }
+stop() { A shell am force-stop $PKG; sleep 1; }
+snap() { step "chụp dữ liệu $1"; rm -rf "$1"; mkdir -p "$1/docs"; A exec-out run-as $PKG cat files/data.json > "$1/data.json"
+  for f in $(A shell run-as $PKG ls files/docs 2>/dev/null | tr -d '\r'); do A exec-out run-as $PKG cat "files/docs/$f" > "$1/docs/$f"; done; }
 chain() {  # $1 tên chuỗi, $2.. các apk cũ theo thứ tự
   local name="$1"; shift
   say "=== Chuỗi $name ==="
-  adb uninstall $PKG >/dev/null 2>&1
-  adb install -g "$1" >/dev/null || { say "FAIL không cài được $1"; FAIL=1; return; }
+  A uninstall $PKG >/dev/null 2>&1
+  step "cài $(basename $1)"; A install -g "$1" >/dev/null || { say "FAIL không cài được $1"; FAIL=1; return; }
   launch 8; stop
-  adb push seed /data/local/tmp/qgseed >/dev/null; adb shell chmod -R 755 /data/local/tmp/qgseed
+  step "nạp sổ mẫu"; A push seed /data/local/tmp/qgseed >/dev/null; adb shell chmod -R 755 /data/local/tmp/qgseed
   runas "mkdir -p files/docs && cp /data/local/tmp/qgseed/data.json files/data.json && cp /data/local/tmp/qgseed/docs/* files/docs/ && rm -f files/data.prev.json"
   launch 10; stop
   snap "out/$name-0"; shift
-  for mid in "$@"; do adb install -r -g "$mid" >/dev/null || { say "FAIL cài đè $mid"; FAIL=1; return; }; launch 10; stop; done
+  for mid in "$@"; do step "cài đè $(basename $mid)"; A install -r -g "$mid" >/dev/null || { say "FAIL cài đè $mid"; FAIL=1; return; }; launch 10; stop; done
   adb logcat -c
-  adb install -r -g "$NEW" >/dev/null || { say "FAIL cài đè bản mới (chữ ký/phiên bản?)"; FAIL=1; return; }
+  step "cài đè bản mới"; A install -r -g "$NEW" >/dev/null || { say "FAIL cài đè bản mới (chữ ký/phiên bản?)"; FAIL=1; return; }
   launch 14
   if [ -z "$(adb shell pidof $PKG | tr -d '\r')" ]; then say "FAIL app không chạy sau khi cài đè"; FAIL=1; fi
   if adb logcat -d | grep -q "FATAL EXCEPTION"; then say "FAIL có lỗi FATAL"; adb logcat -d | grep -A15 "FATAL EXCEPTION" | head -30; FAIL=1; fi

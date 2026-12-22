@@ -2,6 +2,7 @@ name: Build APK
 
 on:
   push:
+    paths-ignore: ['tests/**', '.github/workflows/upgrade-test.yml']
   workflow_dispatch:
 
 permissions:
