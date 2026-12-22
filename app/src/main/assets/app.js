@@ -1688,21 +1688,21 @@
     return r;
   }
   function perLabel(per) { return per.length === 4 ? "năm " + per : "tháng " + (+per.slice(5)) + "/" + per.slice(0, 4); }
-  /** 3 con số: Thực thu · Chi ròng · Chênh lệch (bấm để xem khoản cấu thành) */
+  /** 3 con số: Thực thu · Thực chi · Chênh lệch (bấm để xem khoản cấu thành) */
   function flowCard(per, compact) {
     var hb = !!S.hideBig, r = flowOf(per, hb);
     var h = '<div class="card flow3' + (compact ? " compact" : "") + '">';
     h += '<div class="row between" style="width:100%"><span class="tiny muted" style="text-transform:uppercase;letter-spacing:.3px;font-weight:600">Dòng tiền ' + perLabel(per) + "</span>" +
       (per === runningMonth().m ? '<span class="badge b-gray">đến ' + runningMonth().upto + "</span>" : "") + "</div>";
     var noInc = !(D.incs || []).some(function (x) { return x.kind === "income" && inPer(x.date, per); }) && !(window.QL && QL.flows(D, per).intIn);
-    h += '<div class="f3">' + [["inc", "Thực thu", r.inc, "pos"], ["net", "Chi ròng", r.net, ""], ["diff", "Chênh lệch thu–chi", r.diff, r.diff < 0 ? "neg" : "pos"]].map(function (x) {
+    h += '<div class="f3">' + [["inc", "Thực thu", r.inc, "pos"], ["net", "Thực chi", r.net, ""], ["diff", "Chênh lệch thu–chi", r.diff, r.diff < 0 ? "neg" : "pos"]].map(function (x) {
       if (noInc && x[0] === "inc") return '<button data-a="newInc"><div class="k">Thực thu</div><div class="v none">Chưa ghi thu</div><div class="estl pri">+ Ghi thu</div></button>';
       if (noInc && x[0] === "diff") return '<button data-a="flowOpen" data-v="net" data-per="' + per + '"><div class="k">Chênh lệch thu–chi</div><div class="v none">—</div><div class="estl mut">cần ghi thu để tính</div></button>';
       var est = x[0] !== "inc" && r.netEst ? '<div class="estl">gồm ≈' + QG.fmtShort(r.netEst) + " ước tính</div>" : "";
       return '<button data-a="flowOpen" data-v="' + x[0] + '" data-per="' + per + '"><div class="k">' + x[1] + '</div><div class="v ' + x[3] + '">' + (x[0] === "diff" && x[2] > 0 ? "+" : "") + QG.fmtShort(x[2]) + "</div>" + est + "</button>";
     }).join("") + "</div>";
     var notes = [];
-    if (r.refund) notes.push("Chi ròng = chi đã trả " + QG.fmtShort(r.spent) + " − hoàn tiền " + QG.fmtShort(r.refund));
+    if (r.refund) notes.push("Thực chi = chi đã trả " + QG.fmtShort(r.spent) + " − hoàn tiền " + QG.fmtShort(r.refund));
     if (r.netEst) notes.push("chi ròng đã xác nhận " + QG.fmtShort(r.netConf) + " + ước tính " + QG.fmtShort(r.netEst) + " (ngoại tệ chưa có sao kê)");
     if (r.other) notes.push("không tính " + QG.fmtShort(r.other) + " chuyển nội bộ / tiền vay");
     if (notes.length) h += '<div class="tiny muted" style="line-height:1.45">' + esc(notes.join(" · ")) + "</div>";
@@ -1714,14 +1714,19 @@
   function monthHero(per) {
     var r = flowOf(per, false), rm = runningMonth(), noInc = !(D.incs || []).some(function (x) { return x.kind === "income" && inPer(x.date, per); }) && !(window.QL && QL.flows(D, per).intIn);
     var pc = r.inc > 0 ? Math.round(r.net / r.inc * 100) : 0;
-    var h = '<div class="mhero"><div class="row between"><span class="hlab">' + ico("wallet", 16) + "Chi ròng " + perLabel(per) + "</span>" + (per === rm.m ? '<span class="hchip">đến ' + rm.upto + "</span>" : "") + "</div>";
-    h += '<button class="hbig plain" data-a="flowOpen" data-v="net" data-per="' + per + '">' + money(r.net) + "</button>";
-    if (r.netEst) h += '<div class="hsub">gồm ≈' + money(r.netEst) + " ước tính (ngoại tệ chưa có sao kê)</div>";
+    // 3 số chính ngang hàng: Thu thực · Chi thực · Chênh lệch (theo ngày thực trả / thực nhận)
+    var h = '<div class="mhero"><div class="row between"><span class="hlab">' + ico("wallet", 16) + "Tháng " + perLabel(per).replace(/^tháng\s*/i, "") + "</span>" + (per === rm.m ? '<span class="hchip">đến ' + rm.upto + "</span>" : "") + "</div>";
+    h += '<div class="hgrid h3">' +
+      (noInc ? '<button data-a="newInc"><span>' + ico("download", 14) + "Thực thu</span><b>Chưa ghi thu</b><span>+ Ghi thu</span></button>"
+        : '<button data-a="flowOpen" data-v="inc" data-per="' + per + '"><span>' + ico("download", 14) + "Thực thu</span><b>" + money(r.inc) + "</b></button>") +
+      '<button data-a="flowOpen" data-v="net" data-per="' + per + '"><span>' + ico("receipt", 14) + "Thực chi</span><b>" + money(r.net) + "</b>" + (r.refund ? "<span>đã trừ hoàn tiền</span>" : "") + "</button>" +
+      (noInc ? '<button data-a="flowOpen" data-v="net" data-per="' + per + '"><span>Chênh lệch</span><b>—</b><span>cần ghi thu</span></button>'
+        : '<button data-a="flowOpen" data-v="diff" data-per="' + per + '"><span>' + (r.diff < 0 ? "Thiếu hụt" : "Chênh lệch") + "</span><b>" + (r.diff < 0 ? "−" + money(-r.diff) : "+" + money(r.diff)) + "</b></button>") + "</div>";
+    if (r.netEst) h += '<div class="hsub">Chi thực gồm ≈' + money(r.netEst) + " ước tính (ngoại tệ chưa có sao kê)</div>";
     if (!noInc) h += '<div class="hbar" role="img" aria-label="Chi bằng ' + pc + '% thực thu"><i style="width:' + Math.min(100, pc) + '%"></i></div><div class="hsub">' + (pc > 100 ? "Chi vượt thực thu " + (pc - 100) + "%" : "Đã chi " + pc + "% thực thu") + "</div>";
-    h += '<div class="hgrid">' + (noInc ? '<button data-a="newInc"><span>Thực thu</span><b>Chưa ghi thu</b><span>+ Ghi thu</span></button><button data-a="flowOpen" data-v="net" data-per="' + per + '"><span>Chênh lệch thu–chi</span><b>—</b><span>cần ghi thu để tính</span></button>' :
-      '<button data-a="flowOpen" data-v="inc" data-per="' + per + '"><span>' + ico("download", 14) + "Thực thu</span><b>" + money(r.inc) + '</b></button><button data-a="flowOpen" data-v="diff" data-per="' + per + '"><span>' + (r.diff < 0 ? "Thiếu hụt" : "Còn dư") + "</span><b>" + (r.diff > 0 ? "+" : r.diff < 0 ? "−" : "") + money(Math.abs(r.diff)) + "</b></button>") + "</div></div>";
+    h += "</div>";
     var notes = [];
-    if (r.refund) notes.push("Chi ròng = chi đã trả " + QG.fmtShort(r.spent) + " − hoàn tiền " + QG.fmtShort(r.refund));
+    if (r.refund) notes.push("Thực chi = chi đã trả " + QG.fmtShort(r.spent) + " − hoàn tiền " + QG.fmtShort(r.refund));
     if (r.other) notes.push("không tính " + QG.fmtShort(r.other) + " chuyển nội bộ / tiền vay");
     if (r.loanInt || r.loanIntOut) notes.push("gồm lãi sổ vay: nhận " + QG.fmtShort(r.loanInt || 0) + ", trả " + QG.fmtShort(r.loanIntOut || 0));
     if (r.loanIn || r.loanOut) notes.push("gốc vay / cho vay không tính thu – chi (vào " + QG.fmtShort(r.loanIn || 0) + ", ra " + QG.fmtShort(r.loanOut || 0) + ")");
@@ -1765,10 +1770,10 @@
       if (ref.length) h += sec("Trừ hoàn tiền nhận trong kỳ", r.refund, ref.map(function (x) { return incItem(x, true); }));
     }
     if (p.what === "inc" && oth.length) h += sec("Không tính thu nhập (chuyển nội bộ / tiền vay)", r.other, oth.map(function (x) { return incItem(x, true); }));
-    var head = p.what === "inc" ? "Thực thu " + money(r.inc) : p.what === "net" ? "Chi ròng " + money(r.net) + (r.refund ? " = " + QG.fmt(r.spent) + " − " + QG.fmt(r.refund) : "") : "Chênh lệch " + money(r.diff) + " = thu " + QG.fmt(r.inc) + " − chi ròng " + QG.fmt(r.net);
+    var head = p.what === "inc" ? "Thực thu " + money(r.inc) : p.what === "net" ? "Thực chi " + money(r.net) + (r.refund ? " = " + QG.fmt(r.spent) + " − " + QG.fmt(r.refund) : "") : "Chênh lệch " + money(r.diff) + " = thu " + QG.fmt(r.inc) + " − chi ròng " + QG.fmt(r.net);
     if (p.what !== "inc" && r.netEst) head += " (đã xác nhận " + QG.fmt(r.netConf) + " + ước tính " + QG.fmt(r.netEst) + ")";
     h = '<div class="card"><b style="font-size:17px">' + esc(head) + '</b><div class="tiny muted" style="margin-top:4px">Tính theo ngày thực trả / thực nhận' + (hb ? " · đang ẩn mua sắm lớn" : "") + ". Chênh lệch không phải số dư ví.</div></div>" + h;
-    return layer(p.what === "inc" ? "Thực thu" : p.what === "net" ? "Chi ròng" : "Chênh lệch thu–chi", perLabel(per), h);
+    return layer(p.what === "inc" ? "Thực thu" : p.what === "net" ? "Thực chi" : "Chênh lệch thu–chi", perLabel(per), h);
   };
   /* ---- ghi thu ---- */
   A.newInc = function (d) {
@@ -1812,7 +1817,7 @@
             return '<button class="item" data-a="fset" data-k="buyAct" data-v="' + x[0] + '">' + radio(f.buyAct === x[0]) + '<div class="grow"><div class="t">' + x[1] + '</div><div class="s">' + x[2] + "</div></div></button>";
           }).join("") + "</div></div>";
         }
-        h += '<div class="tiny muted">Hoàn tiền làm giảm “Chi ròng” của tháng nhận hoàn (' + QG.myLabel(f.date.slice(0, 7)) + "), không tính là thu nhập.</div>";
+        h += '<div class="tiny muted">Hoàn tiền làm giảm “Thực chi” của tháng nhận hoàn (' + QG.myLabel(f.date.slice(0, 7)) + "), không tính là thu nhập.</div>";
       }
     } else {
       h += '<div class="chips">' + [["transfer", "Chuyển giữa tài khoản của mình"], ["loan", "Tiền vay"]].map(function (x) {
@@ -3453,6 +3458,11 @@
         renderTop(true); renderTab();
         var after = lastGood;                                            // ảnh đại diện chỉ xóa khỏi máy khi anh không hoàn tác (giữ tệp để Hoàn tác trả lại đủ)
         snack("Đã xóa " + a.name + (ds.length ? " · giấy tờ giữ ở Giấy tờ chung" : ""), [["Hoàn tác", function () { undoTo(before, after, [], "Đã khôi phục " + a.name); }]]);
+        if (a.photo) setTimeout(function () {                     // hết thời gian Hoàn tác: dọn ảnh đại diện nếu không còn ai dùng
+          if (QG.byId(D.assets, id)) return;
+          var used = JSON.stringify(D).indexOf('"' + a.photo + '"') >= 0;
+          if (!used) purgeFiles([a.photo]);
+        }, 10000);
       }
     });
   };

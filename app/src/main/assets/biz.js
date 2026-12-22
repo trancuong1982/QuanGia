@@ -137,7 +137,7 @@
     var f = G.flowOf(m, false), p = QB.period(d, m + "-01", X), M = (+m.slice(5)) + "/" + m.slice(0, 4);
     h += '<div class="row between hhead"><h2>Tháng ' + M + "</h2></div>";
     h += '<div class="sum2"><button class="card" data-a="homeSeg" data-v="fam"><div class="btag fam">Gia đình</div>' +
-      '<div class="kv2"><span>Thực thu</span><b>' + vnd(f.inc) + '</b></div><div class="kv2"><span>Chi ròng</span><b>' + vnd(f.net) + "</b></div></button>" +
+      '<div class="kv2"><span>Thực thu</span><b>' + vnd(f.inc) + '</b></div><div class="kv2"><span>Thực chi</span><b>' + vnd(f.net) + "</b></div></button>" +
       '<button class="card" data-a="homeSeg" data-v="biz"><div class="btag biz">Kinh doanh</div>' +
       '<div class="kv2"><span>Doanh thu</span><b>' + vnd(p.revenue) + '</b></div><div class="kv2"><span>' + (p.refundOut ? "Thu ròng sau hoàn" : "Thực nhận") + '</span><b>' + vnd(p.netAfterRefund) + '</b></div><div class="kv2"><span>Còn phải thu</span><b>' + vnd(p.ar) + "</b></div></button></div>";
     h += '<div class="tiny muted" style="padding:0 4px;line-height:1.45">Hai sổ tính riêng, không cộng chung. Chuyển tiền giữa hai sổ là chuyển nội bộ.</div>';
@@ -173,7 +173,7 @@
     var p = QB.period(d, m + "-01", X);
     h += (full ? '<div class="row between hhead"><h2>Tháng này</h2><button class="link" data-a="bizView" data-v="report">Báo cáo</button></div>' : "") +
       '<div class="card flow3"><div class="tiny muted" style="font-weight:600">KINH DOANH THÁNG ' + (+m.slice(5)) + "/" + m.slice(0, 4) + " · đến " + QG.dm(X) + '</div><div class="f3">' +
-      [["Doanh thu (ngày bán)", p.revenue, "report"], [p.refundOut ? "Thu ròng sau hoàn" : "Thực thu (ngày nhận)", p.netAfterRefund, "rcpts"], ["Còn phải thu", p.ar, "ar"]].map(function (x) { return '<button data-a="bizView" data-v="' + x[2] + '"><div class="k">' + x[0] + '</div><div class="v">' + vnd(x[1]) + "</div></button>"; }).join("") + "</div>" +
+      [["Doanh thu (ngày bán)", p.revenue, "report"], [p.refundOut ? "Đã nhận ròng (sau hoàn)" : "Đã nhận (ngày nhận)", p.netAfterRefund, "rcpts"], ["Còn phải thu", p.ar, "ar"]].map(function (x) { return '<button data-a="bizView" data-v="' + x[2] + '"><div class="k">' + x[0] + '</div><div class="v">' + vnd(x[1]) + "</div></button>"; }).join("") + "</div>" +
       '<div class="tiny muted" style="line-height:1.45">Thu nợ đơn tháng trước chỉ vào Thực thu, không ghi doanh thu lần hai. Chênh lệch thu–chi không phải lợi nhuận khi chưa có giá vốn.</div></div>';
     if (full && d.custs.length) {
       var stH = custStats(d), top3 = d.custs.filter(function (c) { return !c.archived && stH[c.id].owe > 0; }).sort(function (a, b) { return stH[b.id].late - stH[a.id].late || stH[b.id].owe - stH[a.id].owe; }).slice(0, 3);

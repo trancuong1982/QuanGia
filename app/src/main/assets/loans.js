@@ -51,7 +51,7 @@
   };
   QLUI.chiHint = function (per) {
     var f = QL.flows(D(), per); if (!f.intOut && !f.prinOut) return "";
-    return '<div class="mhint">Sổ vay: ' + (f.intOut ? "trả lãi " + money(f.intOut) + " (tính vào Chi ròng)" : "") + (f.intOut && f.prinOut ? " · " : "") + (f.prinOut ? "gốc ra " + money(f.prinOut) + " (cho vay / trả gốc – không phải chi tiêu)" : "") + ' <button class="link" data-a="loans">Xem</button></div>';
+    return '<div class="mhint">Sổ vay: ' + (f.intOut ? "trả lãi " + money(f.intOut) + " (tính vào Thực chi)" : "") + (f.intOut && f.prinOut ? " · " : "") + (f.prinOut ? "gốc ra " + money(f.prinOut) + " (cho vay / trả gốc – không phải chi tiêu)" : "") + ' <button class="link" data-a="loans">Xem</button></div>';
   };
 
   /* ================= Danh sách: Tôi cho vay / Tôi đi vay ================= */
