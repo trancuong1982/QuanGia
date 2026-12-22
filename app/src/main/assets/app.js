@@ -637,7 +637,7 @@
   /** Bản nháp: 1 nháp thì hiện thẳng, từ 2 nháp gom thành 1 dòng */
   /** Thẻ nháp ngắn: "Sửa đơn DH0001 · 600.000đ · Kinh doanh" – nút chính Tiếp tục, Bỏ nháp là nút phụ (có xác nhận) */
   function draftShort(x) {
-    var nm = draftName(x), lab = draftLabel(x.p, nm), book = BIZ_DRAFT[nm] ? "Kinh doanh" : (D.biz && D.biz.on ? "Gia đình" : "");
+    var nm = draftName(x), lab = draftLabel(x.p, nm), book = BIZ_DRAFT[nm] || nm === "bizExp" ? "Kinh doanh" : (D.biz && D.biz.on ? "Gia đình" : "");
     return (nm === "orderForm" && x.p.id ? "" : DRAFT_KIND[nm] + " · ") + lab + (book ? " · " + book : "");
   }
   function draftRow(x, el) {
@@ -2240,7 +2240,8 @@
     if (a.type === "device") sub = [QG.assetName(D, a.house), a.room].filter(Boolean).join(" · ") || "Thiết bị";
     var h = "";
     if (a.type === "vehicle") {
-      var ef = QG.efficiency(D, a.id), od = QG.curOdo(D, a.id);
+      var ef = QG.efficiency(D, a.id), od = QG.curOdo(D, a.id), oi = QG.odoIssues(D, a.id);
+      if (oi.length) h += '<div class="mhint warnh" role="status">Số km ngày ' + QG.dmy(oi[0].e.date) + " (" + QG.fmt(+oi[0].e.odo) + " km) thấp hơn lần trước (" + QG.fmt(oi[0].prev) + " km ngày " + QG.dmy(oi[0].at) + ") – đã thay đồng hồ hoặc nhập nhầm? Tiêu hao/km dự báo có thể chưa chính xác. App không tự sửa.</div>";
       // 3 thẻ số liệu (kiểu Drivvo): biểu tượng + nhãn + số
       h += '<div class="stats3">' + [["road", "#5856D6", "Đồng hồ", od ? QG.fmt(od) : "—", od ? "km" : ""], ["fuel", "#FF9500", "Tiêu hao TB", ef ? ef.text.split(" ")[0] : "—", ef ? ef.text.split(" ").slice(1).join(" ") : ""],
         ["wallet", "#0A7D5F", "Chi phí T" + (+m.slice(5)), QG.fmtShort(cost), ""]].map(function (x) {
@@ -2978,6 +2979,8 @@
     var first = !p.id && D.rems.filter(function (x) { return !x.off; }).length === 1;
     var bf = r.rep !== "km" && (r.before || []).length ? Math.max.apply(null, r.before) : 0, from = bf && r.due ? QG.ymd(QG.addDays(QG.parseD(r.due), -bf)) : "";
     toast("Đã lưu · " + nextMsg(r) + (from && from > QG.ymd(QG.today()) ? " · báo từ " + QG.dmy(from) : "") + (p.fromNote ? " · gắn với ghi chú" : ""));
+    if (p.fromDid && (S.drafts || []).some(function (y) { return y.p.did === p.fromDid; }))
+      snack("Đã tạo nhắc. Nháp trước đó vẫn được giữ.", [["Mở nháp", function () { A.resumeDraft({ v: p.fromDid }); }], ["Bỏ nháp", function () { forgetDraft(p.fromDid); renderTab(); }]]);
     if (first && Q && !Q.notifOk()) setTimeout(function () { Q.askNotif(); }, 600);
   }
 
@@ -3121,14 +3124,16 @@
     var lock = Q && Q.lockOn(), nok = Q ? Q.notifOk() : true, lb = Q ? Q.lastBackup() : 0, ver = Q ? Q.version() : "web";
     h += '<div class="cap">Hiển thị & bảo mật</div><div class="list">' +
       row("themeSheet", tile(th === "dark" ? "moon" : th === "light" ? "sun" : "phone2", "#5856D6"), "Giao diện", "", '<span class="muted">' + thName + '</span><span class="chev">' + ico("chev", 18) + "</span>") +
-      '<div class="item">' + tile("lock", "#8E8E93") + '<div class="grow"><div class="t">Khóa app</div><div class="s">Vân tay, khuôn mặt hoặc mật khẩu máy</div></div><button class="switch' + (lock ? " on" : "") + '" role="switch" aria-checked="' + (lock ? "true" : "false") + '" aria-label="Khóa app" data-a="toggleLock"><i></i></button></div></div>';
+      '<div class="item">' + tile("lock", "#8E8E93") + '<div class="grow"><div class="t">Khóa app</div><div class="s">Vân tay, khuôn mặt hoặc mật khẩu máy</div></div><button class="switch' + (lock ? " on" : "") + '" role="switch" aria-checked="' + (lock ? "true" : "false") + '" aria-label="Khóa app" data-a="toggleLock"><i></i></button></div>' +
+      (lock && Q && Q.showPriv ? '<div class="item">' + tile("lock", "#8E8E93") + '<div class="grow"><div class="t">Hiện số tiền ngoài app</div><div class="s">' + (Q.showPriv() ? "Widget và màn hình khóa đang HIỆN số tiền, tên việc" : "Đang che số tiền, tên khách, tên việc trên widget và màn hình khóa") + '</div></div><button class="switch' + (Q.showPriv() ? " on" : "") + '" role="switch" aria-checked="' + Q.showPriv() + '" aria-label="Hiện số tiền ngoài app" data-a="togglePriv"><i></i></button></div>' : "") + "</div>";
     h += '<div class="cap">Ghi chi phí nhanh từ mọi nơi</div><div class="list">' +
       row("addTile", tile("receipt", "#0A7D5F"), "Thêm ô vào bảng kéo thông báo", "Đang dùng app nào cũng kéo xuống, chạm “Ghi chi phí”") +
       row("pinShortcut", tile("plus", "#0A7D5F"), "Ghim nút ra màn hình chính", "Hoặc nhấn giữ biểu tượng Quản Gia → Ghi chi phí") +
       row("widgetHelp", tile("grid", "#30B0C7"), "Widget ngoài màn hình chính", "Tổng chi tháng + nút ghi nhanh") + "</div>";
     h += '<div class="cap">Thông báo</div><div class="list">' +
-      row(nok ? "testNotif" : "askNotif", tile("bell", "#FF3B30"), "Thông báo nhắc việc", nok ? "Đang bật · chạm để gửi thử" : "Đang tắt – chạm để bật", nok ? '<span class="badge b-green">Bật</span>' : '<span class="badge b-red">Tắt</span>') +
+      row(nok ? "testNotif" : "askNotif", tile("bell", "#FF3B30"), "Thông báo nhắc việc", nok ? "Đang bật · chạm để gửi thử" : "Cần bật quyền – app không báo được nhắc việc. Chạm để bật", nok ? '<span class="badge b-green">Bật</span>' : '<span class="badge b-red">Tắt</span>') +
       '<div class="item">' + tile("bell", "#FF9500") + '<div class="grow"><div class="t">Đổ chuông ngày đến hạn</div><div class="s">Chuông kêu tối đa 2 phút + hiện toàn màn hình, kể cả khi khóa máy</div></div><button class="switch' + (D.set.ring !== "off" ? " on" : "") + '" role="switch" aria-checked="' + (D.set.ring !== "off") + '" aria-label="Đổ chuông" data-a="toggleRing"><i></i></button></div>' +
+      (Q && Q.exactOk && !Q.exactOk() ? row("askExact", tile("clock", "#FF3B30"), "Cần bật quyền báo đúng giờ", "Máy đang tắt “Báo thức & lời nhắc” – nhắc có thể trễ. Chạm để bật", '<span class="badge b-red">Tắt</span>') : "") +
       (D.set.ring !== "off" && Q && Q.fsOk && !Q.fsOk() ? row("askFs", tile("phone2", "#FF3B30"), "Cho phép hiện toàn màn hình", "Máy đang chặn – chạm để bật", '<span class="badge b-red">Tắt</span>') : "") +
       (D.set.ring !== "off" ? row("testRing", tile("bell", "#5856D6"), "Thử chuông báo", "Đổ chuông ngay để nghe thử") : "") +
       '<div class="item">' + tile("calendar", "#34C759") + '<div class="grow t">Giờ nhắc mặc định</div><input class="in" type="time" data-set="notifyAt" value="' + esc(D.set.notifyAt || "08:00") + '" style="width:120px;height:36px;background:var(--fill)"></div></div>';
@@ -3810,12 +3815,23 @@
     sheet("Ngày chưa tới", h, {
       rem: function () {
         closeSheet();
-        if (inForm) { var t0 = top(); S.stack.splice(S.stack.indexOf(t0), 1); forgetDraft(t0.p.did); }
+        var fromDid = "";
+        if (inForm) {                                   // KHÔNG xóa form đang nhập: cất thành nháp riêng, chỉ bỏ khi anh tự bỏ
+          var t0 = top(); stashDraft(t0); fromDid = t0.p.did;
+          S.stack.splice(S.stack.indexOf(t0), 1);
+        }
         var f = newRemDraft({ title: title, due: d, asset: r.asset || "" }); f.rep = "none";
         if (!isInc && r.cat) { f.cat = r.cat; if (amt) f.amt = amt; }
-        push("rem", { f: f, heard: r.text });
+        push("rem", { f: f, heard: r.text, fromDid: fromDid });
       },
-      now: function () { closeSheet(); if (!inForm) { var x = {}; for (var k in r) x[k] = r[k]; x.date = null; openVoiceNew(x); } else renderTop(false); }
+      now: function () {
+        closeSheet();
+        if (!inForm) { var x = {}; for (var k in r) x[k] = r[k]; x.date = null; return openVoiceNew(x); }
+        var t1 = top(), f1 = t1.p.f, td1 = QG.ymd(new Date()), old = f1.date;
+        var apply = function () { f1.date = td1; t1.p.vFuture = ""; renderTop(false); toast("Ngày: hôm nay " + QG.dmy(td1) + " – anh kiểm tra rồi Lưu"); };
+        if (old && old !== td1 && t1.p.f0 && JSON.parse(t1.p.f0).date !== old) confirmBox("Anh đang chọn ngày " + QG.dmy(old) + ". Đổi sang hôm nay " + QG.dmy(td1) + "?", "Đổi sang hôm nay", apply);
+        else apply();
+      }
     });
   }
   function openVoiceNew(r) {
@@ -3860,9 +3876,26 @@
       if (r.due) pre.due = QG.ymd(r.due);
       return push("rem", { f: newRemDraft(pre), heard: text, vBad: r.badDate || "" });
     }
+    if (window.QBIZ && QBIZ.curBook && QBIZ.curBook() === "biz" && (r.kind === "exp" || r.kind === "inc")) return askVoiceBook(r, text);
     if (r.date && QG.ymd(r.date) > td) return futurePrompt(r, r.kind === "inc", false);
     openVoiceNew(r);
   };
+  /** Đang ở sổ Kinh doanh: hỏi rõ ghi vào đâu – không tự phát sinh thu gia đình / phiếu thu khách theo phỏng đoán */
+  function askVoiceBook(r, text) {
+    var amt = r.amt || 0, isInc = r.kind === "inc", td = QG.ymd(new Date());
+    var h = '<div class="small" style="line-height:1.5">“' + esc(text) + '”' + (amt ? " · <b>" + QG.fmt(amt) + "đ</b>" : "") + "<br>Anh đang ở <b>Sổ kinh doanh</b>. Ghi vào đâu? (chưa lưu gì – mở form để anh kiểm tra)</div><div class=\"list\">" +
+      (isInc ? '<button class="item" data-a="sheetFn" data-v="biz">' + tile("cash", "#0A84FF") + '<div class="grow"><div class="t">Kinh doanh – Nhận tiền khách</div><div class="s">Mở phiếu thu, anh chọn khách / đơn</div></div></button>'
+        : '<button class="item" data-a="sheetFn" data-v="biz">' + tile("receipt", "#0A84FF") + '<div class="grow"><div class="t">Kinh doanh – Chi kinh doanh</div><div class="s">Không tính vào chi tiêu gia đình</div></div></button>') +
+      '<button class="item" data-a="sheetFn" data-v="fam">' + tile(isInc ? "cash" : "receipt", "#0A7D5F") + '<div class="grow"><div class="t">Sổ gia đình – ' + (isInc ? "Ghi thu" : "Ghi chi") + "</div></div></button></div>";
+    sheet("Ghi vào sổ nào?", h, {
+      biz: function () {
+        closeSheet();
+        if (isInc) { A.newRcpt({}); var t = top(); if (t && t.name === "rcptForm" && amt) { t.p.f.amt = amt; t.p.heard = text; renderTop(false); } }
+        else { A.newBizExp(); var t2 = top(); if (t2 && t2.name === "bizExp") { if (amt) t2.p.f.amt = amt; if (r.date && QG.ymd(r.date) <= td) t2.p.f.date = QG.ymd(r.date); t2.p.heard = text; renderTop(false); } }
+      },
+      fam: function () { closeSheet(); if (r.date && QG.ymd(r.date) > td) return futurePrompt(r, isInc, false); openVoiceNew(r); }
+    });
+  }
   /** Lời nói ngược loại với form đang mở: hỏi đổi hay giữ. Đang sửa giao dịch cũ: chuyển giao dịch này hay tạo khoản mới. */
   function mismatchPrompt(t, r) {
     var isInc = t.name === "inc", to = isInc ? "khoản chi" : "khoản thu", editing = !!t.p.id;
@@ -3950,6 +3983,8 @@
   };
   A.askNotif = function () { if (Q) Q.askNotif(); };
   A.toggleRing = function () { D.set.ring = D.set.ring === "off" ? "on" : "off"; if (!save()) return; refresh(); };
+  A.togglePriv = function () { if (Q && Q.setShowPriv) { Q.setShowPriv(!Q.showPriv()); schedule(); refresh(); } };
+  A.askExact = function () { if (Q && Q.askExact) Q.askExact(); };
   A.askFs = function () { if (Q && Q.askFs) Q.askFs(); };
   A.testRing = function () { if (Q && Q.testRing) { Q.testRing(); toast("Chuông sẽ kêu ngay – bấm Tắt chuông để dừng"); } };
   A.testNotif = function () { if (Q) Q.testNotif(); };
@@ -4147,7 +4182,7 @@
     if (!S.stack.length) renderTab(); else renderTop(false);
   };
   /** Đang có form chi phí nhập dở (đã gõ số tiền, ghi chú, ảnh… hoặc đã sửa khoản cũ)? */
-  var DRAFTABLE = { exp: 1, inc: 1, buyForm: 1, note: 1, orderForm: 1, rcptForm: 1, adjForm: 1, loanForm: 1, lpay: 1 };
+  var DRAFTABLE = { exp: 1, inc: 1, buyForm: 1, note: 1, orderForm: 1, rcptForm: 1, adjForm: 1, loanForm: 1, lpay: 1, rem: 1, bizExp: 1 };
   var LOAN_DRAFT = { loanForm: 1, lpay: 1 };                         // nháp sổ vay: chỉ nằm trong bộ nhớ nháp, không đổi sổ
   function isDirty(t) { return !!(t && DRAFTABLE[t.name] && t.p.f0 && JSON.stringify(cleanF(t.p.f)) !== t.p.f0); }
   function draftOpen() {
@@ -4158,11 +4193,13 @@
   /* ---- bản nháp: giữ khoản đang nhập dở khi mở bất kỳ lối tắt / thông báo / widget nào ---- */
   var DEST = { newExp: "ghi khoản mới", voice: "nói để ghi khoản mới", newRem: "thêm nhắc việc", stats: "Phân tích chi phí", due: "danh sách nhắc việc",
     today: "Tổng quan", update: "Cài đặt – cập nhật" };
-  var DRAFT_KIND = { exp: "Khoản chi", inc: "Khoản thu", buyForm: "Hồ sơ mua", note: "Ghi chú", orderForm: "Đơn bán", rcptForm: "Phiếu thu khách", adjForm: "Điều chỉnh đơn", loanForm: "Khoản vay mới", lpay: "Lần nhận / trả nợ" };
+  var DRAFT_KIND = { exp: "Khoản chi", inc: "Khoản thu", buyForm: "Hồ sơ mua", note: "Ghi chú", orderForm: "Đơn bán", rcptForm: "Phiếu thu khách", adjForm: "Điều chỉnh đơn", loanForm: "Khoản vay mới", lpay: "Lần nhận / trả nợ", rem: "Nhắc việc / Cần trả", bizExp: "Chi kinh doanh" };
   var BIZ_DRAFT = { orderForm: 1, rcptForm: 1, adjForm: 1 };
   function draftName(x) { return x && DRAFTABLE[x.name] ? x.name : "exp"; }
   function draftLabel(p, name) {
     var f = p.f;
+    if (name === "rem") return (f.title ? f.title : "chưa có tên") + (f.due ? " · " + QG.dmy(f.due) : "") + (f.amt ? " · " + QG.fmt(f.amt) + "đ" : "");
+    if (name === "bizExp") return (f.amt ? QG.fmt(f.amt) + "đ" : "chưa có số tiền") + (f.cat ? " · " + f.cat : "");
     if (LOAN_DRAFT[name]) return window.QLUI && QLUI.draftLabel ? QLUI.draftLabel(name, p) : (f.amt || f.tot ? QG.fmt(f.amt || f.tot) + "đ" : "chưa có số tiền");
     if (BIZ_DRAFT[name]) return window.QBIZ && QBIZ.draftLabel ? QBIZ.draftLabel(name, p) : (f.amt || f.total ? QG.fmt(f.amt || f.total) + "đ" : "chưa có số tiền");
     if (name === "note") return (f.text ? "“" + String(f.text).slice(0, 40) + (String(f.text).length > 40 ? "…" : "") + "”" : "chưa có nội dung");
@@ -4224,7 +4261,7 @@
   }
   /** Bản ghi gốc của nháp, tra ĐÚNG theo loại form (sửa đơn → đơn bán, phiếu thu → phiếu thu, điều chỉnh → đơn gốc, lần trả → khoản vay) */
   function draftSrcList(nm) {
-    return { note: D.notes, inc: D.incs, buyForm: D.buys, exp: D.exps, orderForm: D.orders || [], adjForm: D.orders || [], rcptForm: D.rcpts || [], lpay: D.loans || [] }[nm] || null;
+    return { note: D.notes, inc: D.incs, buyForm: D.buys, exp: D.exps, orderForm: D.orders || [], adjForm: D.orders || [], rcptForm: D.rcpts || [], lpay: D.loans || [], rem: D.rems, bizExp: D.bizExps || [] }[nm] || null;
   }
   A.resumeDraft = function (d) {
     var x = (S.drafts || []).filter(function (y) { return y.p.did === d.v; })[0];

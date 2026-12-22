@@ -515,6 +515,16 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void requeueDone(String json) {
             try { org.json.JSONArray q = new org.json.JSONArray(json); for (int i = 0; i < q.length(); i++) Notify.addDone(MainActivity.this, q.optString(i)); } catch (Exception ignored) {}
         }
+        /** Báo thức đúng giờ (Android 12+ có thể bị tắt) – tắt thì nhắc có thể trễ, giao diện phải báo "Cần bật quyền" */
+        @JavascriptInterface public boolean exactOk() {
+            if (Build.VERSION.SDK_INT < 31) return true;
+            android.app.AlarmManager am = (android.app.AlarmManager) getSystemService(ALARM_SERVICE);
+            return am != null && am.canScheduleExactAlarms();
+        }
+        @JavascriptInterface public void askExact() {
+            if (Build.VERSION.SDK_INT < 31) return;
+            main.post(() -> { try { ownIntent = true; startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName()))); } catch (Exception ignored) {} });
+        }
         @JavascriptInterface public boolean fsOk() {
             if (Build.VERSION.SDK_INT < 34) return true;
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
@@ -655,6 +665,12 @@ public class MainActivity extends Activity {
 
         /* khóa app */
         @JavascriptInterface public boolean lockOn() { return MainActivity.this.lockOn(); }
+        /** Khi bật khóa app: mặc định che số tiền/tên việc trên widget và màn hình khóa; anh có thể chọn hiện */
+        @JavascriptInterface public boolean showPriv() { return Store.prefs(MainActivity.this).getBoolean("w_show", false); }
+        @JavascriptInterface public void setShowPriv(boolean on) {
+            Store.prefs(MainActivity.this).edit().putBoolean("w_show", on).putBoolean("n_show", on).apply();
+            Widgets.updateAll(MainActivity.this);
+        }
         @JavascriptInterface public String setLock(boolean on) {
             KeyguardManager km = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
             if (on && (km == null || !km.isDeviceSecure())) return "Máy chưa đặt khóa màn hình (vân tay/mật khẩu). Anh đặt khóa màn hình trước rồi bật lại.";
