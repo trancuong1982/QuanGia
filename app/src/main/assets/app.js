@@ -36,10 +36,16 @@
       var o = { id: id, g: c[0], name: c[1] }; if (c[2]) for (var k in c[2]) o[k] = c[2][k]; D.cats.push(o);
     });
   }
+  /** Trạng thái sổ khi mở: "" bình thường · "prev" bản chính hỏng, đang dùng bản trước · "broken" không đọc được sổ (CHẶN ghi) · "stuck" khôi phục dở */
+  var bookState = "";
   function load() {
-    var s = "";
+    var s = "", src = "main";
     try { s = Q ? Q.load() : (localStorage.getItem("qg_data") || ""); } catch (e) {}
-    try { D = s ? JSON.parse(s) : null; } catch (e) { D = null; }
+    try { if (Q && Q.loadSrc) src = Q.loadSrc() || "main"; } catch (e) {}
+    try { D = s ? JSON.parse(s) : null; } catch (e) { D = null; if (s) src = "broken"; }
+    if (D && QG.checkBook(D).errs.length && !(D.assets && Array.isArray(D.assets))) { D = null; src = "broken"; }
+    bookState = src === "broken" ? "broken" : src === "prev" ? "prev" : "";
+    try { if (Q && Q.recoverState && Q.recoverState() === "stuck") bookState = "stuck"; } catch (e) {}
     normalize();
     lastGood = JSON.stringify(D);
   }
@@ -49,6 +55,16 @@
    *  báo lỗi và trả false – nơi gọi phải giữ nguyên biểu mẫu để anh thử lại, không báo thành công. */
   function save() {
     var s = "", ok = false;
+    if (bookState === "broken" || bookState === "stuck") {       // không ghi đè sổ thật bằng sổ rỗng/dở dang
+      try { D = JSON.parse(lastGood); } catch (e) {}
+      toast("Sổ đang cần xử lý (không đọc được / khôi phục dở) – chưa ghi gì. Vào Cài đặt › Dữ liệu.");
+      return false;
+    }
+    if (Q && Q.busy && Q.busy()) {
+      try { D = JSON.parse(lastGood); } catch (e) {} normalize();
+      toast("Đang sao lưu/khôi phục – chưa ghi. Anh chờ xong rồi lưu lại.");
+      return false;
+    }
     try {
       s = JSON.stringify(D);
       if (Q) ok = Q.save(s) === true;
@@ -530,11 +546,33 @@
     return '<span class="dl">' + ico("calendar", 14) + '<span class="wdl">' + wd + ",</span><span class=\"wds\">" + ws + ",</span>" + QG.dmy(QG.ymd(now)) + '</span><span class="dsep"></span><span class="dl">' + ico("moon", 14) + esc(QG.lunarStr(now)) + "</span>";
   }
 
+  /** Cảnh báo tình trạng sổ (không đọc được / đang dùng bản trước / khôi phục dở) – luôn ở đầu Tổng quan và Cài đặt */
+  function bookBanner() {
+    if (bookState === "broken") return '<button class="warn row bad" role="alert" data-a="bookHelp">' + ico("info") + "<span><b>Không đọc được sổ trên máy.</b> App KHÔNG ghi gì để giữ bản gốc. Chạm để khôi phục từ bản sao lưu hoặc xuất bản cứu hộ.</span></button>";
+    if (bookState === "stuck") return '<button class="warn row bad" role="alert" data-a="bookHelp">' + ico("info") + "<span><b>Lần khôi phục trước chưa hoàn tất.</b> App giữ nguyên mọi bản, chưa ghi gì. Chạm để xử lý.</span></button>";
+    if (bookState === "prev") return '<button class="warn row" data-a="bookHelp">' + ico("info") + "<span>Bản sổ chính bị hỏng – đang mở bản lưu ngay trước đó (bản hỏng vẫn được giữ). Chạm để xem.</span></button>";
+    return "";
+  }
+  A.bookHelp = function () {
+    var t = bookState === "prev" ? "Sổ chính trên máy bị hỏng nên app đã mở bản lưu ngay trước đó. Thay đổi gần nhất có thể chưa có. Bản hỏng được giữ nguyên trong máy để cứu." :
+      bookState === "stuck" ? "Lần khôi phục trước bị gián đoạn và app chưa chắc chắn trả được bộ cũ. Mọi bản (cũ, mới) đang được giữ nguyên – app không ghi, không xóa." :
+      "App không đọc được sổ dữ liệu. Để không ghi đè lên bản gốc bằng sổ trống, app đang chặn mọi thao tác lưu.";
+    sheet("Tình trạng dữ liệu", '<div class="small" style="line-height:1.55">' + esc(t) + "</div>" +
+      '<button class="btn" data-a="sheetFn" data-v="open">Khôi phục từ file sao lưu</button>' +
+      (Q && Q.rescueExport ? '<button class="btn out" data-a="sheetFn" data-v="res">Xuất bản cứu hộ (toàn bộ tệp dữ liệu)</button>' : "") +
+      (bookState === "prev" ? '<button class="btn ghost" data-a="sheetFn" data-v="okp">Đã hiểu, dùng bản này</button>' : ""), {
+      open: function () { closeSheet(); A.bkOpen(); },
+      res: function () { closeSheet(); Q.rescueExport(); },
+      okp: function () { bookState = ""; closeSheet(); renderTab(); }
+    });
+  };
+
   /* =============================== TAB: TỔNG QUAN =============================== */
   var TABS = {};
   TABS.home = function () {
     var now = new Date(), m = QG.ym(now), h = '<div class="wrap">';
     h += tabHead(D.set.name ? "Chào " + esc(D.set.name) : "Quản Gia", dateLine(now));
+    h += bookBanner();
     if (updBanner) h += '<button class="warn row" data-a="settings">' + ico("download") + "<span>" + esc(updBanner) + "</span></button>";
     var fresh = !D.exps.length && !(D.incs || []).length;
     // 1. Cần chú ý: tối đa 3 việc, quá hạn và hôm nay trước
@@ -3094,6 +3132,7 @@
       (D.set.ring !== "off" && Q && Q.fsOk && !Q.fsOk() ? row("askFs", tile("phone2", "#FF3B30"), "Cho phép hiện toàn màn hình", "Máy đang chặn – chạm để bật", '<span class="badge b-red">Tắt</span>') : "") +
       (D.set.ring !== "off" ? row("testRing", tile("bell", "#5856D6"), "Thử chuông báo", "Đổ chuông ngay để nghe thử") : "") +
       '<div class="item">' + tile("calendar", "#34C759") + '<div class="grow t">Giờ nhắc mặc định</div><input class="in" type="time" data-set="notifyAt" value="' + esc(D.set.notifyAt || "08:00") + '" style="width:120px;height:36px;background:var(--fill)"></div></div>';
+    h += bookBanner();
     h += '<div class="cap">Dữ liệu</div><div class="list">' +
       row("bkSave", tile("cloud", "#007AFF"), "Sao lưu ngay", "Lưu lên Google Drive hoặc vào máy") +
       row("bkOpen", tile("download", "#34C759"), "Khôi phục từ file sao lưu", "") +
@@ -3925,23 +3964,75 @@
     });
   };
   A.bkOpen = function () { if (Q) Q.backupOpen(); else toast("Chỉ dùng được trên điện thoại"); };
+  var bkPrev = null;      // bản đang xem trước khi khôi phục
+  function bkAsk(r, enc) {
+    var msg = "Mở “" + (r.name || "file") + "” để xem trước. Chưa thay dữ liệu nào cho tới khi anh xác nhận.";
+    if (enc) {
+      sheet("Khôi phục", '<div class="small" style="line-height:1.5">' + esc(msg) + '</div><div class="f"><label class="lab" for="rpw">Mật khẩu của bản sao lưu</label><input class="in" id="rpw" type="password"></div><button class="btn" data-a="sheetFn" data-v="ok">Mở để xem trước</button>', {
+        ok: function () { var p = $("#rpw").value; closeSheet(); toast("Đang mở và kiểm tra…"); Q.backupPrepare(p); }
+      });
+    } else { toast("Đang mở và kiểm tra…"); Q.backupPrepare(""); }
+  }
+  /** Xem trước bản sao lưu: ngày, phiên bản, số khoản, khách, đơn, công nợ, vay, ảnh; lỗi kiểm tra → không cho khôi phục. */
+  function bkPreview(r) {
+    var d = null; try { d = JSON.parse(r.data || ""); } catch (e) {}
+    var ck = QG.checkBook(d), c = ck.counts, m = r.meta || {};
+    if (ck.errs.length) {
+      Q.backupDiscard();
+      return sheet("Không khôi phục được", '<div class="mhint bad" role="alert">Bản sao lưu không hợp lệ – dữ liệu hiện tại giữ nguyên.</div><div class="small" style="line-height:1.6">' + ck.errs.slice(0, 8).map(esc).join("<br>") + "</div>", {});
+    }
+    var ar = 0, lo = 0;
+    try { if (window.QB && d.orders) { QB.ensure(d); d.orders.forEach(function (o) { var b = QB.bal(d, o); if (b > 0) ar += b; }); } } catch (e) {}
+    try { if (window.QL && d.loans) { QL.ensure(d); d.loans.forEach(function (L) { var s = QL.state ? QL.state(d, L) : null; if (s && s.prin > 0) lo += s.prin; }); } } catch (e) {}
+    var row2 = function (k, v) { return '<div class="kv"><span>' + k + "</span><b>" + v + "</b></div>"; };
+    var h = '<div class="small muted" style="margin-bottom:6px">Kiểm tra xong – chưa thay gì. Xem lại rồi mới khôi phục.</div><div class="card small">' +
+      row2("Ngày sao lưu", m.ts ? fd(QG.ymd(new Date(m.ts))) + " " + new Date(m.ts).toTimeString().slice(0, 5) : "Không rõ (bản cũ)") +
+      row2("Phiên bản app", esc(m.ver || "Không rõ")) + (m.device ? row2("Máy", esc(m.device)) : "") +
+      row2("Khoản chi / thu", (c.exps || 0) + " / " + (c.incs || 0)) + row2("Nhắc việc · tài sản", (c.rems || 0) + " · " + (c.assets || 0)) +
+      (c.custs || c.orders ? row2("Khách · đơn", (c.custs || 0) + " · " + (c.orders || 0)) + row2("Còn phải thu (theo đơn)", money(ar)) : "") +
+      (c.loans ? row2("Khoản vay · còn gốc", c.loans + " · " + money(lo)) : "") +
+      row2("Ảnh / chứng từ", (r.files || 0) + (r.missing ? ' · <span class="red">thiếu ' + r.missing + "</span>" : "")) + "</div>" +
+      (ck.warns.length ? '<div class="mhint">' + ck.warns.slice(0, 5).map(esc).join("<br>") + "</div>" : "") +
+      '<div class="mhint bad">Toàn bộ dữ liệu hiện tại trên máy (sổ, ảnh, chứng từ) sẽ được thay bằng bản này. Nháp đang dở được cất riêng, không áp vào sổ mới.</div>' +
+      '<button class="btn" data-a="sheetFn" data-v="ok">Khôi phục bản này</button><button class="btn out" data-a="sheetFn" data-v="bk">Sao lưu dữ liệu hiện tại trước</button><button class="btn ghost" data-a="sheetFn" data-v="no">Hủy</button>';
+    bkPrev = r;
+    sheet("Xem trước bản sao lưu", h, {
+      ok: function () { closeSheet(); toast("Đang khôi phục… không thoát app"); Q.backupCommit(); },
+      bk: function () { closeSheet(); Q.backupDiscard(); A.bkSave(); },
+      no: function () { closeSheet(); Q.backupDiscard(); toast("Đã hủy – dữ liệu giữ nguyên"); }
+    });
+  }
+  /** Sau khôi phục: nạp lại toàn bộ, đặt lại nhắc/widget theo sổ mới, cất nháp của sổ cũ (không tự áp vào sổ mới). */
+  function afterRestore() {
+    var old = readDrafts();
+    if (old.length) { try { localStorage.setItem("qg_drafts_prev", JSON.stringify(old)); } catch (e) {} }
+    writeDrafts([]); S.drafts = [];
+    load(); S.stack = []; S.sel = null;
+    S.month = QG.ym(new Date()); S.aFilter = "all"; S.eFilter = "all";         // bộ lọc của sổ cũ không còn nghĩa với sổ mới
+    schedule();                                   // nhắc/widget theo sổ mới (bên máy đã hủy toàn bộ nhắc cũ)
+    renderTop(); setTab("home");
+    snack("Đã khôi phục dữ liệu" + (old.length ? " · " + old.length + " nháp của sổ trước đã được cất riêng" : ""), old.length ? [["Xem nháp cũ", function () { A.oldDrafts(); }]] : []);
+  }
+  A.oldDrafts = function () {
+    var a = []; try { a = JSON.parse(localStorage.getItem("qg_drafts_prev") || "[]") || []; } catch (e) {}
+    if (!a.length) return toast("Không còn nháp cũ");
+    sheet("Nháp của sổ trước", '<div class="small muted" style="line-height:1.5">Nháp tạo trước khi khôi phục – chỉ xem/sao chép nội dung, không áp vào sổ hiện tại.</div><div class="list">' +
+      a.map(function (x, i) { return '<div class="item"><div class="grow"><div class="t">' + esc((function () { try { return draftShort(x); } catch (e) { return x.name || "Nháp"; } })()) + '</div></div><button class="btn sm out" data-a="sheetFn" data-v="c' + i + '">Sao chép</button></div>'; }).join("") +
+      '</div><button class="btn ghost" data-a="sheetFn" data-v="del">Xóa các nháp cũ</button>', (function () {
+        var o = { del: function () { confirmBox("Xóa " + a.length + " nháp cũ? Không lấy lại được.", "Xóa", function () { try { localStorage.removeItem("qg_drafts_prev"); } catch (e) {} closeSheet(); toast("Đã xóa nháp cũ"); }, true); } };
+        a.forEach(function (x, i) { o["c" + i] = function () { var t; try { t = draftText(x); } catch (e) { t = JSON.stringify(x.p && x.p.f); } if (Q && Q.copyText) Q.copyText(t); toast("Đã sao chép nội dung nháp"); }; });
+        return o;
+      })());
+  };
   window.onBackup = function (r) {
     if (!r) return;
-    if (r.stage === "saved") { toast("Đã sao lưu " + (r.files || 0) + " file hồ sơ vào " + r.where); refresh(); }
+    if (r.stage === "saved") { toast("Đã sao lưu và đọc lại kiểm tra: " + (r.files || 0) + " file hồ sơ · " + r.where); refresh(); }
     else if (r.stage === "error") toast(r.msg || "Lỗi sao lưu");
-    else if (r.stage === "picked") {
-      var msg = "Khôi phục từ “" + (r.name || "file") + "”? Toàn bộ dữ liệu hiện tại trên máy sẽ được thay bằng dữ liệu trong bản sao lưu.";
-      if (r.enc) {
-        sheet("Khôi phục", '<div class="small" style="line-height:1.5">' + esc(msg) + '</div><div class="f"><label class="lab" for="rpw">Mật khẩu của bản sao lưu</label><input class="in" id="rpw" type="password"></div><button class="btn" data-a="sheetFn" data-v="ok">Khôi phục</button>', {
-          ok: function () { var p = $("#rpw").value; closeSheet(); toast("Đang khôi phục…"); Q.backupRestore(p); }
-        });
-      } else confirmBox(msg, "Khôi phục", function () { closeSheet(); toast("Đang khôi phục…"); Q.backupRestore(""); }, true);
-    } else if (r.stage === "badpw") { toast("Sai mật khẩu"); }
-    else if (r.stage === "restored") {
-      load(); S.stack = []; renderTop(); setTab("home");
-      var mt = r.meta || {};
-      toast("Đã khôi phục dữ liệu" + (mt.got != null ? " + " + mt.got + " ảnh/chứng từ" : "") + (mt.missing ? " · " + mt.missing + " tệp đã thiếu từ máy cũ" : ""));
-    }
+    else if (r.stage === "picked") bkAsk(r, r.enc);
+    else if (r.stage === "needpw") bkAsk({}, true);
+    else if (r.stage === "badpw") { toast("Sai mật khẩu – dữ liệu giữ nguyên"); }
+    else if (r.stage === "preview") bkPreview(r);
+    else if (r.stage === "restored") afterRestore();
   };
   A.updCheck = function () {
     if (!Q) return;
@@ -3951,7 +4042,7 @@
       updPoll = setInterval(function () {
         var s = JSON.parse(Q.updState() || "{}"), t = $("#updTxt");
         if (s.p >= 0 && s.p <= 100 && t) t.textContent = "Đang tải " + s.p + "%";
-        if (s.p === 101) { clearInterval(updPoll); var r = Q.updInstall(); if (r === "perm") toast("Anh cho phép Quản Gia cài ứng dụng rồi bấm Cập nhật lại"); }
+        if (s.p === 101) { clearInterval(updPoll); var r = Q.updInstall(); if (r === "perm") toast("Anh cho phép Quản Gia cài ứng dụng rồi bấm Cập nhật lại"); else if (r !== "ok") toast(r || "Tệp cài không qua kiểm tra – không cài"); }
         if (s.p === -2) { clearInterval(updPoll); toast(s.err || "Lỗi tải"); }
       }, 500);
       return;
@@ -4213,6 +4304,7 @@
     }
   } catch (e) {}
   window.__QG_D = function () { return D; };
+  window.toast2 = function (m) { snack(m, []); };
   // cho module Kinh doanh (biz.js) dùng chung khung giao diện
   window.QGA = { tabHead: tabHead, flowOf: flowOf, MICBTN: MICBTN, D: function () { return D; }, A: A, PAGES: PAGES, TABS: TABS, S: S, push: push, pop: pop, top: top, layer: layer, sheet: sheet, closeSheet: closeSheet,
     toast: toast, snack: snack, save: save, esc: esc, money: money, ico: ico, tile: tile, badge: badge, fd: fd, renderTop: renderTop, renderTab: renderTab, refresh: refresh,

@@ -39,6 +39,59 @@
 
   function uid(p) { return (p || "x") + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
+
+  /** Kiểm một bộ sổ trước khi dùng (khôi phục / mở app). Không sửa gì.
+   *  errs: lỗi chặn (sai kiểu, trùng mã, số tiền không phải số nguyên hữu hạn, tham chiếu hỏng trong công nợ…)
+   *  warns: điều cần biết nhưng không chặn (ngày lạ, loại chi đã mất…)  · counts: số liệu để xem trước. */
+  var SCHEMA_MAX = 1;
+  var ARRS = ["assets", "cats", "exps", "rems", "docs", "trips", "incs", "incTpl", "buys", "budgets", "notes",
+    "custs", "orders", "rcpts", "allocs", "rfOut", "stmts", "items", "stockIns", "xfers", "lpeople", "loans", "lpays", "lints"];
+  function checkBook(d) {
+    var errs = [], warns = [], counts = {};
+    if (!d || typeof d !== "object" || Array.isArray(d)) return { errs: ["Không phải sổ Quản Gia"], warns: warns, counts: counts };
+    if ((+d.v || 1) > SCHEMA_MAX) errs.push("Sổ từ phiên bản app mới hơn – cập nhật app trước");
+    if (!Array.isArray(d.assets)) errs.push("Thiếu danh sách tài sản");
+    ARRS.forEach(function (k) {
+      if (d[k] == null) return;
+      if (!Array.isArray(d[k])) { errs.push("Mục “" + k + "” sai kiểu"); return; }
+      var seen = {}, dup = 0, noid = 0;
+      d[k].forEach(function (x) {
+        if (!x || typeof x !== "object") { noid++; return; }
+        if (x.id == null || x.id === "") { if (k !== "cats" && k !== "incTpl") noid++; return; }
+        if (seen[x.id]) dup++; seen[x.id] = 1;
+      });
+      if (dup) errs.push(dup + " mã trùng trong “" + k + "”");
+      if (noid) errs.push(noid + " dòng không có mã trong “" + k + "”");
+      counts[k] = d[k].length;
+    });
+    function money(list, f, name) {
+      (list || []).forEach(function (x) {
+        if (!x || x[f] == null || x[f] === "") return;
+        var v = x[f];
+        if (typeof v !== "number" || !isFinite(v) || !Number.isSafeInteger(Math.round(v))) errs.push(name + " có số tiền không hợp lệ (" + String(v).slice(0, 20) + ")");
+        else if (v < 0) warns.push(name + " có số tiền âm");
+      });
+    }
+    money(d.exps, "amt", "Khoản chi"); money(d.incs, "amt", "Khoản thu"); money(d.rcpts, "amt", "Phiếu thu");
+    money(d.allocs, "amt", "Phân bổ"); money(d.rfOut, "amt", "Hoàn tiền"); money(d.lpays, "amt", "Lần trả vay");
+    var badD = 0;
+    ["exps", "incs", "orders", "rcpts"].forEach(function (k) { (d[k] || []).forEach(function (x) { if (x && x.date && !validD(x.date)) badD++; }); });
+    if (badD) warns.push(badD + " dòng có ngày không hợp lệ – sẽ hiện ở mục Cần rà soát");
+    if (Array.isArray(d.exps) && Array.isArray(d.cats)) {
+      var cs = {}; d.cats.forEach(function (c) { if (c) cs[c.id] = 1; });
+      var lost = d.exps.filter(function (e) { return e && e.cat && !cs[e.cat]; }).length;
+      if (lost) warns.push(lost + " khoản chi thuộc loại đã mất – hiện ở nhóm Khác");
+    }
+    var ix = function (k) { var m = {}; (d[k] || []).forEach(function (x) { if (x) m[x.id] = 1; }); return m; };
+    var O = ix("orders"), R = ix("rcpts"), brk = 0;
+    (d.allocs || []).forEach(function (a) { if (a && (!O[a.order] || !R[a.rcpt])) brk++; });
+    if (brk) errs.push(brk + " phân bổ trỏ tới đơn/phiếu không tồn tại");
+    var L = ix("loans"), lb = 0;
+    (d.lpays || []).concat(d.lints || []).forEach(function (p) { if (p && p.loan && !L[p.loan]) lb++; });
+    if (lb) errs.push(lb + " lần trả/lãi trỏ tới khoản vay không tồn tại");
+    return { errs: errs, warns: warns, counts: counts };
+  }
+
   function emptyData() {
     var cats = DEF_CATS.map(function (c, i) {
       var o = { id: "c" + i, g: c[0], name: c[1] };
@@ -445,7 +498,7 @@
 
   root.QG = {
     GROUPS: GROUPS, DOC_KINDS: DOC_KINDS, TYPES: TYPES, REP: REP, MAX_MONTHS: MAX_MONTHS, checkPeriod: checkPeriod,
-    uid: uid, emptyData: emptyData, pad: pad, ymd: ymd, ym: ym, parseD: parseD, validD: validD, today: today, addDays: addDays, addMonths: addMonths,
+    uid: uid, emptyData: emptyData, checkBook: checkBook, SCHEMA_MAX: SCHEMA_MAX, pad: pad, ymd: ymd, ym: ym, parseD: parseD, validD: validD, today: today, addDays: addDays, addMonths: addMonths,
     daysBetween: daysBetween, ymAdd: ymAdd, ymDiff: ymDiff, dmy: dmy, dm: dm, myLabel: myLabel,
     fmt: fmt, fmtShort: fmtShort, num1: num1, byId: byId, group: group, catOf: catOf, assetName: assetName,
     shares: shares, monthsOf: monthsOf, amtIn: amtIn, isFuture: isFuture, monthTotal: monthTotal, ownerOf: ownerOf,
