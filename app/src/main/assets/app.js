@@ -37,14 +37,19 @@
     });
   }
   /** Trạng thái sổ khi mở: "" bình thường · "prev" bản chính hỏng, đang dùng bản trước · "broken" không đọc được sổ (CHẶN ghi) · "stuck" khôi phục dở */
-  var bookState = "";
+  var bookState = "", bookIssues = [], bookRules = [];
   function load() {
     var s = "", src = "main";
     try { s = Q ? Q.load() : (localStorage.getItem("qg_data") || ""); } catch (e) {}
     try { if (Q && Q.loadSrc) src = Q.loadSrc() || "main"; } catch (e) {}
     try { D = s ? JSON.parse(s) : null; } catch (e) { D = null; if (s) src = "broken"; }
-    if (D && (typeof D !== "object" || !Array.isArray(D.assets))) { D = null; src = "broken"; }
-    bookState = src === "broken" ? "broken" : src === "prev" ? "prev" : "";
+    bookIssues = [];
+    if (D && (typeof D !== "object" || Array.isArray(D))) { D = null; src = "broken"; }
+    else if (D) {                                   // KIỂM KHUNG khi mở: sai cấu trúc → không tự chuẩn hóa thành sổ rỗng, khóa ghi để giữ bản gốc
+      var fk = QG.checkBook(D);
+      if (fk.frame) { bookIssues = fk.errs; src = "invalid"; }
+    }
+    bookState = src === "broken" ? "broken" : src === "invalid" ? "invalid" : src === "prev" ? "prev" : "";
     try { if (Q && Q.recoverState && Q.recoverState() === "stuck") bookState = "stuck"; } catch (e) {}
     normalize();
     lastGood = JSON.stringify(D);
@@ -55,7 +60,7 @@
    *  báo lỗi và trả false – nơi gọi phải giữ nguyên biểu mẫu để anh thử lại, không báo thành công. */
   function save() {
     var s = "", ok = false;
-    if (bookState === "broken" || bookState === "stuck") {       // không ghi đè sổ thật bằng sổ rỗng/dở dang
+    if (bookState === "broken" || bookState === "stuck" || bookState === "invalid") {       // không ghi đè sổ thật bằng sổ rỗng/dở dang/sai cấu trúc
       try { D = JSON.parse(lastGood); } catch (e) {}
       toast("Sổ đang cần xử lý (không đọc được / khôi phục dở) – chưa ghi gì. Vào Cài đặt › Dữ liệu.");
       return false;
@@ -550,20 +555,24 @@
   function bookBanner() {
     if (bookState === "broken") return '<button class="warn row bad" role="alert" data-a="bookHelp">' + ico("info") + "<span><b>Không đọc được sổ trên máy.</b> App KHÔNG ghi gì để giữ bản gốc. Chạm để khôi phục từ bản sao lưu hoặc xuất bản cứu hộ.</span></button>";
     if (bookState === "stuck") return '<button class="warn row bad" role="alert" data-a="bookHelp">' + ico("info") + "<span><b>Lần khôi phục trước chưa hoàn tất.</b> App giữ nguyên mọi bản, chưa ghi gì. Chạm để xử lý.</span></button>";
+    if (bookState === "invalid") return '<button class="warn row bad" role="alert" data-a="bookHelp">' + ico("info") + "<span><b>Sổ trên máy sai cấu trúc</b> (" + esc(bookIssues[0] || "") + (bookIssues.length > 1 ? " · +" + (bookIssues.length - 1) : "") + "). App KHÔNG ghi gì để giữ bản gốc. Chạm để xử lý.</span></button>";
+    if (bookRules.length && bookState === "") return '<button class="warn row" role="status" data-a="bookHelp">' + ico("info") + "<span>Sổ có " + bookRules.length + " chỗ số liệu bất nhất cần rà soát. Chạm để xem.</span></button>";
     if (bookState === "prev") return '<button class="warn row" data-a="bookHelp">' + ico("info") + "<span>Bản sổ chính bị hỏng – đang mở bản lưu ngay trước đó (bản hỏng vẫn được giữ). Chạm để xem.</span></button>";
     return "";
   }
   A.bookHelp = function () {
     var t = bookState === "prev" ? "Sổ chính trên máy bị hỏng nên app đã mở bản lưu ngay trước đó. Thay đổi gần nhất có thể chưa có. Bản hỏng được giữ nguyên trong máy để cứu." :
       bookState === "stuck" ? "Lần khôi phục trước bị gián đoạn và app chưa chắc chắn trả được bộ cũ. Mọi bản (cũ, mới) đang được giữ nguyên – app không ghi, không xóa." :
+      bookState === "invalid" ? "Sổ trên máy sai cấu trúc nên app không tự “sửa” thành sổ rỗng và đang chặn mọi thao tác lưu. Chi tiết: " + bookIssues.slice(0, 5).join(" · ") + "." :
+      bookState === "" && bookRules.length ? "App kiểm sổ khi mở và thấy các chỗ số liệu bất nhất dưới đây (thường do dữ liệu cũ hoặc nhập lỗi trước đây). App vẫn dùng bình thường, không tự sửa số; anh sửa từng mục, hoặc khôi phục bản sao lưu đúng. Chi tiết: " + bookRules.slice(0, 6).join(" · ") + "." :
       "App không đọc được sổ dữ liệu. Để không ghi đè lên bản gốc bằng sổ trống, app đang chặn mọi thao tác lưu.";
     sheet("Tình trạng dữ liệu", '<div class="small" style="line-height:1.55">' + esc(t) + "</div>" +
       '<button class="btn" data-a="sheetFn" data-v="open">Khôi phục từ file sao lưu</button>' +
       (Q && Q.rescueExport ? '<button class="btn out" data-a="sheetFn" data-v="res">Xuất bản cứu hộ (toàn bộ tệp dữ liệu)</button>' : "") +
-      (bookState === "prev" ? '<button class="btn ghost" data-a="sheetFn" data-v="okp">Đã hiểu, dùng bản này</button>' : ""), {
+      (bookState === "prev" || (bookState === "" && bookRules.length) ? '<button class="btn ghost" data-a="sheetFn" data-v="okp">Đã hiểu</button>' : ""), {
       open: function () { closeSheet(); A.bkOpen(); },
       res: function () { closeSheet(); Q.rescueExport(); },
-      okp: function () { bookState = ""; closeSheet(); renderTab(); }
+      okp: function () { if (bookState === "prev") bookState = ""; else bookRules = []; closeSheet(); renderTab(); }
     });
   };
 
@@ -1688,6 +1697,7 @@
     if (r.netEst) notes.push("chi ròng đã xác nhận " + QG.fmtShort(r.netConf) + " + ước tính " + QG.fmtShort(r.netEst) + " (ngoại tệ chưa có sao kê)");
     if (r.other) notes.push("không tính " + QG.fmtShort(r.other) + " chuyển nội bộ / tiền vay");
     if (notes.length) h += '<div class="tiny muted" style="line-height:1.45">' + esc(notes.join(" · ")) + "</div>";
+    if (r.badN) h += '<button class="mhint bad plain" data-a="review" style="text-align:left;width:100%" role="status">' + r.badN + " khoản ngày không hợp lệ (" + money(r.badAmt) + ") CHƯA tính vào số trên – bấm để sửa ngày ở Cần rà soát</button>";
     if (r.fut) h += '<button class="mhint warnh plain" data-a="review" style="text-align:left;width:100%">' + r.fut + " khoản có ngày chưa tới – không tính vào số trên. Bấm để rà soát</button>";
     if (!compact) h += '<button class="opt" data-a="hideBig" style="padding:6px 0;background:none">' + (hb ? "☑" : "☐") + ' Ẩn mua sắm lớn <span class="tiny muted">(chỉ đổi cách xem)</span></button>';
     return h + "</div>";
@@ -1713,6 +1723,7 @@
     if (r.loanInt || r.loanIntOut) notes.push("gồm lãi sổ vay: nhận " + QG.fmtShort(r.loanInt || 0) + ", trả " + QG.fmtShort(r.loanIntOut || 0));
     if (r.loanIn || r.loanOut) notes.push("gốc vay / cho vay không tính thu – chi (vào " + QG.fmtShort(r.loanIn || 0) + ", ra " + QG.fmtShort(r.loanOut || 0) + ")");
     if (notes.length) h += '<div class="tiny muted" style="line-height:1.45;padding:0 4px">' + esc(notes.join(" · ")) + "</div>";
+    if (r.badN) h += '<button class="mhint bad plain" data-a="review" style="text-align:left;width:100%" role="status">' + r.badN + " khoản ngày không hợp lệ (" + money(r.badAmt) + ") CHƯA tính vào số trên – bấm để sửa ngày ở Cần rà soát</button>";
     if (r.fut) h += '<button class="mhint warnh plain" data-a="review" style="text-align:left;width:100%">' + r.fut + " khoản có ngày chưa tới – không tính vào số trên. Bấm để rà soát</button>";
     return h;
   }
@@ -1720,8 +1731,8 @@
   /** Ngày không tồn tại / mâu thuẫn trong dữ liệu cũ (chi, thu, kinh doanh, sổ vay) – chỉ liệt kê, không tự sửa */
   function dataIssues() {
     var out = [];
-    D.exps.forEach(function (e) { if (!QG.validD(e.date)) out.push({ kind: "exp", id: e.id, text: "Khoản chi " + QG.fmt(e.amt) + "đ: ngày không tồn tại (" + e.date + ")" }); });
-    (D.incs || []).forEach(function (x) { if (!QG.validD(x.date)) out.push({ kind: "inc", id: x.id, text: "Khoản thu " + QG.fmt(x.amt) + "đ: ngày không tồn tại (" + x.date + ")" }); });
+    D.exps.forEach(function (e) { if (!QG.validD(e.date)) out.push({ kind: "exp", id: e.id, text: "Khoản chi " + QG.fmt(e.amt) + "đ: ngày không tồn tại (" + e.date + ") – chưa tính vào báo cáo" }); });
+    (D.incs || []).forEach(function (x) { if (!QG.validD(x.date)) out.push({ kind: "inc", id: x.id, text: "Khoản thu " + QG.fmt(x.amt) + "đ: ngày không tồn tại (" + x.date + ") – chưa tính vào báo cáo" }); });
     if (window.QB && D.biz && D.biz.on) out = out.concat(QB.dateIssues(D));
     if (window.QL) out = out.concat(QL.dateIssues(D));
     return out;
@@ -4417,7 +4428,12 @@
 
   /* =============================== khởi động =============================== */
   load();
+  try { console.log("QG_BOOT " + JSON.stringify({ state: bookState, exps: (D.exps || []).length, orders: (D.orders || []).length, loans: (D.loans || []).length, docs: (D.docs || []).length })); } catch (e) {}   // dòng kiểm cài đè (không có dữ liệu riêng tư, chỉ số đếm)
   var isoN = isolateOldDrafts();
+  setTimeout(function () {                        // KIỂM QUY TẮC khi mở (sau khi hiện màn đầu): liên kết, tiền ở mọi mốc, trường bắt buộc – chỉ báo, không khóa
+    if (bookState) return;
+    try { var rk = QG.checkBook(D); bookRules = rk.errs; if (bookRules.length && S.tab === "home" && !S.stack.length) renderTab(); } catch (e) {}
+  }, 800);
   S.drafts = readDrafts(); writeDrafts(S.drafts);
   if (isoN) setTimeout(function () { snack(isoN + " nháp của sổ trước (trước lần khôi phục) đã được cất riêng", [["Xem", function () { A.oldDrafts(); }]]); }, 600);
   applyDone();
