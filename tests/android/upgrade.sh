@@ -30,10 +30,11 @@ chain() {  # $1 tên chuỗi, $2.. các apk cũ theo thứ tự
   adb logcat -c
   step "cài đè bản mới"; A install -r -g "$NEW" >/dev/null || { say "FAIL cài đè bản mới (chữ ký/phiên bản?)"; FAIL=1; return; }
   launch 14
-  if [ -z "$(adb shell pidof $PKG | tr -d '\r')" ]; then say "FAIL app không chạy sau khi cài đè"; FAIL=1; fi
+  if [ -z "$(adb shell pidof $PKG | tr -d '\r')" ]; then say "FAIL app không chạy sau khi cài đè"; adb logcat -d -b main,system,events | grep -i -E "quangia|am_proc_died|am_kill|lowmem|lmkd|Process .* has died|Killing" | tail -40; FAIL=1; fi
   if adb logcat -d | grep -q "FATAL EXCEPTION"; then say "FAIL có lỗi FATAL"; adb logcat -d | grep -A15 "FATAL EXCEPTION" | head -30; FAIL=1; fi
   boot=$(adb logcat -d | grep -o 'QG_BOOT {[^}]*}' | tail -1); say "Mở bản mới: ${boot:-'(không thấy dòng QG_BOOT trong logcat)'}"
   case "$boot" in *'"state":""'*) ;; *) say "FAIL sổ không mở bình thường sau cài đè"; FAIL=1;; esac
+  adb logcat -d -b all > "out/$name-logcat.txt" 2>/dev/null
   stop; snap "out/$name-1"
   python3 compare.py "out/$name-0" "out/$name-1" || FAIL=1
   adb exec-out run-as $PKG ls files | tr -d '\r' | tr '\n' ' '; echo
