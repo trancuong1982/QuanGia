@@ -132,8 +132,7 @@
   }
   function allHomeBody() {
     var d = ensure(), X = td(), m = X.slice(0, 7), at = allTodo(), h = "";
-    h += '<div class="row between hhead"><h2>Cần xử lý</h2>' + (at.length > 5 ? '<button class="link" data-a="allTodo">Xem tất cả (' + at.length + ")</button>" : "") + "</div>";
-    h += at.length ? '<div class="list">' + at.slice(0, 5).map(function (x) { return x.h; }).join("") + "</div>" : '<div class="calm">' + ico("check", 18) + "Không có việc cần xử lý ở cả hai sổ</div>";
+    // 2.16: số tháng (Thực thu – Thực chi) lên trước, rồi việc cần xử lý
     var f = G.flowOf(m, false), p = QB.period(d, m + "-01", X), M = (+m.slice(5)) + "/" + m.slice(0, 4);
     h += '<div class="row between hhead"><h2>Tháng ' + M + "</h2></div>";
     h += '<div class="sum2"><button class="card" data-a="homeSeg" data-v="fam"><div class="btag fam">Gia đình</div>' +
@@ -141,6 +140,8 @@
       '<button class="card" data-a="homeSeg" data-v="biz"><div class="btag biz">Kinh doanh</div>' +
       '<div class="kv2"><span>Doanh thu</span><b>' + vnd(p.revenue) + '</b></div><div class="kv2"><span>' + (p.refundOut ? "Thu ròng sau hoàn" : "Thực nhận") + '</span><b>' + vnd(p.netAfterRefund) + '</b></div><div class="kv2"><span>Còn phải thu</span><b>' + vnd(p.ar) + "</b></div></button></div>";
     h += '<div class="tiny muted" style="padding:0 4px;line-height:1.45">Hai sổ tính riêng, không cộng chung. Chuyển tiền giữa hai sổ là chuyển nội bộ.</div>';
+    h += '<div class="row between hhead"><h2>Cần xử lý</h2>' + (at.length > 5 ? '<button class="link" data-a="allTodo">Xem tất cả (' + at.length + ")</button>" : "") + "</div>";
+    h += at.length ? '<div class="list">' + at.slice(0, 5).map(function (x) { return x.h; }).join("") + "</div>" : '<div class="calm">' + ico("check", 18) + "Không có việc cần xử lý ở cả hai sổ</div>";
     return h;
   }
   A.allTodo = function () { push("allTodo", {}); };

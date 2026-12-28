@@ -585,15 +585,17 @@
     if (updBanner) h += '<button class="warn row" data-a="settings">' + ico("download") + "<span>" + esc(updBanner) + "</span></button>";
     var fresh = !D.exps.length && !(D.incs || []).length && bookState !== "broken" && bookState !== "stuck";   // sổ hỏng: không mời nhập mới (sẽ không lưu được)
     // 1. Cần chú ý: tối đa 3 việc, quá hạn và hôm nay trước
-    var at = attention(m);
-    h += '<div class="row between hhead"><h2>Cần chú ý</h2>' + (at.length > 3 ? '<button class="link" data-a="attnAll">Xem tất cả (' + at.length + ")</button>" : "") + "</div>";
-    h += at.length ? '<div class="list alist">' + at.slice(0, 3).map(function (x) { return urg(x); }).join("") + "</div>" : '<div class="calm">' + ico("check", 18) + (fresh ? "Chưa có việc nào – đặt nhắc hóa đơn để app báo trước hạn" : "Không có việc gấp – các khoản sắp tới đều còn xa") + "</div>";
+    // 2.16: Thực thu – Thực chi – Chênh lệch lên đầu (người dùng thấy ngay), rồi Cần chú ý và thao tác nhanh
+    var at = attention(m), hAtt = '';
+    hAtt += '<div class="row between hhead"><h2>Cần chú ý</h2>' + (at.length > 3 ? '<button class="link" data-a="attnAll">Xem tất cả (' + at.length + ")</button>" : "") + "</div>";
+    hAtt += at.length ? '<div class="list alist">' + at.slice(0, 3).map(function (x) { return urg(x); }).join("") + "</div>" : '<div class="calm">' + ico("check", 18) + (fresh ? "Chưa có việc nào – đặt nhắc hóa đơn để app báo trước hạn" : "Không có việc gấp – các khoản sắp tới đều còn xa") + "</div>";
     // thao tác nhanh (giống sổ Kinh doanh): một chạm vào đúng biểu mẫu, không thêm bước
-    if (!fresh) h += '<div class="bshort qact">' + [["receipt", "#FF3B30", "Ghi chi", "newExp"], ["download", "#34C759", "Ghi thu", "newInc"], ["mic", "#5856D6", "Nói", "voice"], ["bell", "#FF9500", "Nhắc", "newRem"]].map(function (x) {
+    var hQa = fresh ? "" : '<div class="bshort qact">' + [["receipt", "#FF3B30", "Ghi chi", "newExp"], ["download", "#34C759", "Ghi thu", "newInc"], ["mic", "#5856D6", "Nói", "voice"], ["bell", "#FF9500", "Nhắc", "newRem"]].map(function (x) {
       return '<button data-a="' + x[3] + '">' + tile(x[0], x[1]) + "<span>" + x[2] + "</span></button>"; }).join("") + "</div>";
-    h += n30Line() + draftLine() + tripLine();
-    if (Q && !Q.notifOk() && D.rems.length) h += '<button class="warn" data-a="askNotif">Thông báo đang tắt nên app chưa nhắc được. Chạm để bật.</button>';
     if (fresh) {
+      h += hAtt + hQa;
+      h += n30Line() + draftLine() + tripLine();
+      if (Q && !Q.notifOk() && D.rems.length) h += '<button class="warn" data-a="askNotif">Thông báo đang tắt nên app chưa nhắc được. Chạm để bật.</button>';
       // người mới: mời ghi khoản đầu tiên, không bắt tạo Nhà/Xe trước
       h += '<div class="card start"><div class="sgrid">' + [["receipt", "#0A7D5F", "Ghi chi", "newExp"], ["bell", "#FF9500", "Nhắc hạn", "newBill"], ["doc", "#30B0C7", "Giấy tờ", "tab"]].map(function (x) {
         return '<button class="sg" data-a="' + x[3] + '"' + (x[3] === "tab" ? ' data-v="assets"' : "") + '><span class="sgi" style="' + QH.s(x[1]) + '">' + ico(x[0], 24) + "</span><span>" + x[2] + "</span></button>";
@@ -610,6 +612,9 @@
     D.exps.forEach(function (e) { var tr = e.trip && QG.byId(D.trips, e.trip); if (tr && (e.date || "").slice(0, 7) === m && !QG.isFuture(e)) { trM += +e.amt; trN[tr.name] = 1; } });
     if (trM) h += '<button class="tiny muted plain" data-a="moneyTrips" style="text-align:left;width:100%;padding:0 4px;margin-top:-6px">' + ico("luggage", 13) + " Trong tiền đã trả có " + money(trM) + " cho chuyến & dự án (" + esc(Object.keys(trN).join(", ")) + ") · thường nhật " + money(paid - trM) + "</button>";
     if (alloc !== paid) h += '<button class="allocline" data-a="goBook" data-v="alloc"><span class="tiny muted">Chi phí tính cho tháng (chia đều khoản trả nhiều tháng)</span><b>' + money(alloc) + "</b></button>";
+    h += hAtt + hQa;
+    h += n30Line() + draftLine() + tripLine();
+    if (Q && !Q.notifOk() && D.rems.length) h += '<button class="warn" data-a="askNotif">Thông báo đang tắt nên app chưa nhắc được. Chạm để bật.</button>';
     // 3. Gần đây
     var rec = recentTx(), n = S.recentMore ? 8 : 3;
     if (rec.length) {

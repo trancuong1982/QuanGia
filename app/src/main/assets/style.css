@@ -11,7 +11,7 @@
   --bg:#F4F6FB;--surf:#FFFFFF;--surf2:#EFF1F7;--fill:#EFF1F7;--well:#EFF1F7;--line:#DFE4EF;--edge:#8490A6;
   --tx:#15243A;--tx2:#5C6880;--tx3:#8490A6;
   --pri:#08795B;--onPri:#FFFFFF;--priC:#E0F3EC;--onPriC:#08664E;
-  --red:#C4283C;--redC:#FCE8EA;--amb:#8F5B08;--ambC:#FFF2D9;--grn:#1B7A4B;--grnC:#E2F4E9;--pur:#8540BF;--purC:#F3E9FC;--blu:#2563C9;--bluC:#E7F0FE;
+  --red:#B8243A;--redC:#FCE8EA;--amb:#8F5B08;--ambC:#FFF2D9;--grn:#1B7A4B;--grnC:#E2F4E9;--pur:#8540BF;--purC:#F3E9FC;--blu:#2563C9;--bluC:#E7F0FE;
   --bar:#FFFFFF;--shadow:0 2px 8px rgba(21,36,58,.08);--chip:#FFFFFF;--r:16px;--r2:12px;
 }
 body.dark{
@@ -964,3 +964,6 @@ body.dark .bshort button{box-shadow:inset 0 0 0 1px var(--line)}
 /* 3 số của đơn: màn hẹp xếp hàng ngang nhãn – số, số tiền đến hàng tỷ không bị bẻ giữa chữ số */
 @media (max-width:480px){.ar3{grid-template-columns:1fr;gap:8px}.ar3>div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
   .ar3 .tiny.muted{min-height:0;font-size:13px}.ar3 .bv{overflow-wrap:normal;white-space:nowrap;margin-left:auto}}
+/* 2.16: thẻ Tháng này gọn hơn để Thực thu – Thực chi – Chênh lệch lọt vào màn đầu (hàng bấm vẫn ≥ 48dp) */
+.mhero{padding:14px 16px 12px;gap:6px}
+.mhero .hgrid{margin-top:4px}
