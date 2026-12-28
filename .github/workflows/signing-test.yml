@@ -40,7 +40,7 @@ jobs:
           git show v2.15.1:app/quangia.keystore > "$RUNNER_TEMP/old.jks"
           export QG_NEW_KS_B64=$(base64 -w0 "$RUNNER_TEMP/new.jks") QG_NEW_KS_PASS="$P" QG_NEW_ALIAS=quangia2
           export QG_OLD_KS_B64=$(base64 -w0 "$RUNNER_TEMP/old.jks") QG_OLD_KS_PASS=$(git show v2.15.1:app/build.gradle | sed -n "s/.*storePassword '\(.*\)'.*/\1/p" | head -1)
-          bash tools/sign.sh real.apk "$PWD/rotated.apk" release
+          QG_ALLOW_TEST_KEY=1 bash tools/sign.sh real.apk "$PWD/rotated.apk" release
           unset QG_NEW_KS_B64 QG_NEW_KS_PASS
           bash tools/sign.sh evil-unsigned.apk "$PWD/evil.apk" test
           rm -f "$RUNNER_TEMP/new.jks" "$RUNNER_TEMP/old.jks"

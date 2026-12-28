@@ -18,7 +18,8 @@ public final class UpdRules {
     static final String ASSET = "QuanGia.apk";
     /** SHA-256 chứng chỉ ký đã duyệt (chữ thường, không dấu ':'). Khóa mới (nếu anh duyệt thay khóa) sẽ thêm vào đây. */
     static final Set<String> APPROVED_SIGNERS = new java.util.HashSet<>(java.util.Arrays.asList(
-            "4e9ac6d4f12655f41d1d93b4bda617250bdfaddfc963515025b22509e728c24b"));
+            "4e9ac6d4f12655f41d1d93b4bda617250bdfaddfc963515025b22509e728c24b",    // khóa cũ (đã lộ) – chỉ còn để nối chuỗi xoay khóa
+            "8b26a7477585a8a312cd4c8846f0ead6f07f98b52af9871c455b171bcbae90a9"));  // khóa mới 2.16 (anh Cường tạo 28/12/2026)
 
     /** Kết quả đọc metadata bản phát hành. ok=false thì err là lý do (không phải "đã mới nhất"). */
     static final class Rel {

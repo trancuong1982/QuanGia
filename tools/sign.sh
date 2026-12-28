@@ -23,6 +23,10 @@ if [ -n "${QG_NEW_KS_B64:-}" ] && [ -n "${QG_NEW_KS_PASS:-}" ] && [ -n "${QG_OLD
     --ks "$T/old.jks" --ks-key-alias "$OA" --ks-pass env:QG_OLD_KS_PASS \
     --next-signer --ks "$T/new.jks" --ks-key-alias "$NA" --ks-pass env:QG_NEW_KS_PASS \
     --lineage "$T/lineage" --out "$OUT" "$T/a.apk"
+  # chặn nhầm khóa: khóa mới phải đúng dấu vân tay anh Cường đã duyệt (thông tin công khai, không phải khóa)
+  WANT=8b26a7477585a8a312cd4c8846f0ead6f07f98b52af9871c455b171bcbae90a9
+  if [ "${QG_ALLOW_TEST_KEY:-}" != "1" ] && ! "$BT/apksigner" verify --print-certs "$OUT" | grep -qi "certificate SHA-256 digest: $WANT"; then
+    echo "Khóa mới trong Secrets KHÔNG khớp dấu vân tay đã duyệt – dừng, không dùng tệp này"; rm -f "$OUT"; exit 1; fi
   echo "KY=xoay-khoa"
 elif [ "$MODE" = "test" ]; then
   git rev-parse -q --verify v2.15.1 >/dev/null || git fetch -q --depth=1 origin refs/tags/v2.15.1:refs/tags/v2.15.1
