@@ -44,7 +44,7 @@ jobs:
           unset QG_NEW_KS_B64 QG_NEW_KS_PASS
           bash tools/sign.sh evil-unsigned.apk "$PWD/evil.apk" test
           rm -f "$RUNNER_TEMP/new.jks" "$RUNNER_TEMP/old.jks"
-          mkdir -p old && curl -fsSL -o old/v2.15.1.apk "https://github.com/trancuong1982/QuanGia/releases/download/v2.15.1/QuanGia.apk"
+          bash tools/build-old.sh old
       - name: Bật KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

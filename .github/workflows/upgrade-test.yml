@@ -39,11 +39,8 @@ jobs:
           QG_OLD_KS_B64: ${{ secrets.QG_OLD_KS_B64 }}
           QG_OLD_KS_PASS: ${{ secrets.QG_OLD_KS_PASS }}
         run: bash tools/sign.sh app/build/outputs/apk/debug/app-debug.apk "$PWD/signed.apk" test
-      - name: Tải bản cũ chính thức
-        run: |
-          mkdir -p old
-          for v in v2.11.2 v2.13.1 v2.15.1; do curl -fsSL -o old/$v.apk "https://github.com/trancuong1982/QuanGia/releases/download/$v/QuanGia.apk"; done
-          sha256sum old/*.apk
+      - name: Bản cũ (dựng lại 2.15.1 từ tag; tải 2.15)
+        run: bash tools/build-old.sh old && sha256sum old/*.apk
       - name: Bật KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
