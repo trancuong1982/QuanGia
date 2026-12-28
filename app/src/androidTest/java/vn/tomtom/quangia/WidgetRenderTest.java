@@ -84,10 +84,7 @@ public class WidgetRenderTest {
                 v.draw(new Canvas(bm));
                 String name = kinds[w] + "_" + (night ? "toi" : "sang") + "_chu" + Math.round(fs * 100) + "_" + sz[0] + "x" + sz[1];
                 try (FileOutputStream o = new FileOutputStream(new File(dir, name + ".png"))) { bm.compress(Bitmap.CompressFormat.PNG, 100, o); }
-                // app bị gỡ sau bài kiểm nên ảnh trong thư mục app mất – in thêm ra logcat (base64, chia đoạn) để quy trình ghép lại
-                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream(); bm.compress(Bitmap.CompressFormat.PNG, 100, bo);
-                String b64 = android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP);
-                for (int i = 0; i < b64.length(); i += 3000) Log.i("WIMG", name + " " + b64.substring(i, Math.min(b64.length(), i + 3000)));
+
                 List<TextView> tv = new ArrayList<>(); walk(v, tv);
                 StringBuilder issues = new StringBuilder();
                 for (TextView t : tv) {

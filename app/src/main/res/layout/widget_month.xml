@@ -11,7 +11,7 @@
     </LinearLayout>
     <TextView android:id="@+id/w_total" android:layout_width="match_parent"
         android:text="0 đ" android:textSize="26sp" android:textStyle="bold" android:textColor="@color/w_tx" android:maxLines="1"
-        android:layout_height="34dp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="13sp" android:autoSizeMaxTextSize="26sp" android:autoSizeStepGranularity="1sp" />
+        android:layout_height="34dp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12dp" android:autoSizeMaxTextSize="26sp" android:autoSizeStepGranularity="1sp" />
     <ImageView android:id="@+id/w_bar" android:layout_width="match_parent" android:layout_height="7dp" android:layout_marginTop="6dp" android:scaleType="fitXY" />
     <TextView android:id="@+id/w_legend" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp"
         android:textSize="12sp" android:textColor="@color/w_tx2" android:maxLines="1" android:ellipsize="end" />

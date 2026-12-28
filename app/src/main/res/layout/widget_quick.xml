@@ -7,7 +7,7 @@
             android:text="Tháng này" android:textSize="11sp" android:textStyle="bold" android:textColor="@color/w_tx2" android:maxLines="1" android:ellipsize="end" />
         <TextView android:id="@+id/w_total" android:layout_width="match_parent" android:layout_height="22dp"
             android:text="0" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/w_tx" android:maxLines="1"
-            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="16sp" android:autoSizeStepGranularity="1sp" />
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10dp" android:autoSizeMaxTextSize="16sp" android:autoSizeStepGranularity="1sp" />
     </LinearLayout>
     <ImageView android:id="@+id/w_add" android:layout_width="36dp" android:layout_height="36dp"
         android:background="@drawable/w_round" android:padding="8dp" android:src="@drawable/ic_w_plus" android:contentDescription="Thêm chi phí" />

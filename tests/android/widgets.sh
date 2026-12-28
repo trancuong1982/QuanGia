@@ -3,19 +3,10 @@
 set -u
 api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 adb logcat -G 16M >/dev/null 2>&1; adb logcat -c
-gradle connectedDebugAndroidTest --no-daemon -q || echo "[API $api] gradle connectedDebugAndroidTest lỗi"
+gradle connectedDebugAndroidTest --no-daemon -q -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || echo "[API $api] gradle connectedDebugAndroidTest lỗi"
 adb logcat -d -s WTEST:I | sed 's/^.*WTEST: //' | sed "s/^/[API $api] /"
 rm -rf wout; mkdir -p wout/wtest
-adb logcat -d -s WIMG:I | sed 's/^.*WIMG: //' > wout/wimg.txt
-python3 - <<'PY'
-import base64, collections
-d = collections.OrderedDict()
-for ln in open('wout/wimg.txt'):
-    p = ln.rstrip('\n').split(' ', 1)
-    if len(p) == 2: d.setdefault(p[0], []).append(p[1])
-for k, v in d.items(): open('wout/wtest/%s.png' % k, 'wb').write(base64.b64decode(''.join(v)))
-print("ghép", len(d), "ảnh widget")
-PY
+adb pull /sdcard/Android/data/vn.tomtom.quangia/files/wtest wout/ >/dev/null 2>&1; ls wout/wtest | wc -l | sed "s/^/ảnh widget: /"
 python3 - "$api" <<'PY'
 import sys, os, glob, base64, io
 from PIL import Image, ImageDraw

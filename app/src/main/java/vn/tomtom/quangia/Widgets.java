@@ -94,7 +94,7 @@ public final class Widgets {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_month);
         boolean ok = fresh(d);
         int mo = Calendar.getInstance().get(Calendar.MONTH) + 1;
-        v.setTextViewText(R.id.w_label, "CHI PHÍ TÍNH CHO THÁNG " + mo);
+        v.setTextViewText(R.id.w_label, "CHI PHÍ THÁNG " + mo);
         boolean hide = hidden(c);
         if (hide) ok = false;
         v.setTextViewText(R.id.w_total, hide ? "••• đ" : ok ? fmt(d.optLong("total")) + " đ" : "—");   // chưa cập nhật: KHÔNG hiện 0đ như số thật
