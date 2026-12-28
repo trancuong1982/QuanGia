@@ -38,17 +38,17 @@ public class WidgetRenderTest {
         d.put("ym", k.get(Calendar.YEAR) * 100 + k.get(Calendar.MONTH) + 1);
         d.put("total", 123_456_789_012L);
         d.put("prev", 100_000_000_000L);
-        d.put("paidS", "120.456.789.012 đ");
+        d.put("paidS", "120,5 tỷ");   // app gửi dạng rút gọn (QG.fmtShort)
         d.put("ts", System.currentTimeMillis());
         JSONArray g = new JSONArray();
-        String[][] gs = {{"Học phí", "#5856D6", "45.000.000.000"}, {"Sinh hoạt gia đình", "#FF9500", "38.456.789.012"}, {"Xe", "#0A84FF", "25.000.000.000"}, {"Nhà", "#34C759", "15.000.000.000"}};
+        String[][] gs = {{"Học phí", "#5856D6", "45 tỷ"}, {"Sinh hoạt gia đình", "#FF9500", "38,5 tỷ"}, {"Xe", "#0A84FF", "25 tỷ"}, {"Nhà", "#34C759", "15 tỷ"}};
         long[] vs = {45_000_000_000L, 38_456_789_012L, 25_000_000_000L, 15_000_000_000L};
         for (int i = 0; i < gs.length; i++) g.put(new JSONObject().put("n", gs[i][0]).put("c", gs[i][1]).put("s", gs[i][2]).put("v", vs[i]));
         d.put("groups", g);
         JSONArray ups = new JSONArray();
         String[] names = {"Đóng học phí học kỳ 2 – Bé Na trường Quốc tế", "Gia hạn đăng kiểm xe ô tô 7 chỗ", "Thanh toán tiền điện nước nhà Quận 7", "Bảo hiểm sức khỏe gia đình"};
         String[] lv = {"red", "red", "amber", "green"};
-        for (int i = 0; i < names.length; i++) ups.put(new JSONObject().put("t", names[i]).put("txt", i == 0 ? "Quá 3 ngày · 123.456.789.012 đ" : "Còn " + (i * 9) + " ngày").put("lv", lv[i]));
+        for (int i = 0; i < names.length; i++) ups.put(new JSONObject().put("t", names[i]).put("txt", i == 0 ? "Quá 3 ngày" : i == 1 ? "Còn 550 km" : "Còn " + (i * 9) + " ngày").put("lv", lv[i]));
         d.put("ups", ups);
         return d;
     }
@@ -84,6 +84,10 @@ public class WidgetRenderTest {
                 v.draw(new Canvas(bm));
                 String name = kinds[w] + "_" + (night ? "toi" : "sang") + "_chu" + Math.round(fs * 100) + "_" + sz[0] + "x" + sz[1];
                 try (FileOutputStream o = new FileOutputStream(new File(dir, name + ".png"))) { bm.compress(Bitmap.CompressFormat.PNG, 100, o); }
+                // app bị gỡ sau bài kiểm nên ảnh trong thư mục app mất – in thêm ra logcat (base64, chia đoạn) để quy trình ghép lại
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream(); bm.compress(Bitmap.CompressFormat.PNG, 100, bo);
+                String b64 = android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP);
+                for (int i = 0; i < b64.length(); i += 3000) Log.i("WIMG", name + " " + b64.substring(i, Math.min(b64.length(), i + 3000)));
                 List<TextView> tv = new ArrayList<>(); walk(v, tv);
                 StringBuilder issues = new StringBuilder();
                 for (TextView t : tv) {

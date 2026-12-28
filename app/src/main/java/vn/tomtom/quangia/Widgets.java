@@ -215,7 +215,7 @@ public final class Widgets {
         int mo = Calendar.getInstance().get(Calendar.MONTH) + 1;
         v.setTextViewText(R.id.w_label, "Chi phí T" + mo);
         long tot = d.optLong("total");
-        v.setTextViewText(R.id.w_total, hidden(c) ? "•••" : !fresh(d) ? "—" : tot >= 1_000_000 ? String.format(java.util.Locale.US, "%.1f tr", tot / 1e6).replace('.', ',').replace(",0 tr", " tr") : fmt(tot) + " đ");
+        v.setTextViewText(R.id.w_total, hidden(c) ? "•••" : !fresh(d) ? "—" : tot >= 1_000_000_000 ? String.format(java.util.Locale.US, "%.1f tỷ", tot / 1e9).replace('.', ',').replace(",0 tỷ", " tỷ") : tot >= 1_000_000 ? String.format(java.util.Locale.US, "%.1f tr", tot / 1e6).replace('.', ',').replace(",0 tr", " tr") : fmt(tot) + " đ");
         v.setOnClickPendingIntent(R.id.w_open, open(c, "stats", 7));
         v.setOnClickPendingIntent(R.id.w_root, open(c, "stats", 7));
         v.setOnClickPendingIntent(R.id.w_add, open(c, "newExp", 8));

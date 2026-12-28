@@ -2,11 +2,20 @@
 # Chạy bài vẽ thử 3 widget (androidTest) rồi in kết quả + ảnh ghép (base64 PNG) ra log. Dữ liệu giả.
 set -u
 api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
-adb logcat -c
+adb logcat -G 16M >/dev/null 2>&1; adb logcat -c
 gradle connectedDebugAndroidTest --no-daemon -q || echo "[API $api] gradle connectedDebugAndroidTest lỗi"
 adb logcat -d -s WTEST:I | sed 's/^.*WTEST: //' | sed "s/^/[API $api] /"
-rm -rf wout; mkdir -p wout
-adb pull /sdcard/Android/data/vn.tomtom.quangia/files/wtest wout >/dev/null 2>&1 || adb shell "run-as vn.tomtom.quangia ls" >/dev/null
+rm -rf wout; mkdir -p wout/wtest
+adb logcat -d -s WIMG:I | sed 's/^.*WIMG: //' > wout/wimg.txt
+python3 - <<'PY'
+import base64, collections
+d = collections.OrderedDict()
+for ln in open('wout/wimg.txt'):
+    p = ln.rstrip('\n').split(' ', 1)
+    if len(p) == 2: d.setdefault(p[0], []).append(p[1])
+for k, v in d.items(): open('wout/wtest/%s.png' % k, 'wb').write(base64.b64decode(''.join(v)))
+print("ghép", len(d), "ảnh widget")
+PY
 python3 - "$api" <<'PY'
 import sys, os, glob, base64, io
 from PIL import Image, ImageDraw
