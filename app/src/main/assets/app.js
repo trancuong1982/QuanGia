@@ -2908,12 +2908,12 @@
       h += '<div class="info">Hiện xe ở ' + QG.fmt(cur) + " km. Lần tới ở " + QG.fmt((+f.kmLast || 0) + (+f.kmEvery || 0)) + " km. App ước tính ngày dựa trên số km anh nhập khi đổ xăng.</div>";
     } else if (f.rep === "lunarYear" || f.rep === "lunarMonth") {
       h += '<div class="grid2"><div class="f"><label class="lab" for="ld">Ngày âm lịch</label><input class="in" id="ld" type="number" min="1" max="30" data-f="ld" data-num="1" data-r="1" value="' + esc(f.ld) + '"></div>' +
-        (f.rep === "lunarYear" ? '<div class="f"><label class="lab" for="lm">Tháng âm lịch</label><input class="in" id="lm" type="number" min="1" max="12" data-f="lm" data-num="1" data-r="1" value="' + esc(f.lm) + '"></div>' : "<div></div>") + "</div>";
+        (f.rep === "lunarYear" ? '<div class="f"><label class="lab" for="lm">Tháng âm lịch</label><input class="in" id="lm" type="number" min="1" max="12" data-f="lm" data-num="1" data-r="1" value="' + esc(f.lm) + '"></div>' : "") + "</div>";
       var nx = f.rep === "lunarYear" ? QG.lunarNext(+f.ld, +f.lm, QG.today()) : QG.lunarMonthlyNext(+f.ld, QG.today());
       h += nx ? '<div class="info">Lần tới: ' + WD[nx.getDay()] + ", " + QG.dmy(QG.ymd(nx)) + " dương lịch</div>" : '<div class="warn">Ngày âm lịch không hợp lệ</div>';
     } else {
       h += '<div class="grid2"><div class="f"><label class="lab" for="due">' + (f.rep === "none" ? "Ngày" : "Lần tới") + '</label><input class="in" type="date" id="due" data-f="due" value="' + esc(f.due) + '"></div>' +
-        (f.rep === "nmonth" ? '<div class="f"><label class="lab" for="every">Mỗi bao nhiêu tháng</label><input class="in" type="number" min="1" max="60" id="every" data-f="every" data-num="1" value="' + esc(f.every) + '"></div>' : "<div></div>") + "</div>";
+        (f.rep === "nmonth" ? '<div class="f"><label class="lab" for="every">Mỗi bao nhiêu tháng</label><input class="in" type="number" min="1" max="60" id="every" data-f="every" data-num="1" value="' + esc(f.every) + '"></div>' : "") + "</div>";
     }
     if (f.rep !== "km") {
       h += '<div class="f"><label class="lab" for="time">Giờ nhắc (để trống = ' + esc(D.set.notifyAt || "08:00") + ')</label><input class="in" type="time" id="time" data-f="time" value="' + esc(f.time) + '"></div>';
@@ -4464,4 +4464,38 @@
     confirmBox: confirmBox, moneyErr: moneyErr, promptBox: promptBox, setTab: setTab, thumb: thumb, fileUrl: fileUrl, undoTo: undoTo, lastGood: function () { return lastGood; },
     purgeFiles: purgeFiles, expItem: expItem, incItem: incItem, newExpDraft: newExpDraft, newRemDraft: newRemDraft, perLabel: perLabel, monthHero: monthHero, catTile: catTile, flowCard: flowCard, attention: attention, recentTx: recentTx, n30Line: n30Line, draftLine: draftLine, tripLine: tripLine, isDirty: isDirty, schedule: schedule };
   if (window.QBIZ && QBIZ.init) QBIZ.init();
+  // 2.16.1: các nhóm lựa chọn (chip) xếp thành lưới cột đều nhau thay vì dồn trái lởm chởm.
+  // Số cột tự chọn theo chip dài nhất và bề rộng thật (2–4 cột, ưu tiên hàng cuối đầy); chỉ đổi cách xếp, không đổi dữ liệu.
+  (function () {
+    var busy = false;
+    function lay() {
+      busy = false;
+      var L = document.querySelectorAll(".chips:not(.scroll)");
+      for (var i = 0; i < L.length; i++) {
+        var c = L[i], kids = c.children, n = kids.length, W = c.clientWidth;
+        if (!n || !W) continue;
+        var sig = W + "|" + n + "|" + c.textContent.length;
+        if (c.getAttribute("data-cg") === sig) continue;
+        c.classList.remove("cgrid"); c.classList.add("cmeasure");
+        var mx = 0; for (var k = 0; k < n; k++) mx = Math.max(mx, kids[k].getBoundingClientRect().width);
+        c.classList.remove("cmeasure");
+        var gap = 8, fit = 1;
+        for (var m = Math.min(n, 4); m >= 1; m--) if (mx * m + gap * (m - 1) <= W + 0.5) { fit = m; break; }
+        var cols = fit;
+        if (n >= 2 && fit < 2) cols = 2;                       // chip quá dài: 2 cột, chữ xuống dòng gọn trong ô
+        else if (fit >= 3) {                                   // chọn số cột để hàng cuối ít ô trống nhất
+          var best = fit, bestE = 99;
+          for (var q = fit; q >= 2; q--) { var e = (q - n % q) % q; if (e < bestE) { bestE = e; best = q; } }
+          cols = best;
+        }
+        c.classList.add("cgrid");
+        c.classList.toggle("cic", !!c.querySelector(".chip .dot"));
+        c.style.gridTemplateColumns = "repeat(" + cols + ",minmax(0,1fr))";
+        c.setAttribute("data-cg", sig);
+      }
+    }
+    function kick() { if (!busy) { busy = true; requestAnimationFrame(lay); } }
+    try { new MutationObserver(kick).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+    window.addEventListener("resize", kick); kick();
+  })();
 })();
