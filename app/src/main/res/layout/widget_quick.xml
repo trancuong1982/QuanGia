@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="horizontal" android:background="@drawable/w_bg" android:padding="10dp" android:gravity="center_vertical">
+    android:orientation="horizontal" android:background="@drawable/w_bg" android:paddingLeft="10dp" android:paddingRight="8dp" android:paddingTop="6dp" android:paddingBottom="6dp" android:gravity="center_vertical">
     <LinearLayout android:id="@+id/w_open" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingLeft="4dp">
-        <TextView android:id="@+id/w_label" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Tháng này" android:textSize="11sp" android:textStyle="bold" android:textColor="@color/w_tx2" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/w_label" android:layout_width="match_parent" android:layout_height="15dp"
+            android:text="Tháng này" android:textSize="11sp" android:textStyle="bold" android:textColor="@color/w_tx2" android:maxLines="1"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8dp" android:autoSizeMaxTextSize="11sp" android:autoSizeStepGranularity="0.5sp" />
         <TextView android:id="@+id/w_total" android:layout_width="match_parent" android:layout_height="22dp"
             android:text="0" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/w_tx" android:maxLines="1"
             android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10dp" android:autoSizeMaxTextSize="16sp" android:autoSizeStepGranularity="1sp" />
