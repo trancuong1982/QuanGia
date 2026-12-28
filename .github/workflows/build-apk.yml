@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    paths-ignore: ['tests/**', '.github/workflows/upgrade-test.yml', '.github/workflows/perf-test.yml']
+    paths-ignore: ['tests/**', 'docs/**', '.github/workflows/upgrade-test.yml', '.github/workflows/perf-test.yml', '.github/workflows/widget-test.yml', '.github/workflows/signing-test.yml']
   workflow_dispatch:
 
 permissions:
@@ -26,12 +26,27 @@ jobs:
       - name: Build APK
         run: gradle assembleDebug --no-daemon
 
+      # Ký bằng khóa trong GitHub Secrets (xoay khóa cũ → mới). main bắt buộc có khóa mới; rc chưa có thì ký tạm khóa cũ để thử.
+      - name: Ký APK
+        env:
+          QG_NEW_KS_B64: ${{ secrets.QG_NEW_KS_B64 }}
+          QG_NEW_KS_PASS: ${{ secrets.QG_NEW_KS_PASS }}
+          QG_NEW_ALIAS: ${{ secrets.QG_NEW_ALIAS }}
+          QG_OLD_KS_B64: ${{ secrets.QG_OLD_KS_B64 }}
+          QG_OLD_KS_PASS: ${{ secrets.QG_OLD_KS_PASS }}
+        run: |
+          set -o pipefail
+          MODE=release; case "$GITHUB_REF" in refs/heads/rc/*) MODE=test;; esac
+          [ "$GITHUB_REF" = "refs/heads/main" ] || [ "$MODE" = test ] || MODE=test
+          bash tools/sign.sh app/build/outputs/apk/debug/app-debug.apk signed.apk "$MODE" | tee sign.log
+          echo "KY=$(grep -o 'KY=[a-z-]*' sign.log | cut -d= -f2)" >> "$GITHUB_ENV"
+
       - name: Upload artifact
         if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: QuanGia-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: signed.apk
 
       - name: Publish release (link tải trực tiếp)
         if: github.ref == 'refs/heads/main'
@@ -40,7 +55,8 @@ jobs:
         run: |
           VER=$(grep versionName app/build.gradle | sed 's/.*"\(.*\)".*/\1/')
           case "$VER" in *-rc*) echo "main không phát hành bản -rc"; exit 1;; esac
-          cp app/build/outputs/apk/debug/app-debug.apk QuanGia.apk
+          [ "$KY" = "xoay-khoa" ] || { echo "Bản công khai phải ký bằng khóa mới (xoay khóa) – dừng"; exit 1; }
+          cp signed.apk QuanGia.apk
           # Ghi chú phát hành = nội dung commit (bỏ dòng ký tên) – hiện trong nút "Cập nhật" của app
           git log -1 --pretty=%B | grep -v -e '^Co-Authored-By' -e '^Claude-Session' | sed '/^$/d' > notes.txt
           gh release view "v$VER" >/dev/null 2>&1 || gh release create "v$VER" --title "Quản Gia $VER" --notes-file notes.txt
@@ -58,7 +74,10 @@ jobs:
           if gh release view "v$VER" >/dev/null 2>&1; then
             [ "$(gh release view "v$VER" --json isDraft -q .isDraft)" = "true" ] || { echo "v$VER đã là bản công khai – dừng"; exit 1; }
           fi
-          cp app/build/outputs/apk/debug/app-debug.apk "QuanGia-$VER.apk"
-          git log -1 --pretty=%B | grep -v -e '^Co-Authored-By' -e '^Claude-Session' | sed '/^$/d' > notes.txt
+          cp signed.apk "QuanGia-$VER.apk"
+          SHA=$(sha256sum "QuanGia-$VER.apk" | cut -d' ' -f1); SZ=$(stat -c %s "QuanGia-$VER.apk")
+          # ghi chú bản nháp: đúng commit + SHA-256 + kiểu ký của tệp đang đính kèm (cập nhật mỗi lần build lại)
+          { git log -1 --pretty=%B | grep -v -e '^Co-Authored-By' -e '^Claude-Session' | sed '/^$/d'; echo; echo "Commit: $GITHUB_SHA"; echo "Tệp: QuanGia-$VER.apk · $SZ byte · SHA-256 $SHA"; echo "Ký: $KY"; } > notes.txt
           gh release view "v$VER" >/dev/null 2>&1 || gh release create "v$VER" --draft --target "$GITHUB_SHA" --title "Quản Gia $VER (bản kiểm thử – chưa phát hành)" --notes-file notes.txt
+          gh release edit "v$VER" --target "$GITHUB_SHA" --notes-file notes.txt
           gh release upload "v$VER" "QuanGia-$VER.apk" --clobber

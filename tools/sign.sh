@@ -1,0 +1,33 @@
+#!/bin/bash
+# Ký APK Quản Gia. KHÔNG có khóa/mật khẩu nào trong kho: khóa lấy từ GitHub Secrets.
+#  - Có đủ secrets (khóa mới + khóa cũ):  ký XOAY KHÓA (APK Signature Scheme v3, lineage cũ → mới).
+#      Android 9+ nhận khóa mới; Android 8.x vẫn xác minh bằng khóa cũ (v2) – giới hạn của Android 8.
+#      Bản đang cài (ký khóa cũ) cài đè được, GIỮ NGUYÊN dữ liệu – không phải gỡ app.
+#  - Chưa có secrets: chỉ nhánh rc/* hoặc kiểm thử mới được ký tạm bằng khóa cũ ĐÃ LỘ (lấy từ lịch sử kho) để thử; main bị chặn.
+# Dùng: tools/sign.sh <apk vào> <apk ra> <che_do: release|test>
+set -euo pipefail
+IN="$1"; OUT="$2"; MODE="${3:-release}"
+BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+T="${RUNNER_TEMP:-/tmp}/qgsign.$$"; mkdir -p "$T"; trap 'rm -rf "$T"' EXIT
+"$BT/zipalign" -f -p 4 "$IN" "$T/a.apk"
+if [ -n "${QG_NEW_KS_B64:-}" ] && [ -n "${QG_NEW_KS_PASS:-}" ] && [ -n "${QG_OLD_KS_B64:-}" ] && [ -n "${QG_OLD_KS_PASS:-}" ]; then
+  echo "$QG_NEW_KS_B64" | base64 -d > "$T/new.jks"; echo "$QG_OLD_KS_B64" | base64 -d > "$T/old.jks"
+  NA="${QG_NEW_ALIAS:-quangia2}"; OA="${QG_OLD_ALIAS:-quangia}"
+  # Chuỗi khóa: khóa cũ trao quyền cho khóa mới. Khóa cũ KHÔNG còn được dùng để cập nhật app trên Android 9+ (installed-data=false, rollback=false).
+  "$BT/apksigner" rotate --out "$T/lineage" \
+    --old-signer --ks "$T/old.jks" --ks-key-alias "$OA" --ks-pass env:QG_OLD_KS_PASS --set-installed-data false --set-rollback false \
+    --new-signer --ks "$T/new.jks" --ks-key-alias "$NA" --ks-pass env:QG_NEW_KS_PASS
+  "$BT/apksigner" sign --min-sdk-version 26 --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
+    --ks "$T/old.jks" --ks-key-alias "$OA" --ks-pass env:QG_OLD_KS_PASS \
+    --next-signer --ks "$T/new.jks" --ks-key-alias "$NA" --ks-pass env:QG_NEW_KS_PASS \
+    --lineage "$T/lineage" --out "$OUT" "$T/a.apk"
+  echo "KY=xoay-khoa"
+elif [ "$MODE" = "test" ]; then
+  git rev-parse -q --verify v2.15.1 >/dev/null || git fetch -q --depth=1 origin refs/tags/v2.15.1:refs/tags/v2.15.1
+  git show v2.15.1:app/quangia.keystore > "$T/old.jks"     # khóa cũ đã công khai trong lịch sử kho – CHỈ dùng cho bản thử
+  QG_P=quangia123 "$BT/apksigner" sign --min-sdk-version 26 --ks "$T/old.jks" --ks-key-alias quangia --ks-pass env:QG_P --out "$OUT" "$T/a.apk"
+  echo "KY=khoa-cu-da-lo-chi-de-thu"
+else
+  echo "Chưa có khóa mới trong GitHub Secrets (QG_NEW_KS_B64, QG_NEW_KS_PASS, QG_OLD_KS_B64, QG_OLD_KS_PASS) – KHÔNG ký, KHÔNG phát hành."; exit 1
+fi
+"$BT/apksigner" verify --verbose --print-certs "$OUT" | grep -E "Verified using|Signer|certificate SHA-256" || true

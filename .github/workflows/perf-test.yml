@@ -21,6 +21,14 @@ jobs:
         with: { gradle-version: '8.7' }
       - name: Build APK mới
         run: gradle assembleDebug --no-daemon
+      - name: Ký bản thử (khóa trong Secrets nếu có; chưa có thì khóa cũ để cài đè được lên bản đang dùng)
+        env:
+          QG_NEW_KS_B64: ${{ secrets.QG_NEW_KS_B64 }}
+          QG_NEW_KS_PASS: ${{ secrets.QG_NEW_KS_PASS }}
+          QG_NEW_ALIAS: ${{ secrets.QG_NEW_ALIAS }}
+          QG_OLD_KS_B64: ${{ secrets.QG_OLD_KS_B64 }}
+          QG_OLD_KS_PASS: ${{ secrets.QG_OLD_KS_PASS }}
+        run: bash tools/sign.sh app/build/outputs/apk/debug/app-debug.apk "$PWD/signed.apk" test
       - name: Tải Stable 2.15.1
         run: mkdir -p old && curl -fsSL -o old/v2.15.1.apk "https://github.com/trancuong1982/QuanGia/releases/download/v2.15.1/QuanGia.apk"
       - name: Bật KVM
@@ -36,4 +44,4 @@ jobs:
           ram-size: 3072M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash tests/android/perf.sh "$PWD/old/v2.15.1.apk" "$PWD/app/build/outputs/apk/debug/app-debug.apk"
+          script: bash tests/android/perf.sh "$PWD/old/v2.15.1.apk" "$PWD/signed.apk"

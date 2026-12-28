@@ -31,6 +31,14 @@ jobs:
         with: { gradle-version: '8.7' }
       - name: Build APK mới
         run: gradle assembleDebug --no-daemon
+      - name: Ký bản thử (khóa trong Secrets nếu có; chưa có thì khóa cũ để cài đè được lên bản đang dùng)
+        env:
+          QG_NEW_KS_B64: ${{ secrets.QG_NEW_KS_B64 }}
+          QG_NEW_KS_PASS: ${{ secrets.QG_NEW_KS_PASS }}
+          QG_NEW_ALIAS: ${{ secrets.QG_NEW_ALIAS }}
+          QG_OLD_KS_B64: ${{ secrets.QG_OLD_KS_B64 }}
+          QG_OLD_KS_PASS: ${{ secrets.QG_OLD_KS_PASS }}
+        run: bash tools/sign.sh app/build/outputs/apk/debug/app-debug.apk "$PWD/signed.apk" test
       - name: Tải bản cũ chính thức
         run: |
           mkdir -p old
@@ -49,7 +57,7 @@ jobs:
           disable-animations: true
           ram-size: 3072M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash tests/android/upgrade.sh "$PWD/old" "$PWD/app/build/outputs/apk/debug/app-debug.apk"
+          script: bash tests/android/upgrade.sh "$PWD/old" "$PWD/signed.apk"
       - name: Lưu nhật ký (dữ liệu giả)
         if: always()
         uses: actions/upload-artifact@v4

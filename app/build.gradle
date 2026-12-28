@@ -10,19 +10,13 @@ android {
         applicationId "vn.tomtom.quangia"
         minSdk 26
         targetSdk 34
-        versionCode 62
-        versionName "2.16-rc1"
+        versionCode project.hasProperty("qgVc") ? project.qgVc.toInteger() : 63   // qgVc: chỉ dùng trong bài kiểm khóa ký
+        versionName "2.16-rc2"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // Khóa ký cố định của Quản Gia (nằm trong kho) để các bản cập nhật cài đè lên nhau, không phải gỡ app.
-    signingConfigs {
-        debug {
-            storeFile file('quangia.keystore')
-            storePassword 'quangia123'
-            keyAlias 'quangia'
-            keyPassword 'quangia123'
-        }
-    }
+    // 2.16: KHÔNG còn khóa ký/mật khẩu trong kho. APK được ký sau khi build bằng tools/sign.sh với khóa lấy từ GitHub Secrets
+    // (xoay khóa: khóa cũ → khóa mới, giữ nguyên dữ liệu khi cài đè). Bản build trên máy dev chỉ dùng khóa debug tự sinh.
 
     buildTypes {
         release {
@@ -34,4 +28,11 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+// Chỉ dùng cho kiểm thử trên máy ảo (androidTest) – không vào APK phát hành
+dependencies {
+    androidTestImplementation 'androidx.test:runner:1.5.2'
+    androidTestImplementation 'androidx.test:core:1.5.0'
+    androidTestImplementation 'junit:junit:4.13.2'
 }
