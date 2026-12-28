@@ -968,3 +968,6 @@ body.dark .bshort button{box-shadow:inset 0 0 0 1px var(--line)}
 /* 2.16: thẻ Tháng này gọn hơn để Thực thu – Thực chi – Chênh lệch lọt vào màn đầu (hàng bấm vẫn ≥ 48dp) */
 .mhero{padding:14px 16px 12px;gap:6px}
 .mhero .hgrid{margin-top:4px}
+/* Tất cả: 2 thẻ sổ – màn hẹp / chữ lớn xếp 1 cột để số tiền không tràn */
+@media (max-width:330px){.sum2{grid-template-columns:1fr}}
+.sum2 .kv2{flex-wrap:wrap}.sum2 .kv2 b{margin-left:auto}
