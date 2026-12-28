@@ -104,13 +104,13 @@ public final class Widgets {
             // tháng đang chạy: không so % với cả tháng trước (dễ hiểu nhầm là tiết kiệm)
             v.setViewVisibility(R.id.w_pct, View.VISIBLE);
             v.setTextViewText(R.id.w_pct, upto);
-            v.setTextColor(R.id.w_pct, 0xFF6C6C70);
+            v.setTextColor(R.id.w_pct, c.getColor(R.color.w_gray));
             v.setInt(R.id.w_pct, "setBackgroundResource", R.drawable.w_b_gray);
         } else if (ok && prev > 0) {
             long p = Math.round((d.optLong("total") - prev) * 100.0 / prev);
             v.setViewVisibility(R.id.w_pct, View.VISIBLE);
             v.setTextViewText(R.id.w_pct, (p > 0 ? "▲ " : p < 0 ? "▼ " : "") + Math.abs(p) + "%");
-            v.setTextColor(R.id.w_pct, p > 0 ? 0xFFE0352B : 0xFF248A3D);
+            v.setTextColor(R.id.w_pct, c.getColor(p > 0 ? R.color.w_red : R.color.w_green));
             v.setInt(R.id.w_pct, "setBackgroundResource", p > 0 ? R.drawable.w_b_red : R.drawable.w_b_green);
         } else v.setViewVisibility(R.id.w_pct, View.GONE);
         JSONArray g = ok ? d.optJSONArray("groups") : null;
@@ -196,7 +196,7 @@ public final class Widgets {
             v.setViewVisibility(ROWS[n], View.VISIBLE);
             v.setTextViewText(TS[n], o.optString("t"));
             v.setTextViewText(BS[n], txt);
-            int col = "red".equals(lv) ? 0xFFE0352B : "amber".equals(lv) ? 0xFFC26A00 : 0xFF248A3D;
+            int col = c.getColor("red".equals(lv) ? R.color.w_red : "amber".equals(lv) ? R.color.w_amber : R.color.w_green);
             v.setTextColor(BS[n], col);
             v.setInt(BS[n], "setBackgroundResource", "red".equals(lv) ? R.drawable.w_b_red : "amber".equals(lv) ? R.drawable.w_b_amber : R.drawable.w_b_green);
             v.setImageViewResource(DOTS[n], "red".equals(lv) ? R.drawable.w_dot_red : "amber".equals(lv) ? R.drawable.w_dot_amber : R.drawable.w_dot_green);

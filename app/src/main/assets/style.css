@@ -7,18 +7,19 @@
 @font-face{font-family:"Inter";font-style:normal;font-weight:100 900;font-display:block;src:url(fonts/inter-latin-wght-normal.woff2) format("woff2");
   unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 :root{
-  --bg:#F2F2F7;--surf:#FFFFFF;--surf2:#E9E9EE;--fill:rgba(118,118,128,.12);--line:rgba(60,60,67,.16);
-  --tx:#000000;--tx2:#6C6C70;--tx3:#AEAEB2;
-  --pri:#0A7D5F;--onPri:#FFFFFF;--priC:rgba(10,125,95,.12);--onPriC:#086A50;
-  --red:#D70015;--redC:rgba(255,59,48,.14);--amb:#A05A00;--ambC:rgba(255,149,0,.16);--grn:#1E7F3A;--grnC:rgba(52,199,89,.16);--pur:#7D3FC1;--purC:rgba(175,82,222,.14);
-  --bar:rgba(249,249,249,.92);--shadow:0 4px 14px rgba(0,0,0,.10);--chip:#FFFFFF;
+  /* Tom Tom Design System – Quản Gia "Emerald Clean" (sáng) / "Graphite Pro" (tối). Cùng bố cục, chỉ khác màu. */
+  --bg:#F4F6FB;--surf:#FFFFFF;--surf2:#EFF1F7;--fill:#EFF1F7;--well:#EFF1F7;--line:#DFE4EF;--edge:#8490A6;
+  --tx:#15243A;--tx2:#5C6880;--tx3:#8490A6;
+  --pri:#08795B;--onPri:#FFFFFF;--priC:#E0F3EC;--onPriC:#08664E;
+  --red:#C4283C;--redC:#FCE8EA;--amb:#8F5B08;--ambC:#FFF2D9;--grn:#1B7A4B;--grnC:#E2F4E9;--pur:#8540BF;--purC:#F3E9FC;--blu:#2563C9;--bluC:#E7F0FE;
+  --bar:#FFFFFF;--shadow:0 2px 8px rgba(21,36,58,.08);--chip:#FFFFFF;--r:16px;--r2:12px;
 }
 body.dark{
-  --bg:#000000;--surf:#1C1C1E;--surf2:#2C2C2E;--fill:rgba(118,118,128,.24);--line:rgba(84,84,88,.55);
-  --tx:#FFFFFF;--tx2:#98989F;--tx3:#5A5A5F;
-  --pri:#30D19A;--onPri:#002D20;--priC:rgba(48,209,154,.18);--onPriC:#7FF0C6;
-  --red:#FF6961;--redC:rgba(255,69,58,.22);--amb:#FFB340;--ambC:rgba(255,159,10,.22);--grn:#5BE07F;--grnC:rgba(48,209,88,.2);--pur:#D19BFF;--purC:rgba(191,90,242,.24);
-  --bar:rgba(22,22,24,.92);--shadow:0 4px 14px rgba(0,0,0,.6);--chip:#1C1C1E;
+  --bg:#131820;--surf:#1D2531;--surf2:#2A3441;--fill:#2A3441;--well:#2A3441;--line:#34404E;--edge:#7C889C;
+  --tx:#F1F4F9;--tx2:#A7B2C4;--tx3:#7C889C;
+  --pri:#78DDAD;--onPri:#113B2B;--priC:#243C34;--onPriC:#B0F4CD;
+  --red:#FF9DA6;--redC:#3F2329;--amb:#EDC271;--ambC:#3D3222;--grn:#82D3A2;--grnC:#22382C;--pur:#CFA9F3;--purC:#342A44;--blu:#82B4FF;--bluC:#22304A;
+  --bar:#1D2531;--shadow:none;--chip:#1D2531;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font-family:"Inter",-apple-system,"Roboto",sans-serif;font-size:16px;line-height:1.4;font-feature-settings:"cv11","ss01" 0;-webkit-font-smoothing:antialiased}
@@ -31,7 +32,7 @@ svg{flex-shrink:0}
 /* khung chính */
 #page{position:fixed;inset:0 0 66px 0;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .wrap{padding:12px 16px 32px;display:flex;flex-direction:column;gap:18px}
-nav#nav{position:fixed;left:0;right:0;bottom:0;height:66px;background:var(--bar);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:.5px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;z-index:5}
+nav#nav{position:fixed;left:0;right:0;bottom:0;height:66px;background:var(--bar);border-top:.5px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;z-index:5}
 nav#nav button{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:500;color:var(--tx2);padding:4px 0}
 nav#nav button svg{width:25px;height:25px}
 nav#nav button.on{color:var(--pri)}
@@ -43,7 +44,7 @@ nav#nav .mic svg{width:24px;height:24px}
 .layer.anim{animation:slideIn .22s ease-out}
 @keyframes slideIn{from{transform:translateX(30%);opacity:.4}to{transform:none;opacity:1}}
 .layer .body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
-.layer .foot{padding:10px 16px 14px;display:flex;gap:10px;background:var(--bar);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:.5px solid var(--line)}
+.layer .foot{padding:10px 16px 14px;display:flex;gap:10px;background:var(--bar);border-top:.5px solid var(--line)}
 .top{display:flex;align-items:center;gap:4px;padding:10px 8px 4px 4px;min-height:52px}
 .top .navb{display:flex;align-items:center;gap:0;background:none;border:0;color:var(--pri);font-size:17px;padding:8px 6px;min-height:44px}
 .top .ttl{flex:1;min-width:0;text-align:center}
@@ -392,8 +393,6 @@ body.dark .flow3 .f3 button{background:var(--surf2)}
 .flow3 .estl{font-size:11px;font-weight:600;color:var(--amb);margin-top:2px;line-height:1.25}
 .buy4 .bv.mut{color:var(--tx2);font-size:17px}
 /* ===== 2.5: Tổng quan 3 khối, dễ đọc trước ===== */
-:root{--tx2:#55555A}
-body.dark{--tx2:#B0B0B7}
 .hhead{margin-bottom:-8px;padding:0 4px;align-items:flex-end}
 .calm{display:flex;align-items:center;gap:8px;background:var(--surf);border-radius:14px;padding:12px 14px;color:var(--tx2);font-size:14px;line-height:1.4}
 .calm svg{color:var(--pri);flex-shrink:0}
@@ -840,3 +839,128 @@ body.dark .ledger2 .lr b.up{color:#FFB340}
 .grid2{grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5em),1fr))}
 .item>.grow,.item>button.grow,.item>.plain.grow,.item.pay>.grow.plain,.ledger2 .lrow>.lmid{flex-basis:5.5em}
 .row.between>.pvseg{flex:0 1 auto;justify-content:flex-end}
+
+/* =====================================================================
+   2.16 · Tom Tom Design System – Emerald Clean (sáng) / Graphite Pro (tối)
+   Lớp component chung: thẻ 16, nút/ô nhập/chip 12, khoảng cách 4/8/12/16/24,
+   không gradient, không blur, thẻ tối có viền mảnh thay bóng.
+   ===================================================================== */
+html,body{line-height:1.45;font-feature-settings:"tnum" 0}
+.amt,.big,.sv,.v,.v2,.bv,.hbig,b.amt,.money input,.cn{font-variant-numeric:tabular-nums}
+.wrap{padding:12px 16px 32px;gap:16px}
+/* chữ: tiêu đề màn 24–28, nhóm 17–20, nội dung 14–16, nhãn phụ 12–13 */
+.lt,h1.lt{font-size:28px;letter-spacing:-.3px;line-height:1.2}
+h2,.hhead h2{font-size:19px;letter-spacing:-.1px}
+.top h1{font-size:18px;font-weight:650}
+.cap{font-size:12.5px;letter-spacing:.4px;color:var(--tx2);font-weight:600}
+.f>label,.lab{font-size:12.5px;letter-spacing:.3px;font-weight:600;color:var(--tx2)}
+/* thẻ & danh sách */
+.card,.list,.hero,.empty,.calm,.mnav,.shortcuts,.stat,.pick,.money,.tripbar{border-radius:var(--r)}
+.card,.list,.hero,.empty,.calm,.mnav,.stat,.shortcuts,.mhero{box-shadow:0 1px 2px rgba(21,36,58,.06)}
+body.dark .card,body.dark .list,body.dark .hero,body.dark .empty,body.dark .calm,body.dark .mnav,body.dark .stat,body.dark .shortcuts,body.dark .mhero,
+body.dark .pick,body.dark .money,body.dark .quick button,body.dark .dashed,body.dark .tripbar{box-shadow:inset 0 0 0 1px var(--line)}
+.item:not(:last-child)::after{background:var(--line);height:1px}
+.item .s{color:var(--tx2)}
+.item .chev,.chev{color:var(--tx3)}
+/* ô biểu tượng: nền pastel + nét màu (sáng), nền than chì + nét sáng (tối) */
+.tile,.chip .dot,.sgi,.av{background:var(--hp,var(--priC));color:var(--hd,var(--pri));box-shadow:none}
+body.dark .tile,body.dark .chip .dot,body.dark .sgi,body.dark .av{background:var(--well);color:var(--hn,var(--pri))}
+.tile{border-radius:12px}.tile.lg{border-radius:14px}
+.shortcuts .tile.lg{box-shadow:none;border-radius:16px}
+.sgi{border-radius:14px}
+.chip .dot{border-radius:7px}
+.chip.on .dot{background:rgba(255,255,255,.22);color:inherit}
+body.dark .chip.on .dot{background:rgba(17,59,43,.18);color:inherit}
+.av{font-weight:700}
+/* nút */
+.btn{height:48px;border-radius:var(--r2);font-size:16px}
+.btn.ghost{background:var(--well);color:var(--pri)}
+.btn.tint,.btn.out{background:var(--priC);color:var(--onPriC)}
+.btn.danger{background:var(--redC);color:var(--red)}
+.dashed{border-radius:var(--r2);min-height:48px}
+.quick button{border-radius:var(--r);min-height:56px}
+.round{background:var(--well);color:var(--tx)}
+.round.mic,.top .act .round.mic{background:var(--priC) !important;color:var(--onPriC) !important}
+body.dark .round.mic,body.dark .top .act .round.mic{background:var(--priC) !important}
+#micfab,body.dark #micfab{background:var(--pri);color:var(--onPri);box-shadow:0 4px 12px rgba(21,36,58,.18)}
+/* chip & phân đoạn */
+.chip{border-radius:var(--r2);height:36px;background:var(--surf);color:var(--tx);box-shadow:inset 0 0 0 1px var(--line)}
+.chip.on{background:var(--pri);color:var(--onPri);box-shadow:none}
+.chip.sel{background:var(--priC);color:var(--onPriC);box-shadow:inset 0 0 0 1.5px var(--pri)}
+.chip.add{background:transparent;color:var(--pri)}
+.card .chip:not(.on):not(.sel):not(.add),.money .chip:not(.on):not(.sel){background:var(--well);box-shadow:none}
+.chips.tabs .chip.on .n{background:rgba(255,255,255,.25)}
+.seg{background:var(--well);border-radius:var(--r2);padding:3px;gap:3px}
+.seg button{border-radius:9px;color:var(--tx2);min-height:34px}
+.seg button.on,.seg .datepick.on{background:var(--surf);color:var(--tx);box-shadow:0 1px 3px rgba(21,36,58,.12)}
+body.dark .seg button.on,body.dark .seg .datepick.on{background:#3A4656;box-shadow:none}
+.pvseg{background:var(--well);border-radius:var(--r2)}
+.pvseg button.on{background:var(--surf);color:var(--pri)}
+body.dark .pvseg button.on{background:#3A4656}
+/* biểu mẫu: nền ô nhập + viền mảnh, lỗi ngay tại trường */
+.in{border-radius:var(--r2);background:var(--well);box-shadow:inset 0 0 0 1px var(--line);height:48px}
+textarea.in{height:88px}
+.in:focus{outline:2px solid var(--pri);outline-offset:-1px}
+.in::placeholder,input::placeholder,textarea::placeholder{color:var(--tx3)}
+.money{padding:12px 16px}
+.money input{font-size:32px;letter-spacing:-.4px}
+.pick{min-height:52px}
+.switch{background:var(--line)}
+.switch.on{background:var(--pri)}
+body.dark .switch i{background:#F1F4F9}
+.info{background:var(--priC);color:var(--onPriC);border-radius:var(--r2)}
+.warn{background:var(--ambC);color:var(--amb);border-radius:var(--r2)}
+/* nhãn trạng thái: luôn kèm chữ */
+.badge{border-radius:8px}
+.b-red{color:var(--red);background:var(--redC)}.b-amber{color:var(--amb);background:var(--ambC)}.b-green{color:var(--grn);background:var(--grnC)}.b-gray{color:var(--tx2);background:var(--well)}
+.lv-green,.item .s.lv-green,body.dark .lv-green,body.dark .item .s.lv-green{color:var(--grn)}
+.cn.ok,.chnum .big.ok .v,.c3 .ok,.ledger .lr b.down{color:var(--grn)}
+.dbar i{background:var(--grn)}
+.bar.amber i{background:var(--amb)}.bar.red i{background:var(--red)}
+.alist .item.au-amb::before{background:var(--amb)}
+.booktag.biz,.btag.biz,body.dark .booktag.biz,body.dark .btag.biz{background:var(--ambC);color:var(--amb)}
+.tripbar{box-shadow:inset 0 0 0 1.5px var(--blu)}
+.ndot{background:var(--red);color:#fff}
+body.dark .ndot{color:#4A0A12}
+.arbig{background:var(--priC) !important}
+/* điều hướng dưới: nền phẳng, tab đang chọn có nền nhấn nhẹ */
+nav#nav{background:var(--bar);border-top:1px solid var(--line)}
+nav#nav button{color:var(--tx2);font-size:11px;font-weight:550;gap:2px}
+nav#nav button svg{width:56px;height:30px;padding:3px 16px;border-radius:15px;box-sizing:border-box}
+nav#nav button.on{color:var(--pri);font-weight:700}
+nav#nav button.on svg{background:var(--priC);color:var(--onPriC)}
+nav#nav .mic,body.dark nav#nav .mic{width:54px;height:54px;border-radius:50%;background:var(--pri);color:var(--onPri);box-shadow:0 3px 10px rgba(8,121,91,.28)}
+body.dark nav#nav .mic{box-shadow:none}
+nav#nav .mic svg{width:26px;height:26px;padding:0;background:none;border-radius:0}
+.layer .foot{background:var(--bar);border-top:1px solid var(--line)}
+#sheetBg{background:rgba(9,14,22,.45)}
+/* Tổng quan · Tháng này: thẻ phẳng, Thu – Chi – Chênh lệch nổi bật bằng màu nghĩa */
+.mhero,body.dark .mhero{background:var(--surf);color:var(--tx);border-radius:var(--r)}
+.mhero .hlab{color:var(--tx);opacity:1}
+.mhero .hlab svg{color:var(--pri)}
+.mhero .hchip{background:var(--priC);color:var(--onPriC);border-radius:8px}
+.mhero .hbig{color:var(--tx)}
+.mhero .hsub{color:var(--tx2);opacity:1}
+.mhero .hbar{background:var(--well)}.mhero .hbar i{background:var(--pri)}
+.mhero .hgrid button{background:var(--well);color:var(--tx);border-radius:var(--r2)}
+.mhero .hgrid span,.mhero .hgrid.h3 button>span:first-child{color:var(--tx2);opacity:1}
+.mhero .hgrid button[data-v=inc] b{color:var(--grn)}
+.mhero .hgrid button[data-v=net] b{color:var(--red)}
+.mhero .hgrid button[data-v=diff] b{color:var(--grn)}
+.mhero .hgrid button.neg[data-v=diff] b{color:var(--red)}
+/* thông báo nổi: nền đảo màu, đọc rõ cả sáng lẫn tối */
+#toast,#snack{background:#15243A;color:#fff}
+body.dark #toast,body.dark #snack{background:#F1F4F9;color:#15243A}
+#snack .b button{color:#78DDAD}
+body.dark #snack .b button{color:#08795B}
+.mhero .hgrid button.nil b{color:var(--tx2)}
+.bshort button{border-radius:var(--r);min-height:72px;padding:12px 4px}
+body.dark .bshort button{box-shadow:inset 0 0 0 1px var(--line)}
+.bshort .tile{width:40px;height:40px}.bshort .tile svg{width:22px;height:22px}
+/* hàng "Xem trước" + nút chọn dạng: xuống dòng gọn thay vì bóp nút chọn thành cột dọc */
+.row.pvrow{flex-wrap:wrap;row-gap:8px}.pvrow>.cap{flex:1 1 160px}.pvrow>.pvseg{flex:0 0 auto;flex-wrap:nowrap}
+/* tiêu đề đầu trang 2 dòng: cắt bằng "…" ở dòng 2, không đè lên dòng phụ (tên đầy đủ có trong thân trang) */
+.top h1{overflow:hidden}
+/* 3 số của đơn: màn hẹp xếp hàng ngang nhãn – số, số tiền đến hàng tỷ không bị bẻ giữa chữ số */
+@media (max-width:480px){.ar3{grid-template-columns:1fr;gap:8px}.ar3>div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+  .ar3 .tiny.muted{min-height:0;font-size:13px}.ar3 .bv{overflow-wrap:normal;white-space:nowrap;margin-left:auto}}

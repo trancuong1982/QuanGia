@@ -1,8 +1,12 @@
 <resources>
-    <color name="w_bg">#1C1C1E</color>
-    <color name="w_tx">#FFFFFF</color>
-    <color name="w_tx2">#98989F</color>
-    <color name="w_line">#40545458</color>
-    <color name="w_pri">#30D19A</color>
-    <color name="w_chip">#2E30D19A</color>
+    <color name="w_bg">#1D2531</color>
+    <color name="w_tx">#F1F4F9</color>
+    <color name="w_tx2">#A7B2C4</color>
+    <color name="w_line">#34404E</color>
+    <color name="w_pri">#78DDAD</color>
+    <color name="w_chip">#2E78DDAD</color>
+    <color name="w_red">#FF9DA6</color>
+    <color name="w_amber">#EDC271</color>
+    <color name="w_green">#82D3A2</color>
+    <color name="w_gray">#A7B2C4</color>
 </resources>

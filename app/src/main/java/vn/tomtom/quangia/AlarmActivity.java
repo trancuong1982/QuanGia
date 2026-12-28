@@ -46,7 +46,7 @@ public class AlarmActivity extends Activity {
     Button btn(String s, int bg, int fg) {
         Button b = new Button(this);
         b.setText(s); b.setAllCaps(false); b.setTextColor(fg); b.setTextSize(17); b.setTypeface(Typeface.DEFAULT_BOLD);
-        GradientDrawable g = new GradientDrawable(); g.setColor(bg); g.setCornerRadius(dp(18)); b.setBackground(g);
+        GradientDrawable g = new GradientDrawable(); g.setColor(bg); g.setCornerRadius(dp(12)); b.setBackground(g);
         b.setPadding((int) dp(12), (int) dp(14), (int) dp(12), (int) dp(14));
         b.setStateListAnimator(null);
         return b;
@@ -57,8 +57,8 @@ public class AlarmActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
         else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        getWindow().setStatusBarColor(0xFF06402F);
-        getWindow().setNavigationBarColor(0xFF0A5A44);
+        getWindow().setStatusBarColor(0xFF08664E);
+        getWindow().setNavigationBarColor(0xFF08664E);
 
         try { o = new JSONObject(getIntent().getStringExtra("json")); } catch (Exception e) { o = new JSONObject(); }
         String title = o.optString("title", "Quản Gia"), text = o.optString("text", "");
@@ -66,7 +66,7 @@ public class AlarmActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF06402F, 0xFF0A5A44, 0xFF0E7C5E}));
+        root.setBackgroundColor(0xFF08664E);   // nền phẳng emerald (không gradient)
         int pad = (int) dp(24);
         root.setPadding(pad, (int) dp(56), pad, (int) dp(32));
 
@@ -98,7 +98,7 @@ public class AlarmActivity extends Activity {
         row.addView(bo, p2);
         root.addView(row, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        Button done = btn(o.optString("rid").isEmpty() ? "Tắt chuông" : "✓  Đã xong", Color.WHITE, 0xFF0A5A44);
+        Button done = btn(o.optString("rid").isEmpty() ? "Tắt chuông" : "✓  Đã xong", Color.WHITE, 0xFF08664E);
         done.setTextSize(19);
         LinearLayout.LayoutParams p3 = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (int) dp(64));
         p3.topMargin = (int) dp(14);

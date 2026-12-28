@@ -229,12 +229,12 @@ public class Notify extends BroadcastReceiver {
         Notification.Builder b = new Notification.Builder(c, ring ? CH_RING : o.optBoolean("quiet") ? CH_QUIET : CH).setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(title).setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
-                .setColor(0xFF0A7D5F)
+                .setColor(0xFF08795B)
                 .setCategory(ring ? Notification.CATEGORY_ALARM : Notification.CATEGORY_REMINDER)
                 .setVisibility(priv ? Notification.VISIBILITY_PRIVATE : Notification.VISIBILITY_PUBLIC)
                 .setShowWhen(true)
                 .setContentIntent(pi).setAutoCancel(true);
-        if (priv) b.setPublicVersion(new Notification.Builder(c, ring ? CH_RING : CH).setSmallIcon(R.drawable.ic_stat).setColor(0xFF0A7D5F)
+        if (priv) b.setPublicVersion(new Notification.Builder(c, ring ? CH_RING : CH).setSmallIcon(R.drawable.ic_stat).setColor(0xFF08795B)
                 .setContentTitle("Quản Gia nhắc việc").setContentText("Mở khóa máy để xem chi tiết").build());   // màn hình khóa: không lộ tên/số tiền
         if (o.optBoolean("quiet")) b.setOnlyAlertOnce(true);
         if (!o.optString("rid").isEmpty()) {

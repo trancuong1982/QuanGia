@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(true);            // để hiện ảnh hồ sơ lưu trong bộ nhớ riêng của app
         s.setAllowContentAccess(false);
         s.setTextZoom(zoom());                 // cỡ chữ: theo máy (mặc định) hoặc anh chọn trong Cài đặt – không cố định 100%
-        web.setBackgroundColor(dark() ? 0xFF000000 : 0xFFF2F2F7);
+        web.setBackgroundColor(dark() ? 0xFF131820 : 0xFFF4F6FB);
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, String url) { return true; }   // không mở trang web ngoài
         });
@@ -110,7 +110,7 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     void applyBars() {
         boolean d = dark();
-        int bg = d ? 0xFF000000 : 0xFFF2F2F7;
+        int bg = d ? 0xFF131820 : 0xFFF4F6FB;
         android.view.Window w = getWindow();
         w.setStatusBarColor(bg);
         w.setNavigationBarColor(bg);
@@ -147,24 +147,24 @@ public class MainActivity extends Activity {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setGravity(Gravity.CENTER);
-        l.setBackgroundColor(d ? 0xFF000000 : 0xFFF2F2F7);
+        l.setBackgroundColor(d ? 0xFF131820 : 0xFFF4F6FB);
         l.setClickable(true);
         TextView t = new TextView(this);
         t.setText("Quản Gia đang khóa");
         t.setTextSize(20);
-        t.setTextColor(d ? 0xFFFFFFFF : 0xFF000000);
+        t.setTextColor(d ? 0xFFF1F4F9 : 0xFF15243A);
         t.setGravity(Gravity.CENTER);
         TextView t2 = new TextView(this);
         t2.setText("Dùng vân tay, khuôn mặt hoặc mật khẩu máy để mở");
         t2.setTextSize(14);
-        t2.setTextColor(d ? 0xFF9FB0AA : 0xFF55625E);
+        t2.setTextColor(d ? 0xFFA7B2C4 : 0xFF5C6880);
         t2.setGravity(Gravity.CENTER);
         t2.setPadding(0, 16, 0, 40);
         Button bt = new Button(this);
         bt.setText("Mở khóa");
         bt.setAllCaps(false);
-        bt.setTextColor(Color.WHITE);
-        bt.setBackgroundColor(0xFF0A7D5F);
+        bt.setTextColor(d ? 0xFF113B2B : Color.WHITE);
+        bt.setBackgroundColor(d ? 0xFF78DDAD : 0xFF08795B);
         bt.setPadding(60, 24, 60, 24);
         bt.setOnClickListener(v -> unlock());
         l.addView(t); l.addView(t2); l.addView(bt);

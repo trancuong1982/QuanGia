@@ -93,3 +93,39 @@ window.QGI = {"loan":"<path d=\"M7 10h14l-4 -4\"/> <path d=\"M17 14h-14l4 4\"/>"
 "search":"<path d=\"M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0\"/> <path d=\"M21 21l-6 -6\"/>",
 "refund":"<path d=\"M5 21v-16a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v16l-3 -2l-2 2l-2 -2l-2 2l-2 -2l-3 2\"/> <path d=\"M15 14v-2a2 2 0 0 0 -2 -2h-4l2 -2m0 4l-2 -2\"/>",
 "arrows":"<path d=\"M7 10h14l-4 -4\"/> <path d=\"M17 14h-14l4 4\"/>"};
+/* Bảng màu nghĩa Tom Tom (giống Nhớ Nhanh): mỗi màu có nét đậm (sáng), nền pastel (sáng) và nét sáng (tối).
+   Màu cũ lưu trong dữ liệu (vd. màu loại chi tự đặt) KHÔNG bị đổi – chỉ quy đổi khi hiển thị. */
+(function () {
+  var H = {
+    emerald: ["#08795B", "#E0F3EC", "#78DDAD"], indigo: ["#5146C9", "#EDEAFF", "#B4AEFF"], blue: ["#2563C9", "#E7F0FE", "#82B4FF"],
+    orange: ["#AD5217", "#FDEEE0", "#F2A469"], red: ["#B92F53", "#FCE7EC", "#F496AC"], teal: ["#0A766F", "#DFF4EF", "#70D3BF"],
+    green: ["#1B7A4B", "#E2F4E9", "#82D3A2"], purple: ["#8540BF", "#F3E9FC", "#CFA9F3"], amber: ["#8F5B08", "#FFF2D9", "#EDC271"],
+    slate: ["#5C6880", "#EDF0F6", "#B2BCCC"], pink: ["#A8326B", "#FBE8F1", "#F09AC4"], brown: ["#7A5634", "#F3ECE3", "#D6B48E"]
+  };
+  var MAP = { "8e8e93": "slate", "aeaeb2": "slate", "636366": "slate", "5856d6": "indigo", "5e5ce6": "indigo", "ff9500": "orange", "ff9f0a": "orange",
+    "ffb300": "amber", "ffcc00": "amber", "a05a00": "amber", "ff3b30": "red", "ff453a": "red", "c0392b": "red", "e50914": "red", "d70015": "red",
+    "34c759": "green", "30d158": "green", "1e7f3a": "green", "248a3d": "green", "0a7d5f": "emerald", "30d19a": "emerald", "0a84ff": "blue", "007aff": "blue",
+    "409cff": "blue", "32ade6": "blue", "64b5d9": "blue", "5ac8fa": "teal", "30b0c7": "teal", "00c7be": "teal", "af52de": "purple", "bf5af2": "purple",
+    "a2845e": "brown", "ac8e68": "brown", "ff2d55": "pink", "ff375f": "pink" };
+  function rgb(h) { h = String(h || "").replace("#", ""); if (h.length === 3) h = h.replace(/./g, "$&$&"); var n = parseInt(h.slice(0, 6), 16); return isNaN(n) ? null : [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+  function hex(c) { return "#" + c.map(function (v) { v = Math.max(0, Math.min(255, Math.round(v))); return (v < 16 ? "0" : "") + v.toString(16); }).join(""); }
+  function mix(a, b, t) { return [0, 1, 2].map(function (i) { return a[i] * (1 - t) + b[i] * t; }); }
+  function lum(c) { var v = c.map(function (x) { x /= 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; }
+  function con(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); }
+  var cache = {};
+  /* màu lạ (do người dùng tự đặt): tự suy nét/nền đạt tương phản ≥ 4.5:1 */
+  function derive(h) {
+    var c = rgb(h); if (!c) return H.slate;
+    var pale = mix(c, [255, 255, 255], .88), day = c, k = 0; while (con(day, pale) < 4.5 && k++ < 20) day = mix(day, [0, 0, 0], .12);
+    var well = [42, 52, 65], night = c; k = 0; while (con(night, well) < 4.5 && k++ < 20) night = mix(night, [255, 255, 255], .14);
+    return [hex(day), hex(pale), hex(night)];
+  }
+  function hue(h) { var k = String(h || "").toLowerCase().replace("#", ""); if (H[k]) return H[k]; return cache[k] || (cache[k] = MAP[k] ? H[MAP[k]] : derive(h)); }
+  window.QH = {
+    hue: hue,
+    /* style cho ô biểu tượng: CSS chọn nét/nền theo sáng–tối nên đổi giao diện không cần vẽ lại */
+    s: function (h) { var x = hue(h); return "--hd:" + x[0] + ";--hp:" + x[1] + ";--hn:" + x[2]; },
+    /* màu nét (biểu đồ, chấm chú giải) theo giao diện hiện tại */
+    ink: function (h) { var x = hue(h); return document.body && document.body.classList.contains("dark") ? x[2] : x[0]; }
+  };
+})();
