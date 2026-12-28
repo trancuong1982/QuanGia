@@ -13,11 +13,13 @@ T="${RUNNER_TEMP:-/tmp}/qgsign.$$"; mkdir -p "$T"; trap 'rm -rf "$T"' EXIT
 if [ -n "${QG_NEW_KS_B64:-}" ] && [ -n "${QG_NEW_KS_PASS:-}" ] && [ -n "${QG_OLD_KS_B64:-}" ] && [ -n "${QG_OLD_KS_PASS:-}" ]; then
   echo "$QG_NEW_KS_B64" | base64 -d > "$T/new.jks"; echo "$QG_OLD_KS_B64" | base64 -d > "$T/old.jks"
   NA="${QG_NEW_ALIAS:-quangia2}"; OA="${QG_OLD_ALIAS:-quangia}"
-  # Chuỗi khóa: khóa cũ trao quyền cho khóa mới. Khóa cũ KHÔNG còn được dùng để cập nhật app trên Android 9+ (installed-data=false, rollback=false).
+  # Chuỗi khóa: khóa cũ trao quyền cho khóa mới. Giữ quyền "dữ liệu đã cài" (để cài đè giữ dữ liệu), tắt quyền "quay về khóa cũ"
+  # (rollback=false) – Android 9+ không nhận lại APK chỉ ký khóa cũ. (Đã kiểm trên máy ảo bằng khóa thử – xem signing-test.)
   "$BT/apksigner" rotate --out "$T/lineage" \
-    --old-signer --ks "$T/old.jks" --ks-key-alias "$OA" --ks-pass env:QG_OLD_KS_PASS --set-installed-data false --set-rollback false \
+    --old-signer --ks "$T/old.jks" --ks-key-alias "$OA" --ks-pass env:QG_OLD_KS_PASS --set-installed-data true --set-rollback false \
     --new-signer --ks "$T/new.jks" --ks-key-alias "$NA" --ks-pass env:QG_NEW_KS_PASS
-  "$BT/apksigner" sign --min-sdk-version 26 --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
+  # --rotation-min-sdk-version 28: khóa mới có hiệu lực từ Android 9 (mặc định của apksigner chỉ từ Android 13)
+  "$BT/apksigner" sign --min-sdk-version 26 --rotation-min-sdk-version 28 --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
     --ks "$T/old.jks" --ks-key-alias "$OA" --ks-pass env:QG_OLD_KS_PASS \
     --next-signer --ks "$T/new.jks" --ks-key-alias "$NA" --ks-pass env:QG_NEW_KS_PASS \
     --lineage "$T/lineage" --out "$OUT" "$T/a.apk"
