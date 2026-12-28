@@ -27,7 +27,8 @@ if [ -n "${QG_NEW_KS_B64:-}" ] && [ -n "${QG_NEW_KS_PASS:-}" ] && [ -n "${QG_OLD
 elif [ "$MODE" = "test" ]; then
   git rev-parse -q --verify v2.15.1 >/dev/null || git fetch -q --depth=1 origin refs/tags/v2.15.1:refs/tags/v2.15.1
   git show v2.15.1:app/quangia.keystore > "$T/old.jks"     # khóa cũ đã công khai trong lịch sử kho – CHỈ dùng cho bản thử
-  QG_P=quangia123 "$BT/apksigner" sign --min-sdk-version 26 --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --ks "$T/old.jks" --ks-key-alias quangia --ks-pass env:QG_P --out "$OUT" "$T/a.apk"
+  QG_P=$(git show v2.15.1:app/build.gradle | sed -n "s/.*storePassword '\(.*\)'.*/\1/p" | head -1)   # mật khẩu cũ: đọc từ lịch sử, không ghi vào kho
+  QG_P="$QG_P" "$BT/apksigner" sign --min-sdk-version 26 --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --ks "$T/old.jks" --ks-key-alias quangia --ks-pass env:QG_P --out "$OUT" "$T/a.apk"
   echo "KY=khoa-cu-da-lo-chi-de-thu"
 else
   echo "Chưa có khóa mới trong GitHub Secrets (QG_NEW_KS_B64, QG_NEW_KS_PASS, QG_OLD_KS_B64, QG_OLD_KS_PASS) – KHÔNG ký, KHÔNG phát hành."; exit 1
