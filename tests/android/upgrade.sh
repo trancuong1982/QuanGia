@@ -35,12 +35,20 @@ chain() {  # $1 tên chuỗi, $2.. các apk cũ theo thứ tự
   boot=$(adb logcat -d | grep -o 'QG_BOOT {[^}]*}' | tail -1); say "Mở bản mới: ${boot:-'(không thấy dòng QG_BOOT trong logcat)'}"
   case "$boot" in *'"state":""'*) ;; *) say "FAIL sổ không mở bình thường sau cài đè"; FAIL=1;; esac
   adb logcat -d -b all > "out/$name-logcat.txt" 2>/dev/null
+  if [ "$name" = "2.15.1-moi" ]; then
+    shot home_light
+    if [ "$api" -ge 29 ]; then adb shell cmd uimode night yes >/dev/null 2>&1; stop; launch 10; shot home_dark; adb shell cmd uimode night no >/dev/null 2>&1; fi
+  fi
   stop; snap "out/$name-1"
   python3 compare.py "out/$name-0" "out/$name-1" || FAIL=1
   adb exec-out run-as $PKG ls files | tr -d '\r' | tr '\n' ' '; echo
 }
+shot() {  # ảnh màn hình thật (WebView của máy ảo) – in ra log dạng base64 JPEG nhỏ để đối chiếu sáng/tối
+  A exec-out screencap -p > "out/$1.png" 2>/dev/null || return
+  if command -v convert >/dev/null; then convert "out/$1.png" -resize 360x -quality 72 "out/$1.jpg" && { echo "SHOT $api $1 BEGIN"; base64 -w0 "out/$1.jpg"; echo; echo "SHOT $api $1 END"; }; fi
+}
 mkdir -p out
-chain "2.15-moi" "$OLD/v2.15.apk"
+chain "2.15.1-moi" "$OLD/v2.15.1.apk"
 chain "2.13.1-moi" "$OLD/v2.13.1.apk"
 chain "2.11.2-2.13.1-moi" "$OLD/v2.11.2.apk" "$OLD/v2.13.1.apk"
 [ $FAIL = 0 ] && say "ĐẠT: dữ liệu và ảnh giữ nguyên qua cài đè" || say "TRƯỢT"
