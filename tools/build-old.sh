@@ -7,5 +7,6 @@ git rev-parse -q --verify v2.15.1 >/dev/null || git fetch -q --depth=1 origin re
 rm -rf /tmp/qg-old && git worktree add -f /tmp/qg-old v2.15.1 >/dev/null 2>&1 || git worktree add -f /tmp/qg-old v2.15.1
 (cd /tmp/qg-old && gradle assembleDebug --no-daemon -q)
 cp /tmp/qg-old/app/build/outputs/apk/debug/app-debug.apk "$OUT/v2.15.1.apk"
+curl -fsSL -o "$OUT/v2.16.apk" "https://github.com/trancuong1982/QuanGia/releases/download/v2.16/QuanGia.apk" || echo "không tải được v2.16"
 curl -fsSL -o "$OUT/v2.15.apk" "https://github.com/trancuong1982/QuanGia/releases/download/v2.15/QuanGia.apk" || echo "không tải được v2.15"
 ls -la "$OUT"

@@ -55,6 +55,7 @@ shot() {  # ảnh màn hình thật (WebView của máy ảo) – in ra log dạ
 }
 mkdir -p out
 chain "2.15.1-moi" "$OLD/v2.15.1.apk"
+[ -f "$OLD/v2.16.apk" ] && chain "2.16-moi" "$OLD/v2.16.apk"
 [ -f "$OLD/v2.15.apk" ] && chain "2.15-moi" "$OLD/v2.15.apk"
 [ $FAIL = 0 ] && say "ĐẠT: dữ liệu và ảnh giữ nguyên qua cài đè" || say "TRƯỢT"
 exit $FAIL
