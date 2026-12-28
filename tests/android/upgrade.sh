@@ -25,6 +25,12 @@ chain() {  # $1 tên chuỗi, $2.. các apk cũ theo thứ tự
   [ -z "$(adb shell pidof $PKG | tr -d '\r')" ] && { step "chưa thấy tiến trình – mở lại 1 lần"; launch 12; }
   if [ -z "$(adb shell pidof $PKG | tr -d '\r')" ] || adb logcat -d | grep -q "FATAL EXCEPTION"; then say "FAIL bản cũ không mở được trên máy ảo này (môi trường) – không kiểm được"; adb logcat -d | grep -i -E "FATAL|quangia|am_proc_died|am_kill|ANR" | tail -25; FAIL=1; return; fi
   stop
+  if [ "$name" = "2.15.1-moi" ]; then
+    wv=$(adb shell dumpsys package com.google.android.webview 2>/dev/null | tr -d '\r' | awk -F= '/versionName/{print $2; exit}')
+    [ -z "$wv" ] && wv=$(adb shell dumpsys package com.android.webview 2>/dev/null | tr -d '\r' | awk -F= '/versionName/{print $2; exit}')
+    say "WebView của máy ảo: ${wv:-không rõ}"
+    launch 10; shot stable_light; stop
+  fi
   snap "out/$name-0"; shift
   for mid in "$@"; do step "cài đè $(basename $mid)"; A install -r -g "$mid" >/dev/null || { say "FAIL cài đè $mid"; FAIL=1; return; }; launch 10; stop; done
   adb logcat -c
