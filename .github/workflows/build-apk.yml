@@ -57,9 +57,11 @@ jobs:
           case "$VER" in *-rc*) echo "main không phát hành bản -rc"; exit 1;; esac
           [ "$KY" = "xoay-khoa" ] || { echo "Bản công khai phải ký bằng khóa mới (xoay khóa) – dừng"; exit 1; }
           cp signed.apk QuanGia.apk
-          # Ghi chú phát hành = nội dung commit (bỏ dòng ký tên) – hiện trong nút "Cập nhật" của app
-          git log -1 --pretty=%B | grep -v -e '^Co-Authored-By' -e '^Claude-Session' | sed '/^$/d' > notes.txt
-          gh release view "v$VER" >/dev/null 2>&1 || gh release create "v$VER" --title "Quản Gia $VER" --notes-file notes.txt
+          SHA=$(sha256sum QuanGia.apk | cut -d' ' -f1); SZ=$(stat -c %s QuanGia.apk)
+          # Ghi chú phát hành = nội dung commit (bỏ dòng ký tên) + đúng commit / dung lượng / SHA-256 của tệp – hiện trong nút "Cập nhật" của app
+          { git log -1 --pretty=%B | grep -v -e '^Co-Authored-By' -e '^Claude-Session' | sed '/^$/d'; echo; echo "Commit: $GITHUB_SHA"; echo "Tệp: QuanGia.apk · $SZ byte · SHA-256 $SHA"; } > notes.txt
+          gh release view "v$VER" >/dev/null 2>&1 || gh release create "v$VER" --target "$GITHUB_SHA" --title "Quản Gia $VER" --notes-file notes.txt
+          gh release edit "v$VER" --notes-file notes.txt
           gh release upload "v$VER" QuanGia.apk --clobber
 
       # Nhánh rc/*: bản kiểm thử RIÊNG – chỉ tạo bản nháp (draft), chủ kho mới thấy; không phát hành công khai, app không tự cập nhật lên bản này
