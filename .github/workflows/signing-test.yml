@@ -31,8 +31,22 @@ jobs:
         run: |
           gradle assembleDebug --no-daemon -q && cp app/build/outputs/apk/debug/app-debug.apk real.apk
           gradle assembleDebug --no-daemon -q -PqgVc=9999 && cp app/build/outputs/apk/debug/app-debug.apk evil-unsigned.apk
-      - name: Sinh khóa thử, ký xoay khóa và ký bản chỉ-khóa-cũ
+      - name: Ký xoay khóa (khóa thật trong Secrets nếu có, nếu không thì khóa thử) và ký bản chỉ-khóa-cũ
+        env:
+          S_NEW_B64: ${{ secrets.QG_NEW_KS_B64 }}
+          S_NEW_PASS: ${{ secrets.QG_NEW_KS_PASS }}
+          S_NEW_ALIAS: ${{ secrets.QG_NEW_ALIAS }}
+          S_OLD_B64: ${{ secrets.QG_OLD_KS_B64 }}
+          S_OLD_PASS: ${{ secrets.QG_OLD_KS_PASS }}
         run: |
+          if [ -n "$S_NEW_B64" ] && [ -n "$S_OLD_B64" ]; then
+            echo "Dùng KHÓA THẬT trong Secrets"
+            QG_NEW_KS_B64="$S_NEW_B64" QG_NEW_KS_PASS="$S_NEW_PASS" QG_NEW_ALIAS="${S_NEW_ALIAS:-quangia2}" QG_OLD_KS_B64="$S_OLD_B64" QG_OLD_KS_PASS="$S_OLD_PASS" \
+              bash tools/sign.sh real.apk "$PWD/rotated.apk" release
+            bash tools/sign.sh evil-unsigned.apk "$PWD/evil.apk" test
+            bash tools/build-old.sh old
+            exit 0
+          fi
           P=$(openssl rand -hex 16)
           keytool -genkeypair -keystore "$RUNNER_TEMP/new.jks" -alias quangia2 -keyalg RSA -keysize 3072 -validity 10000 \
             -dname "CN=Quan Gia KHOA THU - khong phat hanh" -storepass "$P" -keypass "$P" -noprompt
