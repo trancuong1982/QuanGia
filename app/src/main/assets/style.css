@@ -891,7 +891,7 @@ body.dark .round.mic,body.dark .top .act .round.mic{background:var(--priC) !impo
 .card .chip:not(.on):not(.sel):not(.add),.money .chip:not(.on):not(.sel){background:var(--well);box-shadow:none}
 .chips.tabs .chip.on .n{background:rgba(255,255,255,.25)}
 .seg{background:var(--well);border-radius:var(--r2);padding:3px;gap:3px}
-.seg button{border-radius:9px;color:var(--tx2);min-height:34px}
+.seg button{border-radius:9px;color:var(--tx2);min-height:42px}
 .seg button.on,.seg .datepick.on{background:var(--surf);color:var(--tx);box-shadow:0 1px 3px rgba(21,36,58,.12)}
 body.dark .seg button.on,body.dark .seg .datepick.on{background:#3A4656;box-shadow:none}
 .pvseg{background:var(--well);border-radius:var(--r2)}
@@ -959,8 +959,8 @@ body.dark .bshort button{box-shadow:inset 0 0 0 1px var(--line)}
 .bshort .tile{width:40px;height:40px}.bshort .tile svg{width:22px;height:22px}
 /* hàng "Xem trước" + nút chọn dạng: xuống dòng gọn thay vì bóp nút chọn thành cột dọc */
 .row.pvrow{flex-wrap:wrap;row-gap:8px}.pvrow>.cap{flex:1 1 160px}.pvrow>.pvseg{flex:0 0 auto;flex-wrap:nowrap}
-/* tiêu đề đầu trang 2 dòng: cắt bằng "…" ở dòng 2, không đè lên dòng phụ (tên đầy đủ có trong thân trang) */
-.top h1{overflow:hidden}
+/* tiêu đề đầu trang dài: xuống dòng đủ chữ, đẩy dòng phụ xuống – không đè, không cắt mã đơn/số */
+.top h1{display:block;-webkit-line-clamp:unset;overflow:visible}
 /* 3 số của đơn: màn hẹp xếp hàng ngang nhãn – số, số tiền đến hàng tỷ không bị bẻ giữa chữ số */
 @media (max-width:480px){.ar3{grid-template-columns:1fr;gap:8px}.ar3>div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
   .ar3 .tiny.muted{min-height:0;font-size:13px}.ar3 .bv{overflow-wrap:normal;white-space:nowrap;margin-left:auto}}

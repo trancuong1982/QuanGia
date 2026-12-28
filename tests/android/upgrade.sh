@@ -43,9 +43,9 @@ chain() {  # $1 tên chuỗi, $2.. các apk cũ theo thứ tự
   python3 compare.py "out/$name-0" "out/$name-1" || FAIL=1
   adb exec-out run-as $PKG ls files | tr -d '\r' | tr '\n' ' '; echo
 }
-shot() {  # ảnh màn hình thật (WebView của máy ảo) – in ra log dạng base64 JPEG nhỏ để đối chiếu sáng/tối
+shot() {  # ảnh màn hình thật (WebView của máy ảo) – in ra log dạng base64 PNG để đối chiếu sáng/tối
   A exec-out screencap -p > "out/$1.png" 2>/dev/null || return
-  if command -v convert >/dev/null; then convert "out/$1.png" -resize 360x -quality 72 "out/$1.jpg" && { echo "SHOT $api $1 BEGIN"; base64 -w0 "out/$1.jpg"; echo; echo "SHOT $api $1 END"; }; fi
+  echo "SHOT $api $1 BEGIN"; base64 -w0 "out/$1.png"; echo; echo "SHOT $api $1 END"
 }
 mkdir -p out
 chain "2.15.1-moi" "$OLD/v2.15.1.apk"
