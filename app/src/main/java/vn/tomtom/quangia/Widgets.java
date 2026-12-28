@@ -171,6 +171,8 @@ public final class Widgets {
 
     static RemoteViews due(Context c, JSONObject d) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_due);
+        float fs = c.getResources().getConfiguration().fontScale;
+        v.setTextViewTextSize(R.id.w_dlabel, android.util.TypedValue.COMPLEX_UNIT_DIP, Math.min(11f * fs, 13f));
         JSONArray ups = d.optJSONArray("ups");
         Calendar t = Calendar.getInstance();
         t.set(Calendar.HOUR_OF_DAY, 0); t.set(Calendar.MINUTE, 0); t.set(Calendar.SECOND, 0); t.set(Calendar.MILLISECOND, 0);
@@ -194,6 +196,9 @@ public final class Widgets {
                 } catch (Exception ignored) {}
             }
             v.setViewVisibility(ROWS[n], View.VISIBLE);
+            // chữ hệ thống lớn: phóng theo cỡ chữ máy nhưng có trần, để 4 dòng việc không chồng lên nhau trong khung widget
+            v.setTextViewTextSize(TS[n], android.util.TypedValue.COMPLEX_UNIT_DIP, Math.min(14f * fs, 16f));
+            v.setTextViewTextSize(BS[n], android.util.TypedValue.COMPLEX_UNIT_DIP, Math.min(11.5f * fs, 13f));
             v.setTextViewText(TS[n], o.optString("t"));
             v.setTextViewText(BS[n], txt);
             int col = c.getColor("red".equals(lv) ? R.color.w_red : "amber".equals(lv) ? R.color.w_amber : R.color.w_green);
