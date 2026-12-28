@@ -891,7 +891,8 @@ body.dark .round.mic,body.dark .top .act .round.mic{background:var(--priC) !impo
 .card .chip:not(.on):not(.sel):not(.add),.money .chip:not(.on):not(.sel){background:var(--well);box-shadow:none}
 .chips.tabs .chip.on .n{background:rgba(255,255,255,.25)}
 .seg{background:var(--well);border-radius:var(--r2);padding:3px;gap:3px}
-.seg button{border-radius:9px;color:var(--tx2);min-height:42px}
+.seg button{border-radius:9px;color:var(--tx2);min-height:40px}
+.seg button::after{inset:-4px 0}
 .seg button.on,.seg .datepick.on{background:var(--surf);color:var(--tx);box-shadow:0 1px 3px rgba(21,36,58,.12)}
 body.dark .seg button.on,body.dark .seg .datepick.on{background:#3A4656;box-shadow:none}
 .pvseg{background:var(--well);border-radius:var(--r2)}
