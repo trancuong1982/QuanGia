@@ -10,8 +10,8 @@ android {
         applicationId "vn.tomtom.quangia"
         minSdk 26
         targetSdk 34
-        versionCode project.hasProperty("qgVc") ? project.qgVc.toInteger() : 64   // qgVc: chỉ dùng trong bài kiểm khóa ký
-        versionName "2.16-rc3"
+        versionCode project.hasProperty("qgVc") ? project.qgVc.toInteger() : 65   // qgVc: chỉ dùng trong bài kiểm khóa ký
+        versionName "2.16"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
